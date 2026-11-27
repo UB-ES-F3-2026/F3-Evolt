@@ -5,6 +5,17 @@ La conversió a la forma de l'API (camelCase, sense `kind` ni `seq`) es fa als r
 """
 
 from app.models.account import Account
+from app.models.category import (
+    CATEGORIES,
+    CATEGORY_FOOD,
+    CATEGORY_HOME,
+    CATEGORY_KEYWORDS,
+    CATEGORY_LEISURE,
+    CATEGORY_OTHER,
+    CATEGORY_SHOPPING,
+    CATEGORY_TRANSPORT,
+    automatic_category,
+)
 from app.models.clock import MADRID_TZ, now_madrid
 from app.models.currency import (
     CURRENCIES,
@@ -89,6 +100,15 @@ __all__ = [
     "REQUEST_PENDING",
     "MoneyRequest",
     "Account",
+    "CATEGORIES",
+    "CATEGORY_FOOD",
+    "CATEGORY_HOME",
+    "CATEGORY_KEYWORDS",
+    "CATEGORY_LEISURE",
+    "CATEGORY_OTHER",
+    "CATEGORY_SHOPPING",
+    "CATEGORY_TRANSPORT",
+    "automatic_category",
     "Currency",
     "CURRENCIES",
     "MAIN_CURRENCY",
