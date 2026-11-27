@@ -3594,7 +3594,7 @@ En desar la categoria, l'error surt a la pantalla i la categoria continua sent l
 
 Aquest apartat és per al backend. El frontend no en depèn.
 
-- **Categoria:** `Movement` guanya el camp intern `manual_category` (`None` o un valor de [18.1](#181-categories)), que és l'únic que es desa. La `category` de l'API surt d'una funció pura a `models/` que rep el tipus, la icona, el concepte i `manual_category`, amb tests propis. La llista de categories i les paraules clau són constants del mateix mòdul. La fan servir el llistat, el detall, l'anàlisi i els pressupostos, i cap d'aquests no la copia.
+- **Categoria:** `Movement` guanya el camp intern `manual_category` (`None` o un valor de [18.1](#181-categories)), que és l'únic que es desa. La `category` de l'API és la propietat `Movement.category`: `None` si el moviment no en pot tenir (`Movement.has_category`), si no la triada a mà i, si no n'hi ha, la de la funció pura `automatic_category(concept, icon)`. La llista de categories, les paraules clau i aquesta funció són a `models/category.py`, amb tests propis. La fan servir el llistat, el detall, l'anàlisi i els pressupostos, i cap d'aquests no la copia.
 - **Mesos i percentatges:** funcions pures per a l'inici i el final d'un mes a Madrid, el mes anterior i els arrodoniments de [18.5](#185-get-apianalysis). Les fan servir l'anàlisi (T34.1) i els pressupostos (T35.1).
 - **Pressupostos:** per usuari i categoria, els imports per mes, p. ex. `{"2026-11": 3000, "2026-12": null}` (`null` vol dir que s'ha tret). L'import d'un mes és el de l'entrada més recent d'aquell mes o d'abans. Posar, canviar o treure escriu l'entrada del mes actual.
 - **Avisos enviats:** per usuari, mes i categoria, si ja s'han enviat el `budget_warning` i el `budget_exceeded`.
