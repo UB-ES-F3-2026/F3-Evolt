@@ -155,6 +155,11 @@ describe('mockSubaccounts total (§12.3)', () => {
     mockSetSubaccountBalance('USD', 31755)
 
     expect(mockSubaccounts().totalInEuros).toBe(mockBalance() + 28970)
+
+    // A top-up moves the total: the EUR balance is read live on every answer (§12.3).
+    const before = mockSubaccounts().totalInEuros
+    mockTopup(5000)
+    expect(mockSubaccounts().totalInEuros).toBe(before + 5000)
   })
 
   it('a new sub-account at 0 does not move the total (§12.3)', () => {

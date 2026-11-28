@@ -74,6 +74,7 @@ describe('useCurrenciesViewModel', () => {
 
     expect(viewModel.error.value).toBe(messageForCode('INTERNAL_ERROR'))
     expect(viewModel.rows.value).toEqual([])
+    expect(viewModel.totalCents.value).toBe(0)
     expect(viewModel.isLoading.value).toBe(false)
   })
 
