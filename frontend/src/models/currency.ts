@@ -132,9 +132,15 @@ export function fromApiSubaccounts(list: SubaccountJson[] | null | undefined): S
 /**
  * Maps a §12.3 list: the rows through `fromApiSubaccounts`, and `totalInEuros`
  * passes through untouched — the server computes it (§12.3), no screen recomputes it.
+ * A missing or non-numeric `totalInEuros` is an API contract break, so it throws.
  */
 export function fromApiSubaccountsList(json: SubaccountsJson | null | undefined): SubaccountList {
   if (json === null || json === undefined) return { items: [], totalInEuros: 0 }
+  if (typeof json.totalInEuros !== 'number' || !Number.isFinite(json.totalInEuros)) {
+    // A body without the required total is an API contract break (§12.3), like an
+    // unknown currency code: throw, so the screen shows an error and never a silent 0.
+    throw new Error('Missing or invalid totalInEuros in GET /api/subaccounts')
+  }
   return { items: fromApiSubaccounts(json.items), totalInEuros: json.totalInEuros }
 }
 

@@ -8,6 +8,7 @@ import {
   fromApiSubaccountsList,
   isCurrencyCode,
   totalInEurosMinor,
+  type SubaccountsJson,
 } from './currency'
 
 describe('totalInEurosMinor', () => {
@@ -145,5 +146,16 @@ describe('fromApiSubaccountsList', () => {
   it('treats a missing list as an empty one', () => {
     expect(fromApiSubaccountsList(null)).toEqual({ items: [], totalInEuros: 0 })
     expect(fromApiSubaccountsList(undefined)).toEqual({ items: [], totalInEuros: 0 })
+  })
+
+  it('throws when the answer carries no totalInEuros (§12.3 contract break)', () => {
+    // The type says the total is there; a backend that omits it breaks §12.3.
+    const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }] }
+    expect(() => fromApiSubaccountsList(body as unknown as SubaccountsJson)).toThrow(/totalInEuros/)
+  })
+
+  it('throws when totalInEuros is not a number', () => {
+    const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }], totalInEuros: '154020' }
+    expect(() => fromApiSubaccountsList(body as unknown as SubaccountsJson)).toThrow(/totalInEuros/)
   })
 })
