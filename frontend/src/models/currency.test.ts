@@ -121,14 +121,14 @@ describe('fromApiSubaccountsList', () => {
           { id: '2', currency: 'AUD', balance: 100 },
           { id: '3', currency: 'JPY', balance: 1234 },
         ],
-        totalInEuros: 154020,
+        totalInEuros: 123456,
       }),
     ).toEqual({
       items: [
         { id: '1', code: 'USD', balance: 31755 },
         { id: '3', code: 'JPY', balance: 1234 },
       ],
-      totalInEuros: 154020,
+      totalInEuros: 123456,
     })
   })
 
@@ -157,5 +157,11 @@ describe('fromApiSubaccountsList', () => {
   it('throws when totalInEuros is not a number', () => {
     const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }], totalInEuros: '154020' }
     expect(() => fromApiSubaccountsList(body as unknown as SubaccountsJson)).toThrow(/totalInEuros/)
+  })
+
+  it.each([NaN, Infinity, 1.5])('throws when totalInEuros is not an integer (%p)', (total) => {
+    // §12.3 declares the total an integer in euro cents: NaN, Infinity and 1.5 all break it.
+    const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }], totalInEuros: total }
+    expect(() => fromApiSubaccountsList(body)).toThrow(/totalInEuros/)
   })
 })
