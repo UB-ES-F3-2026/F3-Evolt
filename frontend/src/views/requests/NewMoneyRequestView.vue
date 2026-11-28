@@ -202,8 +202,8 @@ function shareText(cents: number | null): string {
               spellcheck="false"
             />
           </label>
-          <p v-if="isFull" class="hint">Màxim 9 participants</p>
-          <p v-else-if="hasNoParticipants && !splitIsSearching" class="hint">Afegeix almenys un participant.</p>
+          <!-- With 9, the disabled search itself says «Màxim 9 participants» (US-30, criterion 7). -->
+          <p v-if="hasNoParticipants && !splitIsSearching" class="hint">Afegeix almenys un participant.</p>
 
           <template v-if="splitIsSearching && !isFull">
             <LoadingIndicator v-if="splitShowLoading" />

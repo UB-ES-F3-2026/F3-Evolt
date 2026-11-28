@@ -131,6 +131,26 @@ describe('useSplitExpenseViewModel', () => {
     expect(viewModel.canSend.value).toBe(false)
   })
 
+  it('DDP-04: a negative part says «Cada part ha de ser més gran que 0.», and one that cannot be read, how to write it', async () => {
+    const { viewModel } = setUp()
+    await fill(viewModel, '60')
+    viewModel.setShareMode('custom')
+
+    viewModel.participants.value[0].typed = '-5'
+    await nextTick()
+    expect(viewModel.sharesError.value).toBe('Cada part ha de ser més gran que 0.')
+
+    viewModel.participants.value[0].typed = 'abc'
+    await nextTick()
+    expect(viewModel.sharesError.value).toBe('Escriu un import en euros, amb 2 decimals com a màxim.')
+    expect(viewModel.canSend.value).toBe(false)
+
+    viewModel.participants.value[0].typed = ''
+    await nextTick()
+    expect(viewModel.sharesError.value).toBeNull()
+    expect(viewModel.canSend.value).toBe(false)
+  })
+
   it('DDP-05: back to «Parts iguals», the parts are worked out again and what was typed is lost', async () => {
     const { viewModel } = setUp()
     await fill(viewModel, '60')

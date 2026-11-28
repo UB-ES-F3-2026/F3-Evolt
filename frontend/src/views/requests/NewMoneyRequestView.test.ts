@@ -93,4 +93,22 @@ describe('NewMoneyRequestView · Dividir una despesa', () => {
     expect(izanResult.attributes('disabled')).toBeDefined()
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined()
   })
+
+  it('DDP-06: with 9 participants the search is disabled and says «Màxim 9 participants» once', async () => {
+    vi.mocked(searchUsers).mockResolvedValue(
+      Array.from({ length: 9 }, (_, index) => ({ id: `usr-${index + 10}`, name: `Persona ${index + 1}`, username: `persona${index + 1}` })),
+    )
+    const wrapper = await mountView()
+    await chip(wrapper, 'Dividir una despesa').trigger('click')
+
+    for (let index = 0; index < 9; index++) {
+      await searchFor(wrapper, 'persona')
+      await wrapper.findAll('.result:not([disabled])')[0].trigger('click')
+    }
+
+    const search = wrapper.find('.participants .search-input')
+    expect(search.attributes('disabled')).toBeDefined()
+    expect(search.attributes('placeholder')).toBe('Màxim 9 participants')
+    expect(wrapper.text()).not.toContain('Màxim 9 participants')
+  })
 })

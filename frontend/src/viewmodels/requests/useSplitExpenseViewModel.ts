@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isApiError } from '@/models/apiError'
-import { messageForCode, toUserMessage } from '@/models/errorMessages'
+import { AMOUNT_FORMAT_MESSAGE, messageForCode, toUserMessage } from '@/models/errorMessages'
 import { eurosToCents, formatCents } from '@/models/money'
 import { MAX_REQUEST_CENTS, MAX_REQUEST_CONCEPT_LENGTH, REQUEST_AMOUNT_OVER_LIMIT_MESSAGE } from '@/models/moneyRequest'
 import { equalShares, MAX_SPLIT_PARTICIPANTS, type NewSplitExpense, type SplitExpense } from '@/models/splitExpense'
@@ -91,8 +91,18 @@ export function useSplitExpenseViewModel(dependencies: SplitExpenseDependencies 
     return { parts: participants.value.map(() => each), mine }
   })
 
+  /** What is typed in each part with «Imports personalitzats», mine last. */
+  const typedParts = computed(() =>
+    shareMode.value === 'custom' ? [...participants.value.map((one) => one.typed), myTyped.value] : [],
+  )
+
   const sharesError = computed(() => {
     if (hasNoParticipants.value) return null
+    // A negative part reads as one that is not more than 0, as the total does (INVALID_AMOUNT).
+    if (typedParts.value.some((typed) => typed.trim().startsWith('-'))) return messageForCode('INVALID_SHARE')
+    if (typedParts.value.some((typed) => typed.trim() !== '' && eurosToCents(typed) === null)) {
+      return AMOUNT_FORMAT_MESSAGE
+    }
     const all = [...shares.value.parts, shares.value.mine]
     if (all.some((cents) => cents === 0)) return messageForCode('INVALID_SHARE')
     if (!isTotalValid.value || all.some((cents) => cents === null)) return null
