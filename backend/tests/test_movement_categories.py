@@ -1,6 +1,6 @@
 """Tests de T33.2: categoria dels moviments, canvi manual i filtre (docs/api.md §18.1 a §18.4).
 
-Proves CT-01 a CT-20 i CF-01 a CF-10 de docs/proves-moviments.md, més el model.
+Proves CT-01 a CT-22 i CF-01 a CF-10 de docs/proves-moviments.md, més el model.
 
 Executar des de backend/:  python -m pytest tests/test_movement_categories.py
 """
@@ -15,6 +15,7 @@ from app.data.seed import EMPTY_USER_ID, SeedData, build_seed
 from app.main import create_app
 from app.models import (
     CATEGORIES,
+    KIND_EXCHANGE,
     KIND_OTHER,
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
@@ -117,13 +118,23 @@ def test_ct04_a_keyword_with_an_accent_is_found(client: TestClient) -> None:
         ("Menu", "food"),
         ("Gasolina", "transport"),
         ("Factura del gas", "home"),
-        ("Autobús", "transport"),
+        ("Bitllet d'avió", "transport"),
         ("Regal", "other"),
     ],
 )
-def test_ct05_keywords_ignore_case_and_accents_and_the_first_category_wins(concept: str, expected: str) -> None:
-    # CT-05: «Gasolina» conté «gas» (home), però transport es mira abans (P109).
+def test_ct05_keywords_ignore_case_and_accents_and_the_apostrophe_splits_words(concept: str, expected: str) -> None:
+    # CT-05: «Bitllet d'avió» té la paraula «bitllet» (P109).
     assert automatic_category(concept, "other") == expected
+
+
+@pytest.mark.parametrize(
+    "concept",
+    ["Entrenament personal", "Material ordinari", "Llumins", "Autobús", "Restaurants del port"],
+)
+def test_ct21_a_keyword_only_counts_as_a_whole_word(concept: str) -> None:
+    # CT-21: «tren», «dinar», «llum», «bus» i «restaurant» són dins d'una paraula més
+    # llarga, i les paraules senceres no en troben cap (P109, decisió del PO del 29/11).
+    assert automatic_category(concept, "other") == "other"
 
 
 @pytest.mark.parametrize(
@@ -135,7 +146,14 @@ def test_ct06_without_keyword_the_icon_decides(icon: str, expected: str) -> None
     assert automatic_category("Regal", icon) == expected
 
 
-def _movement(concept: str, *, type: str = TYPE_EXPENSE, icon: str = "other", manual: str | None = None) -> Movement:
+def _movement(
+    concept: str,
+    *,
+    type: str = TYPE_EXPENSE,
+    icon: str = "other",
+    kind: str = KIND_OTHER,
+    manual: str | None = None,
+) -> Movement:
     return Movement(
         id="mov-99",
         account_id=1,
@@ -144,7 +162,7 @@ def _movement(concept: str, *, type: str = TYPE_EXPENSE, icon: str = "other", ma
         date=T0,
         type=type,
         icon=icon,
-        kind=KIND_OTHER,
+        kind=kind,
         seq=99,
         counterparty=None,
         status=MOVEMENT_STATUS_COMPLETED,
@@ -153,12 +171,19 @@ def _movement(concept: str, *, type: str = TYPE_EXPENSE, icon: str = "other", ma
     )
 
 
-def test_ct07_incomes_and_pot_contributions_have_no_category_even_with_a_keyword() -> None:
-    # CT-07
+def test_ct07_incomes_contributions_and_exchanges_have_no_category_even_with_a_keyword() -> None:
+    # CT-07: un canvi de divises no és una despesa (P108).
     income = _movement("Sopar", type=TYPE_INCOME, icon="salary")
     contribution = _movement("Aportació a Sopar de Nadal", icon="savings")
+    exchange = _movement("Canvi EUR → USD", icon="transfer", kind=KIND_EXCHANGE)
 
-    assert (income.category, contribution.category) == (None, None)
+    assert (income.category, contribution.category, exchange.category) == (None, None, None)
+
+
+def test_an_exchange_cannot_keep_a_manual_category() -> None:
+    # El model no accepta una categoria triada a mà en un canvi (§18.12).
+    with pytest.raises(ValueError):
+        _movement("Canvi EUR → USD", icon="transfer", kind=KIND_EXCHANGE, manual="other")
 
 
 def test_ct08_the_manual_category_beats_the_keyword() -> None:
@@ -285,6 +310,19 @@ def test_ct20_the_dev_reset_clears_the_manual_categories(client: TestClient) -> 
     client.post("/api/dev/reset")
 
     assert _category(client, "mov-29") == "other"
+
+
+def test_ct22_an_exchange_from_euros_has_no_category(client: TestClient) -> None:
+    # CT-22: el canvi de divises no és una despesa (P108, decisió del PO del 29/11).
+    client.post("/api/subaccounts", json={"currency": "USD"})
+    client.post("/api/exchanges", json={"fromCurrency": "EUR", "toCurrency": "USD", "amount": 10000})
+
+    exchange = _listed(client, limit=1)["items"][0]
+    response = _set_category(client, exchange["id"], {"category": "other"})
+
+    assert (exchange["concept"], exchange["category"]) == ("Canvi EUR → USD", None)
+    assert _ids(client, category="other") == ["mov-29", "mov-18", "mov-11"]
+    assert (response.status_code, response.json()) == (422, NOT_ALLOWED_BODY)
 
 
 def test_the_category_route_needs_a_session(monkeypatch: pytest.MonkeyPatch) -> None:

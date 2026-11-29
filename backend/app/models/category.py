@@ -7,6 +7,8 @@ hi ha la regla automàtica, que fan servir el llistat, el detall, l'anàlisi i e
 pressupostos sense copiar-la.
 """
 
+import re
+
 from app.models.text import fold_text
 
 CATEGORY_FOOD = "food"
@@ -34,12 +36,16 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     CATEGORY_LEISURE: ("cinema", "gimnàs", "concert", "entrades"),
 }
 
-# Es busquen com a part del concepte sense majúscules ni accents, com la cerca de §10.2.
+# Es comparen amb les paraules senceres del concepte, sense majúscules ni accents (P109,
+# decisió del PO del 29/11): així «Entrenament» no és transport per «tren».
 _FOLDED_KEYWORDS = tuple(
-    (category, tuple(fold_text(word) for word in CATEGORY_KEYWORDS[category]))
+    (category, frozenset(fold_text(word) for word in CATEGORY_KEYWORDS[category]))
     for category in CATEGORIES
     if category in CATEGORY_KEYWORDS
 )
+
+# Una paraula és un tros de lletres i xifres entre espais i signes: «d'avió» → «d», «avio».
+_WORD = re.compile(r"\w+")
 
 # Sense paraula clau mana la icona (criteri 3). Aquestes tres icones es diuen com la seva
 # categoria; la resta (`transfer` i `other`) van a `other`.
@@ -49,11 +55,11 @@ _ICON_CATEGORIES = frozenset({CATEGORY_FOOD, CATEGORY_TRANSPORT, CATEGORY_SHOPPI
 def automatic_category(concept: str, icon: str) -> str:
     """Categoria automàtica d'una despesa: primer la paraula clau i, si no n'hi ha, la icona.
 
-    Guanya la primera categoria de la llista amb alguna paraula clau al concepte: per
-    això «Gasolina» és `transport` encara que contingui «gas», que és de `home` (P109).
+    Guanya la primera categoria de la llista amb alguna paraula clau entre les paraules
+    del concepte (P109). Una paraula clau dins d'una paraula més llarga no compta.
     """
-    folded = fold_text(concept)
+    words = set(_WORD.findall(fold_text(concept)))
     for category, keywords in _FOLDED_KEYWORDS:
-        if any(keyword in folded for keyword in keywords):
+        if words & keywords:
             return category
     return icon if icon in _ICON_CATEGORIES else CATEGORY_OTHER

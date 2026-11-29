@@ -19,7 +19,10 @@ KIND_OTHER = "other"
 # sense dependre del concepte, que l'escriu qui envia.
 KIND_TRANSFER_OUT = "transfer_out"
 KIND_TRANSFER_IN = "transfer_in"
-KINDS = frozenset({KIND_TOPUP, KIND_OTHER, KIND_TRANSFER_OUT, KIND_TRANSFER_IN})
+# El costat en euros d'un canvi de divises (§12.8). No és una despesa: els diners van a un
+# subcompte propi, com en una aportació, i per això no té categoria (P108, §18.1).
+KIND_EXCHANGE = "exchange"
+KINDS = frozenset({KIND_TOPUP, KIND_OTHER, KIND_TRANSFER_OUT, KIND_TRANSFER_IN, KIND_EXCHANGE})
 
 # Com es mostra sempre una recàrrega de prova (docs/api.md §4.3).
 TOPUP_CONCEPT = "Recàrrega"
@@ -44,8 +47,10 @@ class Movement:
     Camps interns (mai a les respostes):
       - account_id: compte al qual pertany.
       - kind: "topup" a les recàrregues, "transfer_out" i "transfer_in" als
-        enviaments (§13.9), "other" a la resta. Serveix per sumar les recàrregues
-        o els enviaments d'un dia sense dependre del concepte.
+        enviaments (§13.9), "exchange" al costat en euros d'un canvi de divises
+        (§12.8) i "other" a la resta. Serveix per sumar les recàrregues o els
+        enviaments d'un dia, i per treure els canvis de les categories, sense
+        dependre del concepte.
       - seq: ordre de creació (creixent). Desempata quan dues dates coincideixen:
         va primer el de seq més gran (P4).
       - manual_category: la categoria triada a mà (§18.3), o None. És l'única que
@@ -97,12 +102,12 @@ class Movement:
             if self.manual_category not in CATEGORIES:
                 raise ValueError(f"manual_category no vàlida: {self.manual_category!r}")
             if not self.has_category:
-                raise ValueError("només una despesa que no és una aportació pot tenir categoria")
+                raise ValueError("només una despesa que no és una aportació ni un canvi pot tenir categoria")
 
     @property
     def has_category(self) -> bool:
-        """Només les despeses tenen categoria, excepte les aportacions a guardioles (§18.1, P108)."""
-        return self.type == TYPE_EXPENSE and self.icon != SAVINGS_ICON
+        """Només les despeses tenen categoria, excepte les aportacions i els canvis (§18.1, P108)."""
+        return self.type == TYPE_EXPENSE and self.icon != SAVINGS_ICON and self.kind != KIND_EXCHANGE
 
     @property
     def category(self) -> str | None:

@@ -37,6 +37,7 @@ from app.models.money_request import (
 )
 from app.models.movement import (
     ICONS,
+    KIND_EXCHANGE,
     KIND_OTHER,
     KIND_TOPUP,
     KIND_TRANSFER_IN,
@@ -149,6 +150,7 @@ __all__ = [
     "USERNAME_FALLBACK_PREFIX",
     "USERNAME_PATTERN",
     "KINDS",
+    "KIND_EXCHANGE",
     "KIND_OTHER",
     "KIND_TOPUP",
     "KIND_TRANSFER_IN",
