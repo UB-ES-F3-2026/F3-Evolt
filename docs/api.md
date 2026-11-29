@@ -846,7 +846,7 @@ Propostes dels pagaments en divisa i el client premium (T28.1, US-28, US-42 i US
 | P155 | [21.5](#215-límit-diari-en-euros) | El límit diari d'enviament suma l'`eurAmount` dels pagaments en divisa, sense la comissió. |
 | P156 | [21.6](#216-avisos-a-la-bústia-simulada) | Els avisos `transfer_sent` i `transfer_received` porten l'import en la divisa del pagament, també si qui rep el rep en euros. |
 | P157 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | El límit premium compta l'import en euros sencer de cada canvi i pagament des dels euros; la comissió de la part que el passa té el mínim de l'origen. |
-| P158 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | L'objecte `premium` és `{ monthlyLimit, remainingThisMonth, overLimit }`, amb el que queda abans de l'operació. |
+| P158 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | L'objecte `premium` és `{ monthlyLimit, remainingThisMonth, overLimit }`, amb el que queda després de l'operació (mai menys de `0`). |
 | P159 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | Seed: usuari 9 «Client premium» (`premium@evolt.test`, `@premium`) amb 10.000,00 €; els usuaris 1 a 8 són estàndard. `User` guanya `plan`. |
 | P160 | [21.8](#218-get-apiexchangesquote) | `GET /api/exchanges/quote` dona el resum del canvi amb la comissió del premium; `POST /api/exchanges` aplica el que toca sense error i la resposta guanya `premium`. |
 | P161 | [21.9](#219-errors) | Codis nous `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, amb `details.currency`) i `QUOTE_CHANGED` (`409`, amb `details.quote`). |
@@ -3167,7 +3167,7 @@ Tot és com a l'[apartat 12](#12-multidivisa-subcomptes-i-canvi-us-25-us-26-i-us
 
 Els exemples parteixen de l'usuari 1 després del canvi de la US-27 (CV-01): el compte principal amb `369371` (3.693,71 €) i el subcompte en dòlars `sub-01` amb `10961` (109,61 $), el saldo que surt al criteri 1 de la US-28. El destinatari és l'Izan (`usr-05`), que no té cap subcompte. Les dates d'exemple són del 28/11/2026 (`+01:00`).
 
-> **Tipus de canvi dels exemples de les històries.** La US-28 i la US-42 calculen amb «1 € = 1,10 $» (20,00 $ → 18,18 €; 150,00 $ → 136,36 € + 2,05 € = 138,41 €). La taula fixa de [12.1](#121-divises-i-tipus-de-canvi), la que ja fan servir el backend i el frontend de la US-25 i la US-27, diu `USD` `9123` (1 $ = 0,9123 €, és a dir, 1 € ≈ 1,0961 $). Aquest apartat fa servir la taula de 12.1 i dona les xifres que en surten: 20,00 $ → 18,25 € i 150,00 $ → 136,85 € + 2,05 € = 138,90 €. La pantalla pot continuar escrivint «1 € = 1,10 $», arrodonit a dos decimals, com ja fa al resum del canvi (CVP-05). Canviar el tipus de l'USD a 1,10 exacte trencaria els exemples i els tests de la US-25 i la US-27 (109,61 $, 1.540,20 €…). **[PROPOSTA — pendent de validar]** (P147). Pregunta per al PO a la PR.
+> **Tipus de canvi dels exemples de les històries.** La US-28 i la US-42 calculen amb «1 € = 1,10 $» (20,00 $ → 18,18 €; 150,00 $ → 136,36 € + 2,05 € = 138,41 €). La taula fixa de [12.1](#121-divises-i-tipus-de-canvi), la que ja fan servir el backend i el frontend de la US-25 i la US-27, diu `USD` `9123` (1 $ = 0,9123 €, és a dir, 1 € ≈ 1,0961 $). Aquest apartat fa servir la taula de 12.1 i dona les xifres que en surten: 20,00 $ → 18,25 € i 150,00 $ → 136,85 € + 2,05 € = 138,90 €. La pantalla pot continuar escrivint «1 € = 1,10 $», arrodonit a dos decimals, com ja fa al resum del canvi (CVP-05). Canviar el tipus de l'USD a 1,10 exacte trencaria els exemples i els tests de la US-25 i la US-27 (109,61 $, 1.540,20 €…). El PO ho va confirmar a la PR #381: es manté la taula fixa. **[PROPOSTA — pendent de validar]** (P147)
 
 ### 21.1 Origen d'un pagament en divisa
 
@@ -3379,7 +3379,7 @@ Els mateixos missatges de [13.7](#137-avisos-a-la-bústia-simulada), amb l'impor
   - Si no, la part que passa el límit és `E − R` (en euros), i la comissió és l'1,5 % d'aquesta part amb el mínim de l'origen: `max(arrodonir(base × 150 / 10000), mínim[origen])`, on `base` és `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` en la unitat menor de l'origen si no.
   - Exemple de la US-29: ha canviat 4.900 € aquest mes i ara en canvia 300 € → `R = 10000`, la part que passa és `20000` i la comissió, `300` (3,00 €).
   - **[PROPOSTA — pendent de validar]** (P157)
-- **L'objecte `premium`** de [21.2](#212-get-apitransfersquote) i [21.8](#218-get-apiexchangesquote): `{ monthlyLimit, remainingThisMonth, overLimit }`, tots en cèntims d'euro. `monthlyLimit` és `500000`; `remainingThisMonth`, el que li queda **abans** de l'operació (mai menys de `0`); `overLimit`, la part de l'operació que passa el límit (`0` si no en passa). Amb aquests valors la pantalla escriu «Et queden X € sense comissió aquest mes» i «Passes el límit en X €: només pagues comissió d'aquesta part» (US-29, criteris 3 i 4). **[PROPOSTA — pendent de validar]** (P158)
+- **L'objecte `premium`** de [21.2](#212-get-apitransfersquote) i [21.8](#218-get-apiexchangesquote): `{ monthlyLimit, remainingThisMonth, overLimit }`, tots en cèntims d'euro. `monthlyLimit` és `500000`; `remainingThisMonth`, el que li quedarà **després** de l'operació, ja calculat perquè la pantalla no faci el càlcul (`R − E`, mai menys de `0`); `overLimit`, la part de l'operació que passa el límit (`0` si no en passa). Amb aquests valors la pantalla escriu «Et queden X € sense comissió aquest mes» si `overLimit` és `0` i, si no, només «Passes el límit en X €: només pagues comissió d'aquesta part» (US-29, criteris 3 i 4). Exemple del PO a la PR #381: ha canviat 4.000 € aquest mes i ara en canvia 300 € → «Et queden 700,00 € sense comissió aquest mes» (`remainingThisMonth: 70000`). **[PROPOSTA — pendent de validar]** (P158)
 - El client estàndard no té límit: sempre paga la comissió normal i el seu `premium` és `null` (US-29, criteri 7).
 - **Model intern:** `User` guanya el camp `plan` (`"standard"` o `"premium"`, per defecte `"standard"`). Cada canvi i cada pagament des dels euros desa el seu import en euros, i el límit suma els del mes de l'usuari, com el límit diari suma els `transfer_out` d'avui ([13.9](#139-model-intern)). El càlcul de la comissió amb el límit va al mòdul de divises de [12.11](#1211-model-intern-de-multidivisa).
 - **Seed:** un usuari nou, l'usuari 9 (`usr-09`), «Client premium», `premium@evolt.test`, `@premium`, telèfon `+34611223309`, `plan: "premium"`, el compte principal amb `1000000` (10.000,00 €), sense subcomptes, sense moviments i sense res gastat del límit. Surt a la cerca i a la llista inicial de [13.2](#132-get-apiusers), després d'Alicia. Els usuaris 1 a 8 són `"standard"`, i per això els exemples i els tests de la US-27 no canvien. **[PROPOSTA — pendent de validar]** (P159)
@@ -3401,7 +3401,7 @@ El resum del canvi (US-27) calculat pel servidor, perquè la comissió del premi
   "commission": 300,
   "charge": 30300,
   "received": 32884,
-  "premium": { "monthlyLimit": 500000, "remainingThisMonth": 10000, "overLimit": 20000 }
+  "premium": { "monthlyLimit": 500000, "remainingThisMonth": 0, "overLimit": 20000 }
 }
 ```
 
