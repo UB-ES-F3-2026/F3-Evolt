@@ -626,7 +626,7 @@ Codis de les sol·licituds (Sprint 2, [apartat 14](#14-sol·licituds-de-diners-u
 
 `RECIPIENT_NOT_FOUND`, `INVALID_AMOUNT` i `AMOUNT_OVER_LIMIT` (amb el límit d'1.000.000,00 €) també surten a `POST /api/money-requests`.
 
-Codis del perfil (Sprint 3, [apartat 22](#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38)). **[PROPOSTA — pendent de validar]** (P175)
+Codis del perfil (Sprint 3, [apartat 22](#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38)). (P175)
 
 | `code` | HTTP | Quan | `details` |
 |---|---|---|---|
@@ -838,7 +838,7 @@ Propostes de les sol·licituds (T15.1, US-15, PR #238):
 | P82 | [14.6](#146-avís-a-la-bústia-simulada) | L'avís al destinatari és un missatge `money_request` a la bústia simulada. |
 | P83 | [14.8](#148-model-intern) | Seed: l'usuari 1 té una sol·licitud caducada a Huabin i una de pendent a Alicia. |
 
-Propostes del perfil, la contrasenya i les notificacions (T36.1, US-36, US-37 i US-38). Comencen a la P162, després de les del pagament en divisa (P147–P161, PR #381), segons el repartiment de numeració de l'equip del 28/11:
+Propostes del perfil, la contrasenya i les notificacions (T36.1, US-36, US-37 i US-38, PR #382). Comencen a la P162, després de les del pagament en divisa (P147–P161, PR #381), segons el repartiment de numeració de l'equip del 28/11:
 
 | # | Apartat | Proposta |
 |---|---|---|
@@ -3176,7 +3176,7 @@ Els exemples són de l'usuari 1 del seed (`usr-01`, «Usuari demo», `demo@evolt
 
 ### 22.1 Objecte `Profile` i `GET /api/profile`
 
-Les dades que mostren «Editar el perfil» i l'avatar d'inicials (US-36, criteri 1). Fins ara cap ruta donava les dades de l'usuari de la sessió. **[PROPOSTA — pendent de validar]** (P162)
+Les dades que mostren «Editar el perfil» i l'avatar d'inicials (US-36, criteri 1). Fins ara cap ruta donava les dades de l'usuari de la sessió. (P162)
 
 | Camp | Tipus | Notes |
 |---|---|---|
@@ -3208,7 +3208,7 @@ Authorization: Bearer <token>
 
 ### 22.2 `POST /api/profile`
 
-Desa el nom visible («Desar», US-36, criteris 2 i 3). **[PROPOSTA — pendent de validar]** (P163)
+Desa el nom visible («Desar», US-36, criteris 2 i 3). (P163)
 
 **Cos de la petició:** `{ name }`
 
@@ -3218,7 +3218,7 @@ Desa el nom visible («Desar», US-36, criteris 2 i 3). **[PROPOSTA — pendent 
 
 **Ordre de les validacions.** S'aturen al primer error:
 
-1. Format: falta `name`, no és un string o, sense els espais dels extrems, passa de **40 caràcters** → `422 VALIDATION_ERROR`. Què fa la pantalla amb més de 40 caràcters (no deixar-ne escriure més o mostrar un missatge) no ho diu la història. **Pregunta per al PO a la PR.**
+1. Format: falta `name`, no és un string o, sense els espais dels extrems, passa de **40 caràcters** → `422 VALIDATION_ERROR`. La pantalla no deixa escriure més de 40 caràcters a «Nom visible» (`maxlength`) i no mostra cap missatge (decisió del PO a la PR #382).
 2. Buit o només espais → `422 INVALID_NAME`, «El nom no pot estar buit.».
 
 **Resposta `200`:** el `Profile` amb el nom nou. Desar el mateix nom que ja hi havia respon `200` i no canvia res (la pantalla ja desactiva «Desar», criteri 2).
@@ -3243,15 +3243,15 @@ Content-Type: application/json
 }
 ```
 
-**On surt el nom nou** (US-36, criteri 3). **[PROPOSTA — pendent de validar]** (P164)
+**On surt el nom nou** (US-36, criteri 3). (P164)
 
 - Des d'ara, a tot el que es llegeix en el moment: el `Profile`, l'`UserSummary` de la cerca i del destinatari ([13.1](#131-objecte-usersummary)), els moviments i les sol·licituds noves i els avisos nous de la bústia. A l'exemple, la cerca de la US-13 dels altres usuaris troba «Huabin Fu» i l'avatar passa de «UD» a «HF».
-- Els moviments i els missatges **que ja existien** es queden amb el nom que tenien, perquè el backend desa el nom de l'altra persona quan crea el moviment (`counterparty`, [13.4](#134-post-apitransfers)) i un moviment no canvia després de fet. **Pregunta per al PO a la PR.**
+- Els moviments i els missatges **que ja existien** es queden amb el nom que tenien, perquè el backend desa el nom de l'altra persona quan crea el moviment (`counterparty`, [13.4](#134-post-apitransfers)) i un moviment no canvia després de fet, com en un extracte bancari. El criteri 3 vol dir tot el que es llegeix en el moment (Inici, la cerca de la US-13) i el que es crea a partir d'ara (decisió del PO a la PR #382).
 - Canviar el nom no tanca cap sessió.
 
 ### 22.3 `POST /api/profile/identifier/code`
 
-Demana el codi per canviar l'email o el telèfon («Enviar codi» i «Envia'm un codi nou», US-36, criteris 4 i 5). **[PROPOSTA — pendent de validar]** (P165)
+Demana el codi per canviar l'email o el telèfon («Enviar codi» i «Envia'm un codi nou», US-36, criteris 4 i 5). (P165)
 
 **Cos de la petició:** `{ identifier }`, la dada nova (email o telèfon, [8.3](#83-identificador-email-o-telèfon)).
 
@@ -3288,7 +3288,7 @@ Content-Type: application/json
 
 ### 22.4 `POST /api/profile/identifier`
 
-Comprova el codi i canvia l'email o el telèfon («Verifica'l», US-36, criteris 5 a 7). **[PROPOSTA — pendent de validar]** (P167)
+Comprova el codi i canvia l'email o el telèfon («Verifica'l», US-36, criteris 5 a 7). (P167)
 
 **Cos de la petició:** `{ identifier, code }`, la mateixa dada nova de [22.3](#223-post-apiprofileidentifiercode) i el codi de 6 xifres (string, com a [8.6](#86-post-apiauthverify)).
 
@@ -3315,7 +3315,7 @@ Comprova el codi i canvia l'email o el telèfon («Verifica'l», US-36, criteris
 }
 ```
 
-**Efectes** (criteri 6 i casos especials). **[PROPOSTA — pendent de validar]** (P168)
+**Efectes** (criteri 6 i casos especials). (P168)
 
 - `identifier` i `identifier_type` canvien, i el codi deixa de servir. Des d'ara s'entra amb la dada nova; amb l'antiga, el login respon `401 INVALID_CREDENTIALS` com amb qualsevol dada que no existeix ([8.8](#88-post-apiauthlogin)).
 - **Cap sessió es tanca**, tampoc la dels altres dispositius.
@@ -3325,7 +3325,7 @@ Comprova el codi i canvia l'email o el telèfon («Verifica'l», US-36, criteris
 
 ### 22.5 `POST /api/profile/password`
 
-Canvia la contrasenya amb l'actual («Canviar la contrasenya», US-37). **[PROPOSTA — pendent de validar]** (P169)
+Canvia la contrasenya amb l'actual («Canviar la contrasenya», US-37). (P169)
 
 **Cos de la petició:** `{ currentPassword, newPassword }`
 
@@ -3347,7 +3347,7 @@ La comprovació de «igual que l'actual» va després de l'actual perquè només
 
 **Resposta `200`:** `{ status }`, amb `status` sempre `"ok"`.
 
-**Efectes** (criteris 6 i 7). **[PROPOSTA — pendent de validar]** (P170)
+**Efectes** (criteris 6 i 7). (P170)
 
 - La contrasenya canvia (es desa el hash nou amb bcrypt) i el comptador d'errors de la contrasenya actual torna a zero.
 - **Aquesta sessió continua oberta i es tanquen totes les altres** de l'usuari. És la diferència amb la recuperació de la US-04 ([8.11](#811-post-apiauthreset-password)), que les tanca totes.
@@ -3373,16 +3373,16 @@ Content-Type: application/json
 
 #### Errors seguits de la contrasenya actual
 
-US-37, criteri 5 i casos especials. **[PROPOSTA — pendent de validar]** (P171)
+US-37, criteri 5 i casos especials. (P171)
 
 - Cada `WRONG_CURRENT_PASSWORD` suma 1 a un comptador de l'usuari, **diferent** del dels errors de login: equivocar-se aquí no bloqueja el login, i al revés.
 - El comptador torna a zero quan l'actual és correcta (també amb `SAME_PASSWORD`) i quan la contrasenya canvia per qualsevol via (aquí o amb l'enllaç de la US-04).
-- El **5è error seguit** tanca la sessió d'aquest token, posa el comptador a zero i respon `401 TOO_MANY_PASSWORD_ATTEMPTS`, «Cal iniciar sessió.». La pantalla torna a «Inicia sessió», com amb qualsevol `401`. Les altres sessions i la contrasenya no canvien, i no es bloqueja el compte.
-- Si a «Inicia sessió» ha de sortir algun missatge en aquest cas, la història no ho diu. **Pregunta per al PO a la PR.**
+- El **5è error seguit** tanca la sessió d'aquest token, posa el comptador a zero i respon `401 TOO_MANY_PASSWORD_ATTEMPTS`, «La sessió s'ha tancat per massa intents.». La pantalla torna a «Inicia sessió», com amb qualsevol `401`. Les altres sessions i la contrasenya no canvien, i no es bloqueja el compte.
+- A «Inicia sessió» surt aquest text, «La sessió s'ha tancat per massa intents.», com ja surt «La sessió s'ha tancat per inactivitat.» amb `SESSION_EXPIRED` (decisió del PO a la PR #382).
 
 ### 22.6 Preferències de notificacions
 
-Un interruptor per tipus d'avís, desat al servidor (US-38, criteris 1 a 8). **[PROPOSTA — pendent de validar]** (P172)
+Un interruptor per tipus d'avís, desat al servidor (US-38, criteris 1 a 8). (P172)
 
 **Objecte `NotificationPreferences`:**
 
@@ -3412,7 +3412,7 @@ Un interruptor per tipus d'avís, desat al servidor (US-38, criteris 1 a 8). **[
 
 #### `POST /api/profile/notifications`
 
-Desa un o més interruptors (criteri 5: cada toc es desa sol, sense botó «Desar»). **[PROPOSTA — pendent de validar]** (P173)
+Desa un o més interruptors (criteri 5: cada toc es desa sol, sense botó «Desar»). (P173)
 
 **Cos de la petició:** un objecte amb **una o més** de les quatre claus, cadascuna amb un boolean. Les que no hi són no canvien.
 
@@ -3442,7 +3442,7 @@ Content-Type: application/json
 
 ### 22.7 Quins avisos filtra cada preferència
 
-Cada missatge de la bústia simulada ([8.12](#812-get-apidevoutbox)) és d'un tipus de la US-38. Si el tipus està desactivat per a qui l'ha de rebre, el missatge **no es desa** a la bústia; els que ja hi eren es queden (criteri 6). **[PROPOSTA — pendent de validar]** (P174)
+Cada missatge de la bústia simulada ([8.12](#812-get-apidevoutbox)) és d'un tipus de la US-38. Si el tipus està desactivat per a qui l'ha de rebre, el missatge **no es desa** a la bústia; els que ja hi eren es queden (criteri 6). (P174)
 
 | Preferència | `type` dels missatges | On es defineixen |
 |---|---|---|
@@ -3467,7 +3467,7 @@ Codis nous (P175):
 | `SAME_IDENTIFIER` | 422 | La dada nova és el meu email o telèfon ([22.3](#223-post-apiprofileidentifiercode)) | «Aquest ja és el teu email o telèfon.» |
 | `WRONG_CURRENT_PASSWORD` | 422 | La contrasenya actual no és correcta ([22.5](#225-post-apiprofilepassword)) | «La contrasenya actual no és correcta.» |
 | `SAME_PASSWORD` | 422 | La contrasenya nova és igual que l'actual | «La contrasenya nova ha de ser diferent de l'actual.» |
-| `TOO_MANY_PASSWORD_ATTEMPTS` | 401 | 5è error seguit de la contrasenya actual: la sessió s'ha tancat ([22.5](#errors-seguits-de-la-contrasenya-actual)) | «Cal iniciar sessió.» |
+| `TOO_MANY_PASSWORD_ATTEMPTS` | 401 | 5è error seguit de la contrasenya actual: la sessió s'ha tancat ([22.5](#errors-seguits-de-la-contrasenya-actual)) | «La sessió s'ha tancat per massa intents.» |
 
 Cap porta `details`. També surten, amb el significat i el text de sempre: `VALIDATION_ERROR`, `ALREADY_REGISTERED`, `INVALID_CODE`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS` i `WEAK_PASSWORD` ([8.14](#814-textos-dels-errors-daccés)), `UNAUTHENTICATED` i `SESSION_EXPIRED` sense sessió, i `500 INTERNAL_ERROR`. Els errors de servidor i de xarxa surten sota el botó amb els textos de sempre (US-36 i US-37, criteri 9).
 
@@ -3486,7 +3486,7 @@ Cap porta `details`. També surten, amb el significat i el text de sempre: `VALI
 
 ### 22.10 Model intern
 
-Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pendent de validar]** (P176)
+Aquest apartat és per al backend. El frontend no en depèn. (P176)
 
 | Model | Camps nous | Notes |
 |---|---|---|

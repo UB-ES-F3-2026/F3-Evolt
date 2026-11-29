@@ -2,7 +2,7 @@
 
 Proves d'acceptació de les històries del perfil, escrites a partir dels criteris de `docs/us/US-36.md`, `US-37.md` i `US-38.md` i del contracte de l'[apartat 22 de `docs/api.md`](api.md#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38). Tasca: T36.1 (issue #347).
 
-Les proves que depenen d'una proposta encara no validada porten la proposta entre parèntesis (p. ex. «P166»). Si la revisió la canvia, la prova canvia amb ella.
+Les proves que depenen d'una proposta del contracte porten la proposta entre parèntesis (p. ex. «P166»). Totes es van validar a la revisió de la PR #382.
 
 ## Índex
 
@@ -98,6 +98,7 @@ Cada ruta nova té, a més, la prova de `401 UNAUTHENTICATED` sense sessió (EP-
 | **EPP-15** | A «Verifica'l», escriu 5 codis incorrectes. | Les caselles es bloquegen i surt «Has fet massa intents. Demana un codi nou». La dada antiga continua funcionant. |
 | **EPP-16** | Amb el backend aturat, toca «Desar» o «Enviar codi». | Sota el botó, «No hi ha connexió amb el servidor. Torna-ho a provar.». No canvia res. |
 | **EPP-17** | Amb un error simulat del servidor, toca «Desar». | Sota el botó, «S'ha produït un error inesperat. Torna-ho a provar més tard.». |
+| **EPP-18** | A «Nom visible», intenta escriure un nom de 41 caràcters. | La casella s'atura als 40 caràcters i no surt cap missatge. |
 
 ---
 
@@ -131,7 +132,7 @@ Cada ruta nova té, a més, la prova de `401 UNAUTHENTICATED` sense sessió (EP-
 | **CCP-04** | Escriu `Platja2026` i, a la tercera, `Platja2025`. | «Les contrasenyes no coincideixen», sense punt final. |
 | **CCP-05** | Escriu `Evolt2026` com a actual i com a nova. | «La contrasenya nova ha de ser diferent de l'actual.». |
 | **CCP-06** | Escriu una actual incorrecta i toca el botó. | «La contrasenya actual no és correcta.» i la casella «Contrasenya actual» es buida. |
-| **CCP-07** | Repeteix CCP-06 fins a 5 vegades seguides. | La sessió es tanca i l'app torna a «Inicia sessió». |
+| **CCP-07** | Repeteix CCP-06 fins a 5 vegades seguides. | La sessió es tanca i l'app torna a «Inicia sessió» amb el missatge «La sessió s'ha tancat per massa intents.». |
 | **CCP-08** | Escriu `Evolt2026` / `Platja2026` / `Platja2026` i toca el botó. | Torna a «Perfil» i a baix surt durant 2 s «Contrasenya canviada.». La sessió continua. |
 | **CCP-09** | Després de CCP-08, mira la bústia de `demo@evolt.test`. | L'avís de CC-04. |
 | **CCP-10** | Escriu alguna cosa i toca «← Perfil». | Torna sense preguntar i sense canviar res. |
@@ -178,7 +179,7 @@ Quan les rutes de les altres històries siguin a `develop`, la T38.1 hi afegeix 
 | Criteri d'acceptació | Proves |
 |---|---|
 | US-36 · 1. «Editar el perfil» amb l'avatar, el nom, l'@usuari no editable i «Canviar» | EP-02, EPP-01 |
-| US-36 · 2. Nom d'1 a 40 caràcters; buit, missatge i «Desar» desactivat; desactivat si no canvia | EP-05, EP-06, EP-07, EP-08, EPP-02, EPP-03 |
+| US-36 · 2. Nom d'1 a 40 caràcters; buit, missatge i «Desar» desactivat; desactivat si no canvia | EP-05, EP-06, EP-07, EP-08, EPP-02, EPP-03, EPP-18 |
 | US-36 · 3. «Perfil actualitzat.» i el nom nou a tot arreu | EP-03, EP-04, EP-09, EP-10, EP-11, EPP-04, EPP-05 |
 | US-36 · 4. «Canviar»: dada d'un altre compte o la meva | EP-14, EP-15, EP-16, EP-17, EP-18, EPP-07, EPP-08, EPP-09 |
 | US-36 · 5. Codi de 6 xifres a la dada nova, 10 minuts, codi nou i codi dolent | EP-12, EP-13, EP-24, EP-25, EP-26, EP-30, EP-31, EP-32, EP-33, EPP-10, EPP-11 |
