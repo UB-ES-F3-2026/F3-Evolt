@@ -308,6 +308,27 @@ def test_sessions_of_one_user_close_together(db) -> None:
     assert sessions.get(other) is not None
 
 
+def test_sessions_of_one_user_close_except_the_kept_one(db) -> None:
+    # T37.1: la sessió es desa pel hash del token; `keep` és el token en clar.
+    sessions = FirestoreSessionRepository(db)
+    kept, closed = (sessions.create(DEMO_USER_ID, NOW).token for _ in range(2))
+
+    sessions.delete_for_user(DEMO_USER_ID, keep=kept)
+
+    assert sessions.get(kept) is not None
+    assert sessions.get(closed) is None
+
+
+def test_failed_password_changes_are_stored(db) -> None:
+    users = FirestoreUserRepository(db)
+    assert users.get(DEMO_USER_ID).failed_password_changes == 0
+
+    users.set_failed_password_changes(DEMO_USER_ID, 3)
+
+    assert users.get(DEMO_USER_ID).failed_password_changes == 3
+    assert users.get(DEMO_USER_ID).failed_logins == 0
+
+
 def test_verification_failures_are_counted(db) -> None:
     codes = FirestoreVerificationCodeRepository(db)
     codes.replace(EMPTY_USER_ID, "012345", NOW)
