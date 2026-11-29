@@ -851,7 +851,7 @@ Propostes de categories, anàlisi i pressupostos (T33.1, US-33 a US-35). Comence
 | P116 | [18.6](#186-objecte-budget-i-get-apibudgets) | Un pressupost nou o canviat val per a tot el mes actual i els següents; els mesos anteriors conserven el seu. |
 | P117 | [18.6](#186-objecte-budget-i-get-apibudgets) | El `percent` del pressupost es trunca, i el `level` es calcula amb els imports exactes: `warning` del 80 % al 100 % inclòs, i `exceeded` per sobre. |
 | P118 | [18.8](#188-avisos-de-pressupost) | Avisos `budget_warning` i `budget_exceeded` a la bústia, que es miren després de cada despesa nova o canvi de categoria del mes actual. Si una despesa passa els dos llindars de cop, només surt `budget_exceeded`. Posar o canviar un pressupost no n'envia cap. |
-| P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. L'avís és un missatge `budget_month_xp` a la bústia, i no surt a dalt de la pantalla (decisió del PO, 29/11). |
+| P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. L'avís surt a dalt d'Inici amb el `pendingXp` de `GET /api/home` del contracte dels XP (T23.1), i no va a la bústia (decisió del PO, 29/11). |
 | P120 | [18.12](#1812-model-intern) | El seed no té categories triades a mà ni pressupostos. |
 
 ---
@@ -3550,7 +3550,10 @@ US-35, criteri 7. **[PROPOSTA — pendent de validar]** (P119)
 - Si l'usuari no obre l'app durant tot un mes, la petició següent mira tots els mesos acabats que encara no s'havien mirat.
 - El valor (+50) és al mateix fitxer de configuració que els XP de la US-23 (US-35, assumptes).
 - Com es desen els XP i com surten a l'historial (US-24) ho defineix el contracte dels XP (T23.1, issue #303).
-- **L'avís va només a la bústia**, com al mockup US-35-superat: no surt a dalt de la pantalla (decisió del PO, 29/11). És un missatge `budget_month_xp` per cada mes complert, amb el text «+50 XP · Pressupostos complerts a novembre». `to` i `channel` com a [13.7](#137-avisos-a-la-bústia-simulada), `date` és el moment en què es donen els XP, i no porta `code` ni `link`.
+- **L'avís surt a dalt, no a la bústia** (decisió del PO, 29/11; US-35, criteri 7, i la franja lila del mockup US-35-superat). És l'avís lila de la US-23, «+50 XP · Pressupostos complerts a novembre», un per cada mes complert, i després la celebració si els XP fan pujar de nivell.
+  - Com que no surt d'una acció, el porta el `pendingXp` del `GET /api/home` següent, una sola vegada (apartat 20.8 del contracte dels XP, T23.1). Si la primera petició del mes és la mateixa `GET /api/home`, els XP i l'avís arriben a la mateixa resposta.
+  - En donar els XP, l'entrada queda pendent d'avisar (`notified` a `False`, apartat 20.13 del contracte dels XP).
+  - La bústia només té els avisos del 80 % i del 100 % ([18.8](#188-avisos-de-pressupost)): aquests XP no hi envien cap missatge.
 
 ### 18.10 Errors
 

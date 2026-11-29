@@ -314,8 +314,8 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari. El
 | **PR-24** | PR-02 fet | Enviament de 100001 amb «Sopar» | `422 TRANSFER_LIMIT_EXCEEDED`. No es desa el moviment ni cap avís. |
 | **PR-25** | PR-02 fet | Dos enviaments de 100 amb «Sopar» alhora | Menjar a 2550. A la bústia, exactament un `budget_warning`. |
 | **PR-26** | PR-15 fet | `POST /api/dev/reset` | Cap pressupost a `GET /api/budgets`. Amb un pressupost nou, l'avís es pot tornar a enviar. |
-| **PR-27** | PR-02 fet | Amb el rellotge al `2026-12-01T09:00:00+01:00`, `GET /api/home` | L'usuari guanya +50 XP amb el motiu «Pressupostos complerts a novembre» (com es llegeixen els XP ho diu la T23.1). A la bústia, un missatge `budget_month_xp` amb «+50 XP · Pressupostos complerts a novembre». |
-| **PR-28** | PR-27 fet | Una altra petició el mateix desembre | Cap XP més. |
+| **PR-27** | PR-02 fet | Amb el rellotge al `2026-12-01T09:00:00+01:00`, `GET /api/home` | L'usuari guanya +50 XP amb el motiu «Pressupostos complerts a novembre», i la mateixa resposta els porta a `pendingXp.changes` (entrada `budget_month`; com es llegeixen els XP ho diu la T23.1, NV-18). A la bústia no hi ha cap missatge nou. |
+| **PR-28** | PR-27 fet | Una altra petició el mateix desembre | Cap XP més. Un altre `GET /api/home` porta `pendingXp.changes` buit. |
 | **PR-29** | PR-17 fet | Amb el rellotge al `2026-12-01T09:00:00+01:00`, `GET /api/home` | Cap XP: Menjar va superar el pressupost a novembre. |
 | **PR-30** | PR-02 fet | `POST /api/budgets/food/delete` (encara a novembre), i al desembre `GET /api/home` | Cap XP: en acabar novembre no hi havia cap pressupost. |
 | **PR-31** | PR-02 i PR-03 fets | Al desembre, `GET /api/home` | Exactament +50 XP, encara que hi hagués dos pressupostos. |
@@ -338,7 +338,7 @@ Els imports gastats depenen del dia en què es carrega el seed. Els esperats só
 | **PRP-08** | Amb un pressupost posat, toca «‹» per anar al mes anterior. | Es veuen els pressupostos d'aquell mes, però no surt «Afegir ›» i tocar una fila no obre el diàleg. |
 | **PRP-09** | Sense connexió, desa un pressupost. Després, amb la simulació d'errors del backend activa (T08.2). | Sota el botó del diàleg surt «No hi ha connexió amb el servidor. Torna-ho a provar.», i després «S'ha produït un error inesperat. Torna-ho a provar més tard.». El pressupost queda com estava. |
 | **PRP-10** | Posa a Menjar un pressupost una mica per sobre del gastat i envia diners amb el concepte «Sopar» fins a passar el 80 %. Llegeix la bústia amb `docs/api.http`. | «Has gastat el 80 % del pressupost de Menjar: <gastat> de <pressupost>.». |
-| **PRP-11** | Deixa un pressupost sense superar i obre l'app el mes següent. | L'avís «+50 XP · Pressupostos complerts a <mes>» a la bústia. A dalt de la pantalla no surt cap avís (decisió del PO, 29/11). Com que demana canviar de mes, la regla es prova a PR-27 a PR-33. |
+| **PRP-11** | Deixa un pressupost sense superar i obre l'app el mes següent. | A Inici, a dalt, l'avís lila «+50 XP · Pressupostos complerts a <mes>» (mockup `US-35-superat`). En tornar a Inici no surt més. A la bústia no hi ha cap avís nou (decisió del PO, 29/11). Com que demana canviar de mes, la regla es prova a PR-27 a PR-33. |
 
 ---
 
