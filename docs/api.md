@@ -841,14 +841,14 @@ Propostes de l'aportació automàtica (T21.1, US-21 i US-41). Comencen a la P121
 | P121 | [19.1](#191-objecte-autocontribution) | `AutoContribution` té `potId`, `amount`, `frequency` (`weekly` o `monthly`), `day`, `status` (`active` o `paused`), `pausedReason` (`user`, `goal_achieved` o `null`) i `nextDate`. No té id propi: cada guardiola en té com a màxim una. |
 | P122 | [19.1](#191-objecte-autocontribution) | `day` va de 1 (dilluns) a 7 (diumenge) amb `weekly`, com a ISO 8601, i de 1 a 28 amb `monthly`. Un dia fora de rang és `VALIDATION_ERROR`. |
 | P123 | [19.2](#192-get-apipotspotidauto-contribution) | `GET /api/pots/{potId}/auto-contribution` respon `{ autoContribution }`, amb `null` si no n'hi ha cap; `POST` a la mateixa ruta la programa i respon `201` amb l'objecte. |
-| P124 | [19.3](#193-post-apipotspotidauto-contribution) | Ordre de les validacions: format → `POT_NOT_FOUND` → `INVALID_AMOUNT` → `AUTO_CONTRIBUTION_EXISTS` (`409`). En programar no es comprova el saldo ni hi ha import màxim. |
+| P124 | [19.3](#193-post-apipotspotidauto-contribution) | Ordre de les validacions: format → `POT_NOT_FOUND` → `INVALID_AMOUNT` → `AUTO_CONTRIBUTION_EXISTS` (`409`). En programar no es comprova el saldo ni hi ha import màxim (decisió del PO, 29/11). |
 | P125 | [19.4](#194-pausar-i-reprendre) | Pausar i reprendre són `POST …/pause` i `POST …/resume`. Totes dues són idempotents, i reprendre calcula la `nextDate` amb la regla del primer dia. |
 | P126 | [19.5](#195-editar-i-eliminar) | Editar és `POST …/edit`, amb el mateix cos que programar, i una aportació pausada continua pausada. Eliminar és `POST …/delete`, que respon `{ "status": "ok" }`. |
 | P127 | [19.6](#196-quan-es-fan-les-aportacions) | Les aportacions pendents es fan abans de respondre qualsevol ruta protegida de l'usuari, de la `nextDate` més antiga a la més nova. |
 | P128 | [19.6](#196-quan-es-fan-les-aportacions) | Cada aportació, o cada salt, va junt amb l'avançament de la `nextDate`: tot o res. L'aportació automàtica es pausa per objectiu només quan una aportació fa passar la guardiola de sota l'objectiu a l'objectiu o més. |
 | P129 | [19.6](#196-quan-es-fan-les-aportacions) | El moviment del compte d'una aportació automàtica té el concepte «Aportació automàtica a <nom>» i la data del dia programat, a les 00:00 de Madrid. |
 | P130 | [19.8](#198-avisos-a-la-bústia-simulada) | Dos avisos nous a la bústia simulada, `auto_contribution_failed` i `auto_contribution_paused`, amb els textos de la US-21. |
-| P131 | [19.9](#199-errors) | `AUTO_CONTRIBUTION_EXISTS` i `AUTO_CONTRIBUTION_NOT_FOUND` mostren el text genèric d'error, perquè les històries no en donen cap de propi. |
+| P131 | [19.9](#199-errors) | `AUTO_CONTRIBUTION_EXISTS` i `AUTO_CONTRIBUTION_NOT_FOUND` mostren el text genèric d'error, perquè les històries no en donen cap de propi (decisió del PO, 29/11). |
 | P132 | [19.11](#1911-model-intern) | Amb Firestore, col·lecció `auto_contributions`, un document per guardiola. El seed no té cap aportació automàtica. |
 
 ---
@@ -3241,7 +3241,7 @@ Amb aquesta resposta, la pantalla mostra «Aportació automàtica programada.» 
 
 **Regles:**
 
-- **En programar no es comprova el saldo** (US-21, criteri 3): es comprova en fer cada aportació ([19.6](#196-quan-es-fan-les-aportacions)). Tampoc hi ha cap import màxim.
+- **En programar no es comprova el saldo** (US-21, criteri 3): es comprova en fer cada aportació ([19.6](#196-quan-es-fan-les-aportacions)). Tampoc hi ha cap import màxim (decisió del PO, 29/11).
 - **Primer dia** (US-21, criteri 4). La primera `nextDate` és el primer dia programat **a partir de demà**, comptant els dies a Madrid. Avui no es fa mai, encara que avui sigui el dia programat.
 
   | Avui (Madrid) | Programo | Primera `nextDate` |
@@ -3405,7 +3405,7 @@ Textos de les pantalles de la US-21 i la US-41, en vermell sota el botó: **[PRO
 |---|---|
 | `INVALID_AMOUNT` | «L'import ha de ser més gran que 0.» (ja existeix; la pantalla ja no deixa programar-lo) |
 | `POT_NOT_FOUND` | «No s'ha trobat la guardiola.» (ja existeix) |
-| `AUTO_CONTRIBUTION_EXISTS`, `AUTO_CONTRIBUTION_NOT_FOUND` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix). Només surten si l'aportació ha canviat des d'una altra pestanya, i les històries no els donen cap text propi. |
+| `AUTO_CONTRIBUTION_EXISTS`, `AUTO_CONTRIBUTION_NOT_FOUND` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix). Només surten si l'aportació ha canviat des d'una altra pestanya, i les històries no els donen cap text propi (decisió del PO, 29/11). |
 | `INTERNAL_ERROR` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix) |
 | `NETWORK_ERROR` (només frontend) | «No hi ha connexió amb el servidor. Torna-ho a provar.» (ja existeix) |
 
