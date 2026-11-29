@@ -60,7 +60,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **XP-20** | Seed, T0 | Quatre aportacions de `100` a `pot-01` alhora | Les quatre responen `201`. Exactament tres donen XP: `total` `150` i 11 entrades a l'historial (les 8 del seed i 3 de noves). |
 | **XP-21** | XP-01 fet | Tancar la sessió, tornar a entrar i fer `GET /api/xp` | `total` `130`: els XP són al servidor. Amb Firestore, també després de reiniciar el backend (`tests/test_firestore.py`). |
 | **XP-22** | Seed, T0. Test amb `monkeypatch` dels XP d'una aportació a `models/xp_rules.py`, posats a `20` | Aportar `3000` a `pot-01` | L'entrada és de +20 i `total` `140`. Sense el `monkeypatch`, +10: els valors surten del fitxer de configuració. |
-| **XP-23** | Quan la US-21 sigui a `develop`. Seed: a `2026-11-25T10:00:00+01:00`, programar `pot-01` amb `1000` cada mes el dia 1. Rellotge a `2026-12-01T09:00:00+01:00` | `GET /api/home`; després, tres aportacions de `100` a `pot-01` | L'aportació automàtica dona +10: la primera entrada de l'historial és `{ amount: 10, type: "gain", reason: "contribution", concept: "Aportació automàtica a Vacances", date: "2026-12-01T00:00:00+01:00" }` i `GET /api/home` no porta cap `changes`. De les tres aportacions manuals, només dues donen XP: l'automàtica compta per al màxim d'aquell dia. |
+| **XP-23** | Quan la US-21 sigui a `develop`. Seed: a `2026-11-25T10:00:00+01:00`, programar `pot-01` amb `1000` cada mes el dia 1. Rellotge a `2026-12-01T09:00:00+01:00` | `GET /api/home`; després, tres aportacions de `100` a `pot-01` | L'aportació automàtica dona +10: la primera entrada de l'historial és `{ amount: 10, type: "gain", reason: "contribution", concept: "Aportació automàtica a Vacances", date: "2026-12-01T00:00:00+01:00" }` i el `pendingXp` de `GET /api/home` té `changes` buit: les aportacions automàtiques no s'avisen (P141). De les tres aportacions manuals, només dues donen XP: l'automàtica compta per al màxim d'aquell dia. |
 | **XP-24** | XP-07 fet | `POST /api/dev/reset` i `GET /api/xp` | `total` `120` i `level` `2`. L'historial torna a tenir només les 8 entrades del seed, i tornar a fer XP-07 torna a donar els +100. |
 | **XP-25** | Seed | `GET /api/xp` i `GET /api/xp/history` sense sessió | `401` totes dues. |
 
@@ -76,6 +76,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **XPP-06** | Recarrega diners, envia diners i demana diners. | Cap avís d'XP. |
 | **XPP-07** | Test de Vitest de l'avís, amb respostes de prova | Amb `changes` buit, cap avís. Amb dos canvis, dos avisos en el mateix ordre. Amb `type: "loss"`, en vermell i amb «−». El número surt de l'`amount`: amb `20` diu «+20 XP». Amb `goal_achieved`, «Objectiu assolit», sense el nom. |
 | **XPP-08** | Després de XPP-02, tanca la sessió i entra des d'un altre navegador. | «Perfil» mostra els mateixos XP que abans de sortir. |
+| **XPP-09** | Deixa un pressupost sense superar i obre l'app el mes següent (PRP-11 de [`proves-moviments.md`](proves-moviments.md)). Després, ves a «Moviments» i torna a Inici. | A Inici, a dalt, l'avís lila «+50 XP · Pressupostos complerts a <mes>» (mockup `US-35-superat`), que se'n va sol al cap de 3 s. En tornar a Inici no surt més. Com que demana canviar de mes, la regla es prova a NV-18 a NV-20. |
 
 ---
 
@@ -87,7 +88,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 |---|---|---|---|
 | **NV-01** | Seed | `GET /api/xp` (usuari 1) | `200` `{ total: 120, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 130, percentage: 13 }`. |
 | **NV-02** | Seed | `GET /api/xp` (usuari 2), i el mateix amb un usuari acabat de registrar i verificar | `200` `{ total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 }` tots dos. |
-| **NV-03** | Seed | `GET /api/home` (usuari 1) | Exactament les claus `balance`, `totalSaved`, `lastMovements` i `xp`. `xp` és igual que la resposta de NV-01. |
+| **NV-03** | Seed | `GET /api/home` (usuari 1) | Exactament les claus `balance`, `totalSaved`, `lastMovements`, `xp` i `pendingXp`. `xp` és igual que la resposta de NV-01, i `pendingXp` és `{ changes: [], total: 120, level: 2, levelUp: false }`. |
 | **NV-04** | XP-09 fet | `GET /api/xp` | `{ total: 250, level: 3, nextLevel: 4, nextLevelXp: 450, remainingXp: 200, percentage: 0 }`. La resposta de XP-09 ja portava `level: 3` i `levelUp: true`. |
 | **NV-05** | Test de la funció pura dels nivells | Nivell desat `1` i `total` `260`. També per l'API, amb `monkeypatch` dels XP de l'objectiu a `400`: aportar `3000` a `pot-03` a T0 (120 + 10 + 400) | Nivell `3` i `levelUp: true`: si se'n pugen dos de cop, el nivell és el final. Per l'API, del nivell 2 al 4: `xp.level` `4`, `total` `530` i `levelUp: true`. |
 | **NV-06** | XP-09 fet (`total` `250`, nivell 3) | Retirar `100` de `pot-01` (resta −10) i `GET /api/xp` | `{ total: 240, level: 3, nextLevel: 4, nextLevelXp: 450, remainingXp: 210, percentage: 0 }`: amb 240 XP tocaria el nivell 2, però perdre XP no baixa el nivell, i la barra queda a `0`. |
@@ -102,6 +103,9 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **NV-15** | Seed, backend amb `SIMULATE_ERROR_RATE=100` | `GET /api/xp` i `GET /api/xp/history` | `500 INTERNAL_ERROR` totes dues. |
 | **NV-16** | XP-14 fet | Sumar les entrades de l'historial amb signe | `50 + 7 × 10 + 30 − 30 = 120`, el `total` de `GET /api/xp`. |
 | **NV-17** | Test de Firestore (`tests/test_firestore.py`) | Llegir un usuari desat sense `level` amb `xp` `300`, i una guardiola desada sense `goal_xp_awarded` | L'usuari té el nivell `3`, el que toca pels seus XP. La guardiola, `goal_xp_awarded` a `False`. |
+| **NV-18** | Quan la US-35 sigui a `develop`. A T0, `POST /api/budgets/food` amb `{ "amount": 3000 }` (PR-02 de [`proves-moviments.md`](proves-moviments.md)). Rellotge a `2026-12-01T09:00:00+01:00` | `GET /api/home` dues vegades | La primera porta `pendingXp: { changes: [{ id: "xp-09", amount: 50, type: "gain", reason: "budget_month", concept: "Pressupostos complerts a novembre", date: "2026-12-01T09:00:00+01:00" }], total: 170, level: 2, levelUp: false }`. La segona, `changes: []`. L'entrada continua a `GET /api/xp/history`. A la bústia no hi ha cap missatge nou (P141). |
+| **NV-19** | Com NV-18 | `GET /api/movements` i després `GET /api/home` | `GET /api/movements` respon igual que sempre, però els XP ja s'han donat (`GET /api/xp`: `total: 170`). `GET /api/home` porta l'entrada `xp-09` a `pendingXp.changes`. |
+| **NV-20** | Com NV-18, i a més, a T0, aportar `3000` a `pot-03` (230 XP, exemple 1 de [20.3](api.md#203-xp-a-les-respostes-de-les-accions)) | Al desembre, `GET /api/home` | `pendingXp.changes` amb l'entrada `budget_month` (`xp-11`), `total: 280`, `level: 3` i `levelUp: true`: la pantalla mostra l'avís i després la celebració. L'aportació no és una despesa, i Menjar no supera el pressupost. |
 
 ### Pantalla (T24.2)
 
@@ -142,4 +146,4 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | US-24 · Sense cap canvi, l'historial diu «Encara no has guanyat XP. Crea una guardiola per començar.» | NV-11, NVP-08 |
 | US-24 · Si no es pot carregar «Perfil» o l'historial, surt l'error amb «Reintentar» | NV-15, NVP-09 |
 
-Proves que no surten d'un criteri, sinó del contracte: XP-09 (l'objectiu amb el màxim diari, P139), XP-13 (7 dies exactes), XP-15 (les aportacions sense XP se salten, P140), XP-19 (tot o res), XP-23 (aportacions automàtiques, P138 i P141), XP-24 (reinici de dades), XP-25 (sessió), NV-14 (dades d'altres usuaris), NV-16 (invariant de l'historial) i NV-17 (documents de Firestore d'abans).
+Proves que no surten d'un criteri, sinó del contracte: XP-09 (l'objectiu amb el màxim diari, P139), XP-13 (7 dies exactes), XP-15 (les aportacions sense XP se salten, P140), XP-19 (tot o res), XP-23 (aportacions automàtiques, P138 i P141), XP-24 (reinici de dades), XP-25 (sessió), NV-14 (dades d'altres usuaris), NV-16 (invariant de l'historial), NV-17 (documents de Firestore d'abans) i NV-18 a NV-20 i XPP-09 (l'avís dels pressupostos complerts a Inici, P141 i P144).

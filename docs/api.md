@@ -835,10 +835,10 @@ Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perqu
 | P138 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | El màxim de 3 aportacions amb XP es compta per dia natural de Madrid de la data de l'aportació, amb les automàtiques, i una aportació restada continua comptant. |
 | P139 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | L'objectiu assolit no compta per al màxim diari, es dona encara que l'aportació no doni XP (decisió del PO, 29/11) i va després de l'aportació a `changes`. |
 | P140 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | En retirar es resta l'aportació amb XP més recent de la guardiola que no s'hagi restat, si fa menys de 168 hores. Les aportacions sense XP se salten (decisió del PO, 29/11) i l'objectiu no es resta mai. |
-| P141 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | Els XP de les aportacions automàtiques i dels pressupostos complerts es desen i surten a l'historial, però no porten avís a dalt ni celebració (decisió del PO, 29/11). |
+| P141 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | Els XP de les aportacions automàtiques i dels pressupostos complerts es desen i surten a l'historial. Els de les automàtiques no porten avís a dalt ni celebració; els dels pressupostos complerts, sí, amb el `pendingXp` de `GET /api/home` (decisió del PO, 29/11). |
 | P142 | [20.5](#205-nivells) | La barra és el progrés dins del nivell actual, arrodonit com el de les guardioles: de `0` a `99` sense arribar al nivell següent i `100` al nivell 5. |
 | P143 | [20.6](#206-get-apixp), [20.7](#207-get-apixphistory) | `GET /api/xp` respon l'`XpStatus` sol, i `GET /api/xp/history`, `{ items }` sense paginació, del més recent al més antic. |
-| P144 | [20.8](#208-efecte-sobre-altres-rutes) | `GET /api/home` guanya `xp`, amb l'`XpStatus`. |
+| P144 | [20.8](#208-efecte-sobre-altres-rutes) | `GET /api/home` guanya `xp`, amb l'`XpStatus`, i `pendingXp`, amb els XP dels pressupostos complerts que encara no s'han avisat, amb la forma de l'`xp` de 20.3. Cada `GET /api/home` els dona una sola vegada. |
 | P145 | [20.11](#2011-fitxer-de-configuració) | El fitxer de configuració dels XP i els nivells és `backend/app/models/xp_rules.py`. |
 | P146 | [20.13](#2013-model-intern) | Seed: l'usuari 1 manté els 120 XP, amb el nivell 2 i un historial que hi quadra, «Primera guardiola» (+50) i 7 aportacions (+10) de fa més de 7 dies (decisió del PO, 29/11); la resta d'usuaris, 0 XP i l'historial buit. |
 
@@ -3152,8 +3152,8 @@ Guanyar i perdre XP amb les accions d'estalvi (US-23), i el nivell, el perfil i 
 | Tasca | Què implementa d'aquest apartat |
 |---|---|
 | T23.2 (backend) | [20.1](#201-objecte-xpentry), els `changes` i el `total` de [20.3](#203-xp-a-les-respostes-de-les-accions), les regles de [20.4](#204-quan-es-guanyen-i-es-perden-xp), el fitxer de [20.11](#2011-fitxer-de-configuració) i el model de [20.13](#2013-model-intern). També el canvi de forma de `POST /api/pots` ([20.8](#208-efecte-sobre-altres-rutes)) |
-| T24.1 (backend) | Els nivells de [20.5](#205-nivells), el `level` i el `levelUp` de [20.3](#203-xp-a-les-respostes-de-les-accions), [20.2](#202-objecte-xpstatus), [20.6](#206-get-apixp), [20.7](#207-get-apixphistory) i l'`xp` de `GET /api/home` |
-| T23.3 (frontend) | Els avisos «+X XP» i «−X XP» de [20.9](#209-avisos-i-textos-de-les-pantalles), amb l'`xp` de les respostes de [20.3](#203-xp-a-les-respostes-de-les-accions) |
+| T24.1 (backend) | Els nivells de [20.5](#205-nivells), el `level` i el `levelUp` de [20.3](#203-xp-a-les-respostes-de-les-accions), [20.2](#202-objecte-xpstatus), [20.6](#206-get-apixp), [20.7](#207-get-apixphistory) i l'`xp` i el `pendingXp` de `GET /api/home` ([20.8](#208-efecte-sobre-altres-rutes)) |
+| T23.3 (frontend) | Els avisos «+X XP» i «−X XP» de [20.9](#209-avisos-i-textos-de-les-pantalles), amb l'`xp` de les respostes de [20.3](#203-xp-a-les-respostes-de-les-accions) i, a Inici, amb el `pendingXp` de `GET /api/home` ([20.8](#208-efecte-sobre-altres-rutes)) |
 | T24.2 (frontend) | «Perfil», «Historial d'XP», la celebració i el nivell a Inici, que fan servir [20.2](#202-objecte-xpstatus), [20.6](#206-get-apixp), [20.7](#207-get-apixphistory) i [20.9](#209-avisos-i-textos-de-les-pantalles) |
 
 Totes les rutes d'aquest apartat són **rutes protegides** ([8.2](#82-sessió)). Cada usuari només veu els seus XP. Segueixen les convencions de l'[apartat 1](#1-convencions-generals): dates ISO 8601 amb el desplaçament de Madrid i claus en camelCase. Els XP d'un canvi són enters positius: el sentit el dona `type`, mai el signe, com als imports.
@@ -3251,7 +3251,7 @@ L'objecte `xp`:
 
 - La clau `xp` hi és sempre, també quan no canvia res: `changes` buit i `levelUp: false`.
 - Si la petició acaba en error, els XP no canvien ([20.4](#204-quan-es-guanyen-i-es-perden-xp), tot o res).
-- Cap altra ruta porta `xp` a la resposta d'una acció.
+- Cap altra ruta porta `xp` a la resposta d'una acció. Els XP dels pressupostos complerts, que no surten d'una acció, arriben amb el `pendingXp` de `GET /api/home` ([20.8](#208-efecte-sobre-altres-rutes)), que té aquesta mateixa forma.
 
 **Exemple 1.** Aportar `3000` a `pot-03` (Regal d'aniversari, `5000` de `8000`) a T0, amb el seed:
 
@@ -3455,7 +3455,10 @@ US-23, criteris 1, 5, 6, 7 i 8, i casos especials. **[PROPOSTA — pendent de va
 - Amb 7 dies exactes entre l'aportació i la retirada, ja no es resta.
 - Els XP mai baixen de 0: si el total fos més petit que els XP a restar, només se'n resta el total. Amb aquestes regles no passa, perquè cada resta correspon a un guany.
 
-**Aportacions automàtiques i pressupostos complerts** (P141). Aquests XP no surten d'una acció a la pantalla, sinó de la primera petició de l'usuari després del dia programat (US-21) o del final del mes (US-35). Es desen, surten a l'historial i poden fer pujar de nivell, però **no porten avís a dalt ni celebració** (decisió del PO, 29/11): no hi ha la resposta d'una acció on posar-los. Els dels pressupostos complerts tenen, a més, el missatge de la bústia de la US-35 (apartat 18.9 del contracte de la T33.1).
+**Aportacions automàtiques i pressupostos complerts** (P141). Aquests XP no surten d'una acció a la pantalla, sinó de la primera petició de l'usuari després del dia programat (US-21) o del final del mes (US-35). Es desen, surten a l'historial i poden fer pujar de nivell.
+
+- Les **aportacions automàtiques** no porten avís a dalt ni celebració (decisió del PO, 29/11).
+- Els **pressupostos complerts** porten l'avís a dalt, «+50 XP · Pressupostos complerts a <mes>», i, si fan pujar de nivell, la celebració (decisió del PO, 29/11; US-35, criteri 7). Com que no hi ha la resposta d'una acció on posar-los, els porta el `pendingXp` del `GET /api/home` següent ([20.8](#208-efecte-sobre-altres-rutes)). No van a la bústia (apartat 18.9 del contracte de la T33.1).
 
 **Tot o res.** Els XP van a la mateixa operació que l'acció: el total, el nivell, les entrades de l'historial i les marques internes ([20.13](#2013-model-intern)) canvien junt amb els saldos, o no canvia res. Dues aportacions alhora s'apliquen una darrere l'altra, també per al màxim diari: de quatre aportacions alhora, només tres donen XP.
 
@@ -3550,7 +3553,14 @@ L'«Historial d'XP» (US-24, criteris 7 i 8). (P143)
 
 ### 20.8 Efecte sobre altres rutes
 
-- **`GET /api/home`** guanya la clau `xp`, amb l'objecte `XpStatus` de [20.2](#202-objecte-xpstatus), per a «Nivell X» i «180 / 250 XP» d'Inici (US-24, criteri 5). La resposta passa a ser `{ balance, totalSaved, lastMovements, xp }`. (P144)
+- **`GET /api/home`** guanya dues claus, i la resposta passa a ser `{ balance, totalSaved, lastMovements, xp, pendingXp }`. (P144)
+  - `xp`: l'objecte `XpStatus` de [20.2](#202-objecte-xpstatus), per a «Nivell X» i «180 / 250 XP» d'Inici (US-24, criteri 5).
+  - `pendingXp`: els XP dels pressupostos complerts que encara no s'han avisat (P141), amb la mateixa forma que l'`xp` de les accions, `{ changes, total, level, levelUp }` ([20.3](#203-xp-a-les-respostes-de-les-accions)). Inici pinta els avisos i la celebració igual que després d'una acció ([20.9](#209-avisos-i-textos-de-les-pantalles)).
+    - Cada `GET /api/home` els dona **una sola vegada**: quan surten a una resposta, queden avisats, i el `GET /api/home` següent porta `changes` buit i `levelUp: false`. La clau hi és sempre.
+    - Només hi surten entrades `budget_month`, del mes més antic al més recent. Les aportacions automàtiques no s'avisen mai.
+    - Si la primera petició del mes nou és la mateixa `GET /api/home`, els XP es donen i s'avisen a la mateixa resposta. Si és una altra ruta (p. ex. `GET /api/movements`), els XP es donen allà, i l'avís espera el `GET /api/home` següent.
+    - `levelUp` és `true` si aquests XP van fer pujar de nivell quan es van donar. `total` i `level` són els d'ara, els mateixos que `xp`.
+    - Si la resposta no arriba a la pantalla (p. ex. es talla la connexió), l'avís no es torna a donar. Els XP continuen a l'historial.
 - **`POST /api/pots`** passa de respondre el `Pot` sol a respondre `{ pot, xp }`. Crear una guardiola ara pot canviar dues coses, la guardiola i els XP, i per això fa com l'aportació, que respon un objecte amb diverses claus ([9.3](#93-post-apipots)). El `pot` és exactament l'objecte de `GET /api/pots`. (P136)
   - És un **canvi de forma**. La T23.2 l'aplica i, a la mateixa PR, adapta `createPot` del frontend (`frontend/src/services/pots/potsService.ts` i el seu mock), perquè la branca de la història no quedi trencada. L'avís l'afegeix la T23.3.
 - **Aportar i retirar** afegeixen `xp` a la resposta. La resta de claus no canvien.
@@ -3559,7 +3569,7 @@ L'«Historial d'XP» (US-24, criteris 7 i 8). (P143)
 
 ### 20.9 Avisos i textos de les pantalles
 
-**Avisos** (US-23, criteris 3, 4 i 7). Un per cada element de `changes`, en el mateix ordre. Surten a dalt, sobre la pantalla on és l'usuari, durant 3 s, i se'n van sols o en tocar-los.
+**Avisos** (US-23, criteris 3, 4 i 7). Un per cada element de `changes`, en el mateix ordre: els de la resposta d'una acció i, a Inici, els del `pendingXp` de `GET /api/home` ([20.8](#208-efecte-sobre-altres-rutes)). Surten a dalt, sobre la pantalla on és l'usuari, durant 3 s, i se'n van sols o en tocar-los.
 
 | `reason` | `type` | Text de l'avís | Color |
 |---|---|---|---|
@@ -3567,6 +3577,7 @@ L'«Historial d'XP» (US-24, criteris 7 i 8). (P143)
 | `contribution` | `gain` | «+10 XP · Aportació a <nom>» | Lila |
 | `goal_achieved` | `gain` | «+100 XP · Objectiu assolit» | Lila |
 | `withdrawal` | `loss` | «−10 XP · Retirada de <nom>» | Vermell |
+| `budget_month` | `gain` | «+50 XP · Pressupostos complerts a novembre» (US-35, mockup `US-35-superat`) | Lila |
 
 - El número és l'`amount`, amb «+» si és `gain` i «−» si és `loss`.
 - El text de després de «·» és el `concept`. L'excepció és `goal_achieved`: l'avís diu només «Objectiu assolit», perquè ja s'és al detall de la guardiola (mockup `US-23-objectiu-assolit`), i l'historial diu «Objectiu assolit · <nom>».
@@ -3612,7 +3623,7 @@ El panell de l'administrador per canviar-los és l'EP-15, fora d'aquest sprint (
 ### 20.12 Fora de l'abast
 
 - El panell de l'administrador per canviar els XP i els nivells (EP-15).
-- L'avís a dalt i la celebració dels XP que no surten d'una acció a la pantalla, les aportacions automàtiques i els pressupostos complerts (decisió del PO, 29/11), [20.4](#204-quan-es-guanyen-i-es-perden-xp).
+- L'avís a dalt i la celebració de les aportacions automàtiques (decisió del PO, 29/11), [20.4](#204-quan-es-guanyen-i-es-perden-xp). Els dels pressupostos complerts sí que hi són, amb el `pendingXp` de [20.8](#208-efecte-sobre-altres-rutes).
 - Eliminar guardioles, que no es pot fer. Per això «primera guardiola» vol dir que no se'n té cap ([20.4](#204-quan-es-guanyen-i-es-perden-xp)).
 
 ### 20.13 Model intern
@@ -3621,7 +3632,7 @@ Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pen
 
 - **`User`** ja té `xp`, el total. Guanya `level`, el nivell més alt assolit, que val `1` per defecte.
 - **`Pot`** guanya `goal_xp_awarded`, `False` per defecte: es posa a `True` quan la guardiola dona els XP de l'objectiu.
-- **`XpEntry`** (nou): els camps de [20.1](#201-objecte-xpentry), més `user_id`, `seq` (el desempat de P4) i `pot_id` a les entrades d'una guardiola. Les entrades `contribution` porten també `reversed`, que diu si una retirada ja les ha restades. El màxim diari compta les entrades `contribution` del dia, restades o no.
+- **`XpEntry`** (nou): els camps de [20.1](#201-objecte-xpentry), més `user_id`, `seq` (el desempat de P4) i `pot_id` a les entrades d'una guardiola. Les entrades `contribution` porten també `reversed`, que diu si una retirada ja les ha restades. Les entrades `budget_month` porten `notified`, `False` en crear-les, i `level_up`, si en donar-les l'usuari va pujar de nivell: el `pendingXp` de `GET /api/home` són les que tenen `notified` a `False`, i les posa a `True` a la mateixa transacció que les llegeix ([20.8](#208-efecte-sobre-altres-rutes)). El màxim diari compta les entrades `contribution` del dia, restades o no.
 - **Un sol lloc per a cada regla.** Les regles de [20.4](#204-quan-es-guanyen-i-es-perden-xp) i [20.5](#205-nivells) són en un sol mòdul, que fan servir la creació de guardioles, l'aportació manual i l'automàtica, la retirada i els pressupostos (skill `middle-services`). El percentatge de la barra fa servir la funció del progrés de les guardioles (`services/pot_progress.py`), amb el progrés dins del nivell i l'amplada del nivell.
 - **Invariants:**
   - `xp` és la suma amb signe de les entrades de l'usuari i mai és negatiu;
