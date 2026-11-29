@@ -697,6 +697,7 @@ Aquest apartat és per al backend. El frontend no en depèn.
 - La suma de les recàrregues d'avui filtra per `kind == "topup"` i per la `date` dins del dia natural d'avui a `Europe/Madrid` (vegeu l'[apartat 1](#què-vol-dir-avui)).
 - `kind` **no s'exposa** a cap resposta. Per mostrar una recàrrega, el frontend ja té `icon: "topup"`.
 - Des de l'Sprint 2, els enviaments fan servir `"transfer_out"` i `"transfer_in"` per al seu límit diari ([13.9](#139-model-intern)).
+- Des de l'Sprint 3, el moviment del compte en euros d'un canvi de divises fa servir `"exchange"`, perquè no tingui categoria ni compti a l'anàlisi ni als pressupostos ([18.1](#181-categories)).
 
 ### Seed
 
@@ -839,18 +840,18 @@ Propostes de categories, anàlisi i pressupostos (T33.1, US-33 a US-35). Comence
 | # | Apartat | Proposta |
 |---|---|---|
 | P107 | [18.1](#181-categories) | Identificadors de les categories: `food`, `transport`, `shopping`, `home`, `leisure` i `other`, sempre en aquest ordre. El nom (Menjar, Transport, Compres, Casa, Oci i Altres) el posa la pantalla. |
-| P108 | [18.1](#181-categories) | Tenen categoria les despeses (`type: "expense"`) amb una `icon` diferent de `savings`; la resta, `category: null`. Un canvi de divises des del compte en euros compta com a despesa (`other`): pregunta oberta al PO. |
-| P109 | [18.2](#182-camp-nou-category-de-movement) | Les paraules clau es busquen com a part del concepte, i les categories es miren en l'ordre de la P107: guanya la primera. Per això «Gasolina» és `transport` i no `home`. |
+| P108 | [18.1](#181-categories) | Tenen categoria les despeses (`type: "expense"`), excepte les aportacions a guardioles (`icon: "savings"`) i els canvis de divises (`kind` intern `"exchange"`); la resta, `category: null`. Un canvi de divises no és una despesa: els diners passen a un subcompte propi, com en una aportació (decisió del PO, 29/11). |
+| P109 | [18.2](#182-camp-nou-category-de-movement) | Les paraules clau es comparen amb les paraules senceres del concepte, sense majúscules ni accents (decisió del PO, 29/11), i les categories es miren en l'ordre de la P107: guanya la primera. |
 | P110 | [18.3](#183-post-apimovementsmovementidcategory) | Canvi a mà amb `POST /api/movements/{movementId}/category` i `{ category }`, que respon `200` amb el moviment. Ordre: format → `MOVEMENT_NOT_FOUND` → `CATEGORY_NOT_ALLOWED` (`422`, codi nou). Es desa com a triada a mà encara que coincideixi amb l'automàtica, i no es pot tornar a l'automàtica. |
 | P111 | [18.4](#184-filtre-category-a-get-apimovements) | Filtre `category` a `GET /api/movements`. Un valor que no és de la llista és `VALIDATION_ERROR`. |
 | P112 | [18.5](#185-get-apianalysis) | L'anàlisi és `GET /api/analysis?month=YYYY-MM` i respon `{ month, previousMonth, isCurrentMonth, isOldestMonth, total, changePercent, categories }`. |
-| P113 | [18.5](#185-get-apianalysis) | Arrodoniment mig cap amunt amb enters, també a les baixades (−2,5 % → −3 %). `changePercent: null` si el mes anterior no té despeses. Si dues categories han gastat el mateix, van en l'ordre de la P107. |
+| P113 | [18.5](#185-get-apianalysis) | Arrodoniment mig cap amunt amb enters, també a les baixades (−2,5 % → −3 %). `changePercent: null` si el mes anterior no té despeses. Si dues categories han gastat el mateix, van en l'ordre de la P107. Amb el `changePercent` d'una categoria a `null`, la pantalla no en mostra la variació (decisió del PO, 29/11). |
 | P114 | [18.5](#185-get-apianalysis), [18.6](#186-objecte-budget-i-get-apibudgets) | Un `month` mal format, futur o més antic que el cinquè mes anterior és `VALIDATION_ERROR`, sense codi propi. |
-| P115 | [18.6](#186-objecte-budget-i-get-apibudgets), [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) | Pressupostos a `GET /api/budgets?month=` (sempre les 6 categories), `POST /api/budgets/{category}` amb `{ amount }`, sense màxim, i `POST /api/budgets/{category}/delete`, que respon `200` encara que no n'hi hagi cap. |
+| P115 | [18.6](#186-objecte-budget-i-get-apibudgets), [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) | Pressupostos a `GET /api/budgets?month=` (sempre les 6 categories, també «Altres», en l'ordre de la història: decisió del PO, 29/11), `POST /api/budgets/{category}` amb `{ amount }`, sense màxim, i `POST /api/budgets/{category}/delete`, que respon `200` encara que no n'hi hagi cap. |
 | P116 | [18.6](#186-objecte-budget-i-get-apibudgets) | Un pressupost nou o canviat val per a tot el mes actual i els següents; els mesos anteriors conserven el seu. |
 | P117 | [18.6](#186-objecte-budget-i-get-apibudgets) | El `percent` del pressupost es trunca, i el `level` es calcula amb els imports exactes: `warning` del 80 % al 100 % inclòs, i `exceeded` per sobre. |
 | P118 | [18.8](#188-avisos-de-pressupost) | Avisos `budget_warning` i `budget_exceeded` a la bústia, que es miren després de cada despesa nova o canvi de categoria del mes actual. Si una despesa passa els dos llindars de cop, només surt `budget_exceeded`. Posar o canviar un pressupost no n'envia cap. |
-| P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. |
+| P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. L'avís és un missatge `budget_month_xp` a la bústia, i no surt a dalt de la pantalla (decisió del PO, 29/11). |
 | P120 | [18.12](#1812-model-intern) | El seed no té categories triades a mà ni pressupostos. |
 
 ---
@@ -2555,7 +2556,7 @@ Cada canvi crea **dos moviments**, un a cada compte i en la seva divisa (US-27):
 
 - **Concepte:** el mateix als dos moviments, «Canvi <codi d'origen> → <codi de destí>», p. ex. «Canvi EUR → USD» (decisió del PO).
 
-- **Compte principal en euros.** Si l'EUR és l'origen o el destí, el seu moviment és un `Movement` normal ([apartat 3](#3-objecte-movement)) i surt a `GET /api/home` i a `GET /api/movements`, com al mockup `US-27-inici-despres-canvi` (−101,50 €). Porta `icon: "transfer"`, `counterparty: null`, `status: "completed"`, una `reference` nova i el `kind` intern `"other"`.
+- **Compte principal en euros.** Si l'EUR és l'origen o el destí, el seu moviment és un `Movement` normal ([apartat 3](#3-objecte-movement)) i surt a `GET /api/home` i a `GET /api/movements`, com al mockup `US-27-inici-despres-canvi` (−101,50 €). Porta `icon: "transfer"`, `counterparty: null`, `status: "completed"`, una `reference` nova i el `kind` intern `"exchange"` (`"other"` fins a la US-33), perquè no tingui categoria ([18.1](#181-categories)).
 - **Subcompte en divisa.** El seu moviment només surt al seu historial ([12.6](#126-get-apisubaccountssubaccountidmovements)). `GET /api/movements` continua tenint només moviments en euros, i l'objecte `Movement` no canvia.
 - Un canvi entre dues divises sense l'EUR (p. ex. de dòlars a lliures) no crea cap moviment al compte principal.
 - La comissió va dins del moviment d'origen. Així cada saldo continua sent la suma dels seus moviments.
@@ -3182,10 +3183,11 @@ Llista tancada. L'API fa servir l'identificador i la pantalla mostra el nom. L'o
 | `leisure` | Oci | «d'Oci» |
 | `other` | Altres | «d'Altres» |
 
-**Quins moviments tenen categoria** (P108): les despeses del compte principal (`type: "expense"`), excepte les aportacions a guardioles (`icon: "savings"`, [9.4](#94-post-apipotspotidcontributions)). Els ingressos i les aportacions tenen `category: null` (US-33, criteri 1).
+**Quins moviments tenen categoria** (P108): les despeses del compte principal (`type: "expense"`), excepte les aportacions a guardioles (`icon: "savings"`, [9.4](#94-post-apipotspotidcontributions)) i els canvis de divises. Els ingressos, les aportacions i els canvis tenen `category: null` (US-33, criteri 1).
 
 - Els enviaments ([13.4](#134-post-apitransfers)), els Bizum i el lloguer del seed són despeses i, per tant, tenen categoria.
-- Un canvi de divises des del compte en euros ([12.8](#128-moviments-dun-canvi-i-efecte-sobre-altres-rutes)) també és una despesa del compte principal. Amb la regla de la història té categoria (`other`, per la icona `transfer`) i compta a l'anàlisi. Si el PO prefereix que no hi compti, com una aportació, el backend necessita un `kind` intern nou per als canvis. **Pregunta oberta al PO.**
+- Un canvi de divises des del compte en euros ([12.8](#128-moviments-dun-canvi-i-efecte-sobre-altres-rutes)) no és una despesa (decisió del PO, 29/11): els diners passen a un subcompte propi, com en una aportació. No té categoria i no compta a l'anàlisi ([18.5](#185-get-apianalysis)) ni als pressupostos ([18.6](#186-objecte-budget-i-get-apibudgets)). El backend el reconeix pel `kind` intern `"exchange"` ([apartat 6](#6-model-intern-no-exposat-a-lapi)), mai pel concepte.
+- Al detall del moviment, la fila «Categoria» només surt quan `category` no és `null`: s'amaga als ingressos i a les aportacions (decisió del PO, 29/11), i també als canvis, que no en tenen.
 
 ### 18.2 Camp nou `category` de `Movement`
 
@@ -3200,7 +3202,7 @@ Els exemples de moviments dels apartats anteriors no porten la clau `category`, 
 **Com es tria la categoria.** Es van mirant aquests passos, i el primer que dona una categoria s'atura. **[PROPOSTA — pendent de validar]** (P109)
 
 1. **Triada a mà** ([18.3](#183-post-apimovementsmovementidcategory)). Si l'usuari n'ha triat una, és aquesta per sempre: la regla automàtica ja no la torna a canviar (US-33, criteri 5).
-2. **Paraula clau del concepte** (P109). Cada paraula clau es busca com a part del concepte, sense distingir majúscules ni accents, amb la mateixa regla que la cerca de [10.2](#102-filtres-de-get-apimovements). Les categories es miren en l'ordre de la taula, i guanya la primera que té alguna paraula clau al concepte.
+2. **Paraula clau del concepte** (P109). Cada paraula clau es compara amb les **paraules senceres** del concepte, sense distingir majúscules ni accents (decisió del PO, 29/11). Les paraules del concepte són els trossos de lletres i xifres que queden entre espais i signes: «Bitllet d'avió» té les paraules «bitllet», «d» i «avio». Les categories es miren en l'ordre de la taula, i guanya la primera que té alguna paraula clau al concepte.
 
    | `category` | Paraules clau (US-33, criteri 2) |
    |---|---|
@@ -3211,8 +3213,9 @@ Els exemples de moviments dels apartats anteriors no porten la clau `category`, 
    | `leisure` | cinema, gimnàs, concert, entrades |
 
    - «Lloguer» té la icona `transfer`, però la paraula clau guanya: és `home` (US-33, casos especials).
-   - Com que es busca com a part del text, «gas» també és dins de «gasolina». L'ordre ho resol: `transport` es mira abans que `home`, i per tant «Gasolina» és `transport`.
-   - Per la mateixa regla, «Autobús» és `transport`, perquè conté «bus».
+   - Una paraula clau dins d'una paraula més llarga no compta: «Entrenament personal» no és `transport` per «tren», «Material ordinari» no és `food` per «dinar» i «Llumins» no és `home` per «llum». Sense cap altra paraula clau, mana la icona (pas 3).
+   - Per la mateixa regla, els plurals i les paraules compostes que no són a la llista tampoc troben la paraula clau: «Restaurants del port», «Sopars de Nadal» i «Autobús» no troben «restaurant», «sopar» ni «bus», i també van per la icona.
+   - «Gasolina» és `transport` per «gasolina», i «Factura del gas» és `home` per «gas».
    - `other` no té paraules clau.
 3. **Icona del moviment** (US-33, criteri 3), si el concepte no té cap paraula clau: `food` → `food`, `transport` → `transport`, `shopping` → `shopping`, i la resta (`transfer` i `other`) → `other`.
 
@@ -3347,11 +3350,11 @@ Cada entrada de `categories`:
 | `category` | string | Un valor de [18.1](#181-categories). |
 | `amount` | integer | Cèntims gastats aquell mes en aquesta categoria. Sempre `> 0`. |
 | `percentOfTotal` | integer | `amount` respecte a `total`, en % enter. |
-| `changePercent` | integer \| `null` | Variació de la categoria respecte a `previousMonth`, calculada com la del total. `null` si la categoria no va tenir cap despesa el mes anterior. |
+| `changePercent` | integer \| `null` | Variació de la categoria respecte a `previousMonth`, calculada com la del total. `null` si la categoria no va tenir cap despesa el mes anterior. Llavors la pantalla no mostra la variació de la categoria, només el percentatge del total (decisió del PO, 29/11). |
 
 **Regles:**
 
-- **Què compta:** les despeses amb categoria ([18.1](#181-categories)) amb la `date` dins del mes, de l'1 a les 00:00 a l'últim dia a les 23:59:59, hora de Madrid (US-34, casos especials). Els moviments pendents també compten, igual que al saldo (P36). Una despesa amb la categoria triada a mà compta a la categoria nova.
+- **Què compta:** les despeses amb categoria ([18.1](#181-categories)), sense les aportacions ni els canvis de divises, amb la `date` dins del mes, de l'1 a les 00:00 a l'últim dia a les 23:59:59, hora de Madrid (US-34, casos especials). Els moviments pendents també compten, igual que al saldo (P36). Una despesa amb la categoria triada a mà compta a la categoria nova.
 - **Arrodoniment a l'enter, mig cap amunt**, com a la US-20, només amb enters (P113):
   - `percentOfTotal = (200 × amount + total) // (2 × total)`.
   - `changePercent = signe(actual − anterior) × ((200 × |actual − anterior| + anterior) // (2 × anterior))`. La fórmula fa servir el valor absolut, perquè una baixada s'arrodoneixi igual que una pujada: −2,5 % dona «−3 %», com +2,5 % dona «+3 %».
@@ -3410,7 +3413,7 @@ Un pressupost és un import mensual per a una categoria. Val per a tots els meso
 |---|---|---|
 | `month` | string `YYYY-MM` | El mes demanat. |
 | `editable` | boolean | `true` només al mes actual. Amb `false`, la pantalla no mostra «Afegir ›» ni obre el diàleg (US-35, criteri 8). |
-| `items` | `Budget[]` | Les 6 categories, sempre en l'ordre de [18.1](#181-categories), tant si tenen pressupost com si no. |
+| `items` | `Budget[]` | Les 6 categories, sempre en l'ordre de [18.1](#181-categories), tant si tenen pressupost com si no. També «Altres», encara que el mockup no la tingui (decisió del PO, 29/11). |
 
 Objecte `Budget`:
 
@@ -3546,7 +3549,8 @@ US-35, criteri 7. **[PROPOSTA — pendent de validar]** (P119)
 - Cada mes dona XP una sola vegada, encara que tingués diversos pressupostos. Un mes sense cap pressupost, o amb algun de superat, no en dona (US-35, casos especials).
 - Si l'usuari no obre l'app durant tot un mes, la petició següent mira tots els mesos acabats que encara no s'havien mirat.
 - El valor (+50) és al mateix fitxer de configuració que els XP de la US-23 (US-35, assumptes).
-- Com es desen els XP, com surten a l'historial (US-24) i com arriba a la pantalla l'avís «+50 XP · Pressupostos complerts a novembre» ho defineix el contracte dels XP (T23.1, issue #303). Al mockup US-35-superat, l'avís surt a la bústia; a la US-23 (criteri 3), els avisos d'XP surten a dalt de la pantalla. **Pregunta oberta al PO.**
+- Com es desen els XP i com surten a l'historial (US-24) ho defineix el contracte dels XP (T23.1, issue #303).
+- **L'avís va només a la bústia**, com al mockup US-35-superat: no surt a dalt de la pantalla (decisió del PO, 29/11). És un missatge `budget_month_xp` per cada mes complert, amb el text «+50 XP · Pressupostos complerts a novembre». `to` i `channel` com a [13.7](#137-avisos-a-la-bústia-simulada), `date` és el moment en què es donen els XP, i no porta `code` ni `link`.
 
 ### 18.10 Errors
 
@@ -3595,6 +3599,7 @@ En desar la categoria, l'error surt a la pantalla i la categoria continua sent l
 Aquest apartat és per al backend. El frontend no en depèn.
 
 - **Categoria:** `Movement` guanya el camp intern `manual_category` (`None` o un valor de [18.1](#181-categories)), que és l'únic que es desa. La `category` de l'API és la propietat `Movement.category`: `None` si el moviment no en pot tenir (`Movement.has_category`), si no la triada a mà i, si no n'hi ha, la de la funció pura `automatic_category(concept, icon)`. La llista de categories, les paraules clau i aquesta funció són a `models/category.py`, amb tests propis. La fan servir el llistat, el detall, l'anàlisi i els pressupostos, i cap d'aquests no la copia.
+- **Canvis de divises** (P108): el servei dels canvis posa el `kind` intern `"exchange"` ([apartat 6](#6-model-intern-no-exposat-a-lapi)) al moviment del compte en euros, i `Movement.has_category` és fals amb aquest `kind`. Els canvis desats a Firestore abans d'aquest canvi porten `"other"` i continuen tenint categoria: no es migren.
 - **Mesos i percentatges:** funcions pures per a l'inici i el final d'un mes a Madrid, el mes anterior i els arrodoniments de [18.5](#185-get-apianalysis). Les fan servir l'anàlisi (T34.1) i els pressupostos (T35.1).
 - **Pressupostos:** per usuari i categoria, els imports per mes, p. ex. `{"2026-11": 3000, "2026-12": null}` (`null` vol dir que s'ha tret). L'import d'un mes és el de l'entrada més recent d'aquell mes o d'abans. Posar, canviar o treure escriu l'entrada del mes actual.
 - **Avisos enviats:** per usuari, mes i categoria, si ja s'han enviat el `budget_warning` i el `budget_exceeded`.

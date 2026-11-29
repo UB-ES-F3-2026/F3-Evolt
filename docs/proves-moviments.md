@@ -187,9 +187,9 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari.
 | **CT-02** | Seed | `GET /api/movements/mov-10` | `category: "home"`: la paraula clau «lloguer» guanya a la icona `transfer`. |
 | **CT-03** | Seed | `GET /api/movements/mov-11` i `GET /api/movements/mov-29` | `other` tots dos: «Farmàcia» i «Bizum enviat» no tenen cap paraula clau, i les icones `other` i `transfer` donen `other`. |
 | **CT-04** | Seed | `GET /api/movements/mov-21` | `category: "leisure"`: «Gimnàs» troba la paraula clau «gimnàs» amb l'accent. |
-| **CT-05** | — | Funció pura de la categoria, amb una despesa i la icona `other`: «SOPAR AMB AMICS», «Menu», «Gasolina», «Factura del gas», «Autobús» i «Regal» | `food`, `food`, `transport`, `home`, `transport` i `other`. Sense distingir majúscules ni accents, i «Gasolina» és `transport` perquè es mira abans que `home`. |
+| **CT-05** | — | Funció pura de la categoria, amb una despesa i la icona `other`: «SOPAR AMB AMICS», «Menu», «Gasolina», «Factura del gas», «Bitllet d'avió» i «Regal» | `food`, `food`, `transport`, `home`, `transport` i `other`. Sense distingir majúscules ni accents, i l'apòstrof separa les paraules. |
 | **CT-06** | — | Funció pura amb «Regal» i les icones `food`, `transport`, `shopping` i `transfer` | `food`, `transport`, `shopping` i `other`: sense paraula clau, mana la icona. |
-| **CT-07** | — | Funció pura amb un ingrés «Sopar» (`type: "income"`) i amb una despesa «Aportació a Sopar de Nadal» amb la icona `savings` | `null` totes dues: els ingressos i les aportacions no tenen categoria, encara que el concepte tingui una paraula clau. |
+| **CT-07** | — | Funció pura amb un ingrés «Sopar» (`type: "income"`), amb una despesa «Aportació a Sopar de Nadal» amb la icona `savings` i amb una despesa «Canvi EUR → USD» amb el `kind` `exchange` | `null` totes tres: els ingressos, les aportacions i els canvis de divises no tenen categoria (P108), encara que el concepte tingui una paraula clau. |
 | **CT-08** | — | Funció pura amb el concepte «Sopar» i `manual_category: "leisure"` | `leisure`: la triada a mà guanya a la paraula clau. |
 | **CT-09** | Seed | `POST /api/topups` amb `{ "amount": 1000 }`, i `POST /api/pots/pot-01/contributions` amb `{ "amount": 1000 }` | El moviment de les dues respostes té `category: null`. |
 | **CT-10** | Seed | `POST /api/transfers` amb `{ "toUserId": "usr-02", "amount": 500, "concept": "Sopar de divendres" }`, i després sense `concept` | El primer moviment té `category: "food"`; el segon («Transferència enviada»), `other`. |
@@ -203,6 +203,8 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari.
 | **CT-18** | Seed | Canviar `mov-29` amb `{ "category": "fun" }`, `{ "category": 3 }` i `{}` | `422 VALIDATION_ERROR` totes tres. `mov-29` continua sent `other`. |
 | **CT-19** | Seed | `mov-99` amb `{ "category": "fun" }`, i `mov-01` (un ingrés) amb `{ "category": "fun" }` | `422 VALIDATION_ERROR` totes dues: el format es comprova abans que el moviment i que la categoria. |
 | **CT-20** | CT-12 fet | `POST /api/dev/reset` i `GET /api/movements/mov-29` | `other`: el reinici esborra les categories triades a mà. |
+| **CT-21** | — | Funció pura amb una despesa i la icona `other`: «Entrenament personal», «Material ordinari», «Llumins», «Autobús» i «Restaurants del port» | `other` totes cinc: les paraules clau es comparen amb paraules senceres (P109), així que ni una paraula clau dins d'una altra ni un plural compten. |
+| **CT-22** | Seed, amb un subcompte en dòlars (`POST /api/subaccounts` amb `{ "currency": "USD" }`) | `POST /api/exchanges` amb `{ "fromCurrency": "EUR", "toCurrency": "USD", "amount": 10000 }`, després `GET /api/movements?limit=1` i `GET /api/movements?category=other&limit=50` | El moviment «Canvi EUR → USD» té `category: null` i no surt al filtre d'`other`, que continua retornant `mov-29`, `mov-18` i `mov-11` (P108). Canviar-ne la categoria → `422 CATEGORY_NOT_ALLOWED`. |
 | **CF-01** | Seed | `GET /api/movements?category=food&limit=50` | `mov-30`, `mov-27`, `mov-22`, `mov-19`, `mov-14`, `mov-08` i `mov-05`, en aquest ordre, i `nextOffset: null`. |
 | **CF-02** | Seed | `category=home` | Només `mov-10`. |
 | **CF-03** | Seed | `category=food&dateFrom=2026-10-01&dateTo=2026-10-31` | `mov-27`, `mov-22`, `mov-19`, `mov-14` i `mov-08`: la categoria es combina amb les dates (és la petició de «Anàlisi» en tocar Menjar a octubre). |
@@ -230,6 +232,7 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari.
 | **CTP-10** | Toca «Esborrar filtres». | La categoria torna a «Totes», les dates i la cerca es buiden i torna la llista completa. |
 | **CTP-11** | Tria «Casa» i cerca `xyz`. Després tria «Ingressos» al tipus i «Menjar» a la categoria. | «No hi ha resultats» totes dues vegades. |
 | **CTP-12** | Canvia «Bizum enviat» a «Oci» (CTP-04) i torna a «Moviments» amb «Oci». | «Bizum enviat» surt a Oci, i ja no surt a Altres. |
+| **CTP-13** | Obre el detall de «Nòmina», el d'una aportació a una guardiola i el d'un canvi d'euros a dòlars. | Cap dels tres té la fila «Categoria»: no en tenen (decisió del PO, 29/11). |
 
 ---
 
@@ -252,6 +255,7 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari. El
 | **AN-09** | CT-12 fet | `GET /api/analysis` | `total: 7940`, i `categories`: `shopping` 4590 · 58 · −75; `food` 2350 · 30 · −76; `leisure` 1000 · 13 · −80. `other` ja no hi surt: la despesa compta a la categoria triada a mà. |
 | **AN-10** | Seed | `POST /api/transfers` amb `{ "toUserId": "usr-02", "amount": 500, "concept": "Sopar" }` i `GET /api/analysis` | `total: 8440`, `changePercent: -92`, i `categories`: `shopping` 4590 · 54 · −75; `food` 2850 · 34 · −71; `other` 1000 · 12 · −75. |
 | **AN-11** | Seed | `POST /api/topups` amb `{ "amount": 1000 }`, una aportació de 1000 a `pot-01` i `GET /api/analysis` | El mateix que AN-01: els ingressos i les aportacions no compten. |
+| **AN-16** | CT-22 fet (un canvi de 100,00 € a dòlars) | `GET /api/analysis` | El mateix que AN-01: el canvi de divises no és una despesa i no compta (P108). |
 | **AN-12** | — | Funció pura dels mesos amb `2026-10-31T23:59:59+01:00`, `2026-11-01T00:00:00+01:00` i `2027-03-31T23:30:00+02:00` | Octubre, novembre i març de 2027: el mes es compta en hora de Madrid, també amb el canvi d'hora. |
 | **AN-13** | — | Funció pura de la variació amb (61240, 56700), (10000, 10000), (9750, 10000), (10250, 10000), (0, 5000) i (5000, 0) | `8`, `0`, `-3`, `3`, `-100` i `null`. |
 | **AN-14** | — | Funció pura del percentatge amb 23810 de 61240 | `39`, l'exemple de la història. |
@@ -266,7 +270,7 @@ Els imports d'aquestes proves depenen del dia en què es carrega el seed. Els es
 | **ANP-01** | Obre el menú ☰. | Hi ha «Anàlisi». En tocar-lo s'obre la pantalla «Anàlisi», amb la capçalera «← Inici» · «Anàlisi». |
 | **ANP-02** | Mira la targeta del mes. | «‹», el mes actual (p. ex. «Novembre 2026») i «›», desactivat. |
 | **ANP-03** | Mira el total. | «Total gastat» i l'import en gran. A sota, la variació: en vermell «+X % respecte a <mes anterior>» si has gastat més, en verd «−X % …» si menys, o en gris «Igual que a <mes anterior>». |
-| **ANP-04** | Mira el gràfic. | Una fila per categoria amb despesa, de la que més a la que menys: el nom, l'import a la dreta i la barra lila. La més gran fa tot l'ample. A sota, en gris, el percentatge del total i la variació de la categoria. |
+| **ANP-04** | Mira el gràfic. | Una fila per categoria amb despesa, de la que més a la que menys: el nom, l'import a la dreta i la barra lila. La més gran fa tot l'ample. A sota, en gris, el percentatge del total i la variació de la categoria. Si la categoria no va tenir despeses el mes anterior (`changePercent: null`), només surt el percentatge del total (P113). |
 | **ANP-05** | Toca una categoria del gràfic. | S'obre «Moviments» amb aquella categoria i les dates del mes ja filtrades. Hi surten només aquelles despeses. |
 | **ANP-06** | Toca «‹» cinc vegades, i després «›». | Cada toc mostra el mes anterior. Al cinquè, «‹» queda desactivat. «›» torna enrere. |
 | **ANP-07** | Ves a un mes sense despeses (amb el seed, el cinquè mes anterior). | Sota la targeta del mes, en gris, «Aquest mes encara no tens despeses.». |
@@ -310,7 +314,7 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari. El
 | **PR-24** | PR-02 fet | Enviament de 100001 amb «Sopar» | `422 TRANSFER_LIMIT_EXCEEDED`. No es desa el moviment ni cap avís. |
 | **PR-25** | PR-02 fet | Dos enviaments de 100 amb «Sopar» alhora | Menjar a 2550. A la bústia, exactament un `budget_warning`. |
 | **PR-26** | PR-15 fet | `POST /api/dev/reset` | Cap pressupost a `GET /api/budgets`. Amb un pressupost nou, l'avís es pot tornar a enviar. |
-| **PR-27** | PR-02 fet | Amb el rellotge al `2026-12-01T09:00:00+01:00`, `GET /api/home` | L'usuari guanya +50 XP amb el motiu «Pressupostos complerts a novembre» (com es llegeixen els XP ho diu la T23.1). |
+| **PR-27** | PR-02 fet | Amb el rellotge al `2026-12-01T09:00:00+01:00`, `GET /api/home` | L'usuari guanya +50 XP amb el motiu «Pressupostos complerts a novembre» (com es llegeixen els XP ho diu la T23.1). A la bústia, un missatge `budget_month_xp` amb «+50 XP · Pressupostos complerts a novembre». |
 | **PR-28** | PR-27 fet | Una altra petició el mateix desembre | Cap XP més. |
 | **PR-29** | PR-17 fet | Amb el rellotge al `2026-12-01T09:00:00+01:00`, `GET /api/home` | Cap XP: Menjar va superar el pressupost a novembre. |
 | **PR-30** | PR-02 fet | `POST /api/budgets/food/delete` (encara a novembre), i al desembre `GET /api/home` | Cap XP: en acabar novembre no hi havia cap pressupost. |
@@ -334,7 +338,7 @@ Els imports gastats depenen del dia en què es carrega el seed. Els esperats só
 | **PRP-08** | Amb un pressupost posat, toca «‹» per anar al mes anterior. | Es veuen els pressupostos d'aquell mes, però no surt «Afegir ›» i tocar una fila no obre el diàleg. |
 | **PRP-09** | Sense connexió, desa un pressupost. Després, amb la simulació d'errors del backend activa (T08.2). | Sota el botó del diàleg surt «No hi ha connexió amb el servidor. Torna-ho a provar.», i després «S'ha produït un error inesperat. Torna-ho a provar més tard.». El pressupost queda com estava. |
 | **PRP-10** | Posa a Menjar un pressupost una mica per sobre del gastat i envia diners amb el concepte «Sopar» fins a passar el 80 %. Llegeix la bústia amb `docs/api.http`. | «Has gastat el 80 % del pressupost de Menjar: <gastat> de <pressupost>.». |
-| **PRP-11** | Deixa un pressupost sense superar i obre l'app el mes següent. | L'avís «+50 XP · Pressupostos complerts a <mes>». Com que demana canviar de mes, la regla es prova a PR-27 a PR-33. |
+| **PRP-11** | Deixa un pressupost sense superar i obre l'app el mes següent. | L'avís «+50 XP · Pressupostos complerts a <mes>» a la bústia. A dalt de la pantalla no surt cap avís (decisió del PO, 29/11). Com que demana canviar de mes, la regla es prova a PR-27 a PR-33. |
 
 ---
 
@@ -350,8 +354,8 @@ Els imports gastats depenen del dia en què es carrega el seed. Els esperats só
 | US-11 · En tocar un moviment de la llista s'obre la pantalla «Detall del moviment»: a dalt l'import en gran (en verd amb «+» si és un ingrés, en vermell amb «−» si és una despesa) i a sota, en files, la data i l'hora, l'estat («Completat» o «Pendent»), la contrapart (qui paga o qui cobra) i la referència | F-01, F-02, F-03, F-04, D-01, D-02, D-06, DP-01, DP-02, DP-03 |
 | US-11 · Hi ha el botó «Descarregar justificant», que baixa un PDF amb aquestes mateixes dades | D-01, DP-04, DP-08 |
 | US-11 · Hi ha l'enllaç «Reportar un problema», que obre un formulari amb el moviment ja indicat i una casella per explicar què passa | I-01, I-02, I-03, I-04, I-08, DP-05, DP-06, DP-07 |
-| US-33 · Cada despesa del compte principal té una categoria de la llista fixa: Menjar, Transport, Compres, Casa, Oci i Altres. Els ingressos i les aportacions a guardioles no en tenen | CT-01, CT-07, CT-09, CT-10, CT-11 |
-| US-33 · La categoria es posa sola amb les paraules clau del concepte (sense distingir majúscules ni accents) | CT-02, CT-04, CT-05, CTP-01, CTP-02 |
+| US-33 · Cada despesa del compte principal té una categoria de la llista fixa: Menjar, Transport, Compres, Casa, Oci i Altres. Els ingressos i les aportacions a guardioles no en tenen | CT-01, CT-07, CT-09, CT-10, CT-11, CT-22, CTP-13 |
+| US-33 · La categoria es posa sola amb les paraules clau del concepte (sense distingir majúscules ni accents) | CT-02, CT-04, CT-05, CT-21, CTP-01, CTP-02 |
 | US-33 · Si el concepte no té cap paraula clau, la categoria surt de la icona: food → Menjar, transport → Transport, shopping → Compres, i la resta (transfer, other) → Altres | CT-03, CT-06 |
 | US-33 · A «Detall del moviment», sota la contrapart, hi ha la fila «Categoria» amb el nom en lila i «▾». En tocar-la s'obre la llista de les 6 categories amb la triada marcada; en triar-ne una es tanca, es desa i surt «Categoria desada.» | CT-12, CT-13, CTP-01, CTP-03, CTP-04 |
 | US-33 · Una categoria triada a mà no la torna a canviar la regla automàtica | CT-08, CT-14, CF-08 |
@@ -378,4 +382,4 @@ Els imports gastats depenen del dia en què es carrega el seed. Els esperats só
 
 Proves que no surten d'un criteri, sinó del contracte: F-05 a F-07 (els camps nous a totes les respostes i el saldo amb pendents), M-20 (la Home sense filtres), D-03 a D-05 i D-07 (moviments inexistents, d'altres usuaris i nous), I-05 a I-07, I-09 i I-10 (format, ordre de les validacions i reinici), DP-09 (el botó quan no es pot generar el PDF) i DP-10 (el justificant amb els imports amagats).
 
-Proves de les US-33 a US-35 que no surten d'un criteri, sinó del contracte o dels casos especials: CT-17, CT-19 i CT-20 (moviments inexistents, ordre de les validacions i reinici), CF-06, CF-09 i CF-10 (valor no vàlid, usuari 2 i la Home sense filtres), AN-07, AN-10, AN-11 i AN-12 (format del mes, enviaments, ingressos i aportacions, i el mes en hora de Madrid), AN-09 i ANP-10 (una categoria triada a mà compta a la nova, casos especials de la US-34), PR-10, PR-13 i PR-14 (ordre de les validacions, rang de mesos i usuari 2), i PR-21 i PR-23 a PR-26 (mesos anteriors, ingressos, despesa fallida, dues despeses alhora i reinici). Les proves dels XP (PR-27 a PR-33) llegeixen els XP com digui el contracte de la T23.1 (issue #303).
+Proves de les US-33 a US-35 que no surten d'un criteri, sinó del contracte o dels casos especials: CT-17, CT-19 i CT-20 (moviments inexistents, ordre de les validacions i reinici), CF-06, CF-09 i CF-10 (valor no vàlid, usuari 2 i la Home sense filtres), AN-07, AN-10, AN-11, AN-12 i AN-16 (format del mes, enviaments, ingressos i aportacions, el mes en hora de Madrid i els canvis de divises, P108), AN-09 i ANP-10 (una categoria triada a mà compta a la nova, casos especials de la US-34), PR-10, PR-13 i PR-14 (ordre de les validacions, rang de mesos i usuari 2), i PR-21 i PR-23 a PR-26 (mesos anteriors, ingressos, despesa fallida, dues despeses alhora i reinici). Les proves dels XP (PR-27 a PR-33) llegeixen els XP com digui el contracte de la T23.1 (issue #303).
