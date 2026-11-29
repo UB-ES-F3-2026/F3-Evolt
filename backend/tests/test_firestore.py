@@ -308,6 +308,25 @@ def test_sessions_of_one_user_close_together(db) -> None:
     assert sessions.get(other) is not None
 
 
+def test_notification_preferences_are_stored(db) -> None:
+    users = FirestoreUserRepository(db)
+    preferences = {"payments": False, "requests": True, "savings": True, "budgets": True}
+
+    users.set_notification_preferences(DEMO_USER_ID, preferences)
+
+    assert users.get(DEMO_USER_ID).notification_preferences == preferences
+    with pytest.raises(ValueError):
+        users.set_notification_preferences(DEMO_USER_ID, {"payments": False})
+
+
+def test_users_saved_before_t38_1_have_every_preference_on(db) -> None:
+    db.collection("users").document(str(EMPTY_USER_ID)).update({"notification_preferences": firestore.DELETE_FIELD})
+
+    preferences = FirestoreUserRepository(db).get(EMPTY_USER_ID).notification_preferences
+
+    assert preferences == {"payments": True, "requests": True, "savings": True, "budgets": True}
+
+
 def test_verification_failures_are_counted(db) -> None:
     codes = FirestoreVerificationCodeRepository(db)
     codes.replace(EMPTY_USER_ID, "012345", NOW)

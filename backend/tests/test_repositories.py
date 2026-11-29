@@ -469,6 +469,18 @@ def test_set_password_hash(seed):
         users.set_password_hash(DEMO_USER_ID, "")
 
 
+def test_set_notification_preferences(seed):
+    users = UserRepository(seed)
+    preferences = {"payments": True, "requests": False, "savings": True, "budgets": False}
+
+    users.set_notification_preferences(DEMO_USER_ID, preferences)
+
+    assert users.get(DEMO_USER_ID).notification_preferences == preferences
+    assert users.get(2).notification_preferences == {"payments": True, "requests": True, "savings": True, "budgets": True}
+    with pytest.raises(ValueError):
+        users.set_notification_preferences(DEMO_USER_ID, {"requests": False})
+
+
 def test_delete_sessions_of_a_user(seed):
     sessions = SessionRepository(seed)
     mine = [sessions.create(DEMO_USER_ID, NOW).token for _ in range(2)]

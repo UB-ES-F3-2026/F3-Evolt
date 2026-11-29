@@ -1,7 +1,7 @@
 """Usuari de l'app (T07.3; dades d'accés de T01.2, docs/api.md §8.13)."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 # Estat del compte (US-01): neix pendent i passa a actiu en verificar el codi (US-02).
@@ -19,6 +19,19 @@ USERNAME_PATTERN = re.compile(r"[a-z0-9._-]+")
 # `@usuari` dels que no en tenen un que surti del correu: `usuari9` per a l'usuari 9.
 USERNAME_FALLBACK_PREFIX = "usuari"
 
+# Preferències de notificacions (US-38, docs/api.md §22.6): un interruptor per tipus
+# d'avís. «Seguretat» no hi és perquè sempre està activada (criteri 3).
+PREFERENCE_PAYMENTS = "payments"
+PREFERENCE_REQUESTS = "requests"
+PREFERENCE_SAVINGS = "savings"
+PREFERENCE_BUDGETS = "budgets"
+NOTIFICATION_PREFERENCES = (PREFERENCE_PAYMENTS, PREFERENCE_REQUESTS, PREFERENCE_SAVINGS, PREFERENCE_BUDGETS)
+
+
+def default_notification_preferences() -> dict[str, bool]:
+    """Un usuari nou, i tots els del seed, els tenen tots activats (US-38, criteri 4)."""
+    return dict.fromkeys(NOTIFICATION_PREFERENCES, True)
+
 
 @dataclass
 class User:
@@ -32,7 +45,8 @@ class User:
     `name` és el nom visible: buit vol dir que no en té (els registrats a US-01).
     `username` és l'`@usuari` sense l'`@`, únic; buit en els usuaris d'abans de la
     T13.2, que fan servir `usuari<id>` (§13.9). `phone` és el telèfon normalitzat,
-    o `None` si no en té (US-13).
+    o `None` si no en té (US-13). `notification_preferences` té sempre les quatre
+    claus de `NOTIFICATION_PREFERENCES` (US-38, §22.10).
     """
 
     id: int
@@ -46,6 +60,7 @@ class User:
     locked_until: datetime | None = None
     username: str = ""
     phone: str | None = None
+    notification_preferences: dict[str, bool] = field(default_factory=default_notification_preferences)
 
     def __post_init__(self) -> None:
         if self.xp < 0:
@@ -66,6 +81,8 @@ class User:
             raise ValueError(f"username no vàlid: {self.username!r}")
         if self.phone is not None and not self.phone.startswith("+"):
             raise ValueError("phone ha d'estar normalitzat, amb el prefix (+34…)")
+        if set(self.notification_preferences) != set(NOTIFICATION_PREFERENCES):
+            raise ValueError("notification_preferences ha de tenir les quatre claus de la US-38")
 
     @property
     def visible_username(self) -> str:
