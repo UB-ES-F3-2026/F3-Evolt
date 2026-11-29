@@ -17,6 +17,7 @@ from app.models.currency import (
     reaches_one_unit,
     total_in_euros,
 )
+from app.models.identifier_change import IdentifierChangeCode
 from app.models.money_request import (
     MAX_REQUEST_AMOUNT,
     MAX_REQUEST_CONCEPT,
@@ -111,6 +112,7 @@ __all__ = [
     "User",
     "DEFAULT_POT_COLOR",
     "VerificationCode",
+    "IdentifierChangeCode",
     "CHANNEL_EMAIL",
     "CHANNEL_SMS",
     "CODE_LENGTH",

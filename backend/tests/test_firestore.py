@@ -49,6 +49,7 @@ from app.repositories import (  # noqa: E402
 from app.repositories.atomic import FirestoreAtomic  # noqa: E402
 from app.repositories.firestore import (  # noqa: E402
     FirestoreAccountRepository,
+    FirestoreIdentifierChangeCodeRepository,
     FirestoreMovementReportRepository,
     FirestoreMovementRepository,
     FirestoreOutboxRepository,
@@ -521,3 +522,64 @@ def test_simultaneous_deletions_of_a_subaccount_only_one_wins(app_client) -> Non
 
     assert sorted(codes) == [200, 404, 404, 404]
     assert [item["id"] for item in app_client.get("/api/subaccounts", headers=headers).json()["items"]] == ["main"]
+
+
+# --- Perfil (T36.2, docs/api.md §22.10) -----------------------------------------------
+
+
+def test_identifier_change_codes_are_stored(db) -> None:
+    codes = FirestoreIdentifierChangeCodeRepository(db)
+    codes.replace(DEMO_USER_ID, "usuari.demo@evolt.test", "email", "012345", NOW)
+
+    assert [codes.record_failure(DEMO_USER_ID) for _ in range(2)] == [1, 2]
+    change = codes.get(DEMO_USER_ID)
+    assert (change.new_identifier, change.code, change.created_at) == ("usuari.demo@evolt.test", "012345", NOW)
+    codes.delete(DEMO_USER_ID)
+    assert codes.get(DEMO_USER_ID) is None
+
+
+def test_name_and_phone_match_memory(db, seed) -> None:
+    users, memory = FirestoreUserRepository(db), UserRepository(seed)
+    users.set_name(DEMO_USER_ID, "Huabin Fu")
+    memory.set_name(DEMO_USER_ID, "Huabin Fu")
+
+    assert users.get(DEMO_USER_ID) == memory.get(DEMO_USER_ID)
+    assert users.find_by_phone("+34611223302").id == memory.find_by_phone("+34611223302").id == 4
+    assert users.find_by_phone("+34600000000") is None
+
+
+def test_change_identifier_moves_the_index(db) -> None:
+    users = FirestoreUserRepository(db)
+
+    FirestoreAtomic(db).run(lambda: users.change_identifier(DEMO_USER_ID, "+34612345678", "phone"))
+
+    user = users.get(DEMO_USER_ID)
+    assert (user.identifier, user.identifier_type, user.phone) == ("+34612345678", "phone", "+34612345678")
+    assert users.find_by_identifier("+34612345678").id == DEMO_USER_ID
+    assert users.find_by_identifier(DEMO_IDENTIFIER) is None
+
+
+def test_change_identifier_fails_if_someone_took_it(db) -> None:
+    users = FirestoreUserRepository(db)
+
+    with pytest.raises(Exception):  # noqa: B017  (el `create` falla en fer el commit)
+        FirestoreAtomic(db).run(lambda: users.change_identifier(DEMO_USER_ID, "huabin@evolt.test", "email"))
+
+    assert users.get(DEMO_USER_ID).identifier == DEMO_IDENTIFIER
+    assert users.find_by_identifier(DEMO_IDENTIFIER).id == DEMO_USER_ID
+    assert users.find_by_identifier("huabin@evolt.test").id == 4
+
+
+def test_profile_change_of_email_with_the_api(app_client) -> None:
+    headers = _login(app_client)
+    asked = app_client.post("/api/profile/identifier/code", json={"identifier": "usuari.demo@evolt.test"}, headers=headers)
+    code = app_client.get("/api/dev/outbox", params={"to": "usuari.demo@evolt.test"}).json()["messages"][0]["code"]
+
+    changed = app_client.post(
+        "/api/profile/identifier", json={"identifier": "usuari.demo@evolt.test", "code": code}, headers=headers
+    )
+
+    assert asked.status_code == 200
+    assert changed.status_code == 200
+    login = app_client.post("/api/auth/login", json={"identifier": "usuari.demo@evolt.test", "password": SEED_PASSWORD})
+    assert login.status_code == 200
