@@ -833,14 +833,14 @@ Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perqu
 | P136 | [20.8](#208-efecte-sobre-altres-rutes) | `POST /api/pots` respon `{ pot, xp }` en lloc del `Pot` sol. La T23.2 adapta `createPot` del frontend a la mateixa PR. |
 | P137 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | «Primera guardiola» vol dir que l'usuari no en té cap en crear-la, perquè les guardioles no es poden eliminar. |
 | P138 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | El màxim de 3 aportacions amb XP es compta per dia natural de Madrid de la data de l'aportació, amb les automàtiques, i una aportació restada continua comptant. |
-| P139 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | L'objectiu assolit no compta per al màxim diari, es dona encara que l'aportació no doni XP i va després de l'aportació a `changes`. |
-| P140 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | En retirar es resta l'aportació amb XP més recent de la guardiola que no s'hagi restat, si fa menys de 168 hores. Les aportacions sense XP se salten i l'objectiu no es resta mai. |
-| P141 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | Els XP de les aportacions automàtiques i dels pressupostos complerts no porten avís ni celebració. Pregunta oberta al PO. |
+| P139 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | L'objectiu assolit no compta per al màxim diari, es dona encara que l'aportació no doni XP (decisió del PO, 29/11) i va després de l'aportació a `changes`. |
+| P140 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | En retirar es resta l'aportació amb XP més recent de la guardiola que no s'hagi restat, si fa menys de 168 hores. Les aportacions sense XP se salten (decisió del PO, 29/11) i l'objectiu no es resta mai. |
+| P141 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | Els XP de les aportacions automàtiques i dels pressupostos complerts es desen i surten a l'historial, però no porten avís a dalt ni celebració (decisió del PO, 29/11). |
 | P142 | [20.5](#205-nivells) | La barra és el progrés dins del nivell actual, arrodonit com el de les guardioles: de `0` a `99` sense arribar al nivell següent i `100` al nivell 5. |
 | P143 | [20.6](#206-get-apixp), [20.7](#207-get-apixphistory) | `GET /api/xp` respon l'`XpStatus` sol, i `GET /api/xp/history`, `{ items }` sense paginació, del més recent al més antic. |
 | P144 | [20.8](#208-efecte-sobre-altres-rutes) | `GET /api/home` guanya `xp`, amb l'`XpStatus`. |
 | P145 | [20.11](#2011-fitxer-de-configuració) | El fitxer de configuració dels XP i els nivells és `backend/app/models/xp_rules.py`. |
-| P146 | [20.13](#2013-model-intern) | Seed: l'usuari 1 passa de 120 a 50 XP, amb l'entrada «Primera guardiola»; la resta d'usuaris, 0 XP i l'historial buit. |
+| P146 | [20.13](#2013-model-intern) | Seed: l'usuari 1 manté els 120 XP, amb el nivell 2 i un historial que hi quadra, «Primera guardiola» (+50) i 7 aportacions (+10) de fa més de 7 dies (decisió del PO, 29/11); la resta d'usuaris, 0 XP i l'historial buit. |
 
 ---
 
@@ -3158,7 +3158,7 @@ Guanyar i perdre XP amb les accions d'estalvi (US-23), i el nivell, el perfil i 
 
 Totes les rutes d'aquest apartat són **rutes protegides** ([8.2](#82-sessió)). Cada usuari només veu els seus XP. Segueixen les convencions de l'[apartat 1](#1-convencions-generals): dates ISO 8601 amb el desplaçament de Madrid i claus en camelCase. Els XP d'un canvi són enters positius: el sentit el dona `type`, mai el signe, com als imports.
 
-Els exemples fan servir l'usuari 1 del seed (50 XP, nivell 1 i les tres guardioles de [9.8](#98-model-intern-de-lestalvi)) i el rellotge a **T0 = `2026-11-03T10:00:00+01:00`**, com l'[apartat 11](#11-guardioles-retirar-i-progrés-us-19-i-us-20).
+Els exemples fan servir l'usuari 1 del seed (120 XP, nivell 2, l'historial de [20.13](#2013-model-intern) i les tres guardioles de [9.8](#98-model-intern-de-lestalvi)) i el rellotge a **T0 = `2026-11-03T10:00:00+01:00`**, com l'[apartat 11](#11-guardioles-retirar-i-progrés-us-19-i-us-20).
 
 ### 20.1 Objecte `XpEntry`
 
@@ -3190,7 +3190,7 @@ Exemple:
 
 ```json
 {
-  "id": "xp-02",
+  "id": "xp-09",
   "amount": 10,
   "type": "gain",
   "reason": "contribution",
@@ -3292,7 +3292,7 @@ Content-Type: application/json
   "xp": {
     "changes": [
       {
-        "id": "xp-02",
+        "id": "xp-09",
         "amount": 10,
         "type": "gain",
         "reason": "contribution",
@@ -3300,7 +3300,7 @@ Content-Type: application/json
         "date": "2026-11-03T10:00:00+01:00"
       },
       {
-        "id": "xp-03",
+        "id": "xp-10",
         "amount": 100,
         "type": "gain",
         "reason": "goal_achieved",
@@ -3308,23 +3308,55 @@ Content-Type: application/json
         "date": "2026-11-03T10:00:00+01:00"
       }
     ],
-    "total": 160,
+    "total": 230,
     "level": 2,
-    "levelUp": true
+    "levelUp": false
   }
 }
 ```
 
-La pantalla mostra «+10 XP · Aportació a Regal d'aniversari», després «+100 XP · Objectiu assolit» i després la celebració «Has pujat al nivell 2!» amb «160 XP en total».
+La pantalla mostra «+10 XP · Aportació a Regal d'aniversari» i després «+100 XP · Objectiu assolit». No hi ha celebració: amb 230 XP l'usuari continua al nivell 2.
 
-**Exemple 2.** Retirar `1000` de `pot-03` just després. La retirada resta els XP de l'aportació de l'exemple 1, i el nivell no baixa (US-24, criteri 6). Només la clau `xp`; la resta és com a [11.2](#112-post-apipotspotidwithdrawals):
+**Exemple 2.** Just després, aportar `85000` a `pot-01` (Vacances, `15000` de `100000`), que també hi arriba a l'objectiu i fa pujar de nivell. Només la clau `xp`; la resta és com a [9.4](#94-post-apipotspotidcontributions):
 
 ```json
 {
   "xp": {
     "changes": [
       {
-        "id": "xp-04",
+        "id": "xp-11",
+        "amount": 10,
+        "type": "gain",
+        "reason": "contribution",
+        "concept": "Aportació a Vacances",
+        "date": "2026-11-03T10:00:00+01:00"
+      },
+      {
+        "id": "xp-12",
+        "amount": 100,
+        "type": "gain",
+        "reason": "goal_achieved",
+        "concept": "Objectiu assolit · Vacances",
+        "date": "2026-11-03T10:00:00+01:00"
+      }
+    ],
+    "total": 340,
+    "level": 3,
+    "levelUp": true
+  }
+}
+```
+
+Després dels dos avisos, la pantalla mostra la celebració «Has pujat al nivell 3!» amb «340 XP en total».
+
+**Exemple 3.** Retirar `1000` de `pot-03` just després. La retirada resta els XP de l'aportació de l'exemple 1, la més recent amb XP de Regal d'aniversari, i el nivell no baixa (US-24, criteri 6). Només la clau `xp`; la resta és com a [11.2](#112-post-apipotspotidwithdrawals):
+
+```json
+{
+  "xp": {
+    "changes": [
+      {
+        "id": "xp-13",
         "amount": 10,
         "type": "loss",
         "reason": "withdrawal",
@@ -3332,14 +3364,14 @@ La pantalla mostra «+10 XP · Aportació a Regal d'aniversari», després «+10
         "date": "2026-11-03T10:00:00+01:00"
       }
     ],
-    "total": 150,
-    "level": 2,
+    "total": 330,
+    "level": 3,
     "levelUp": false
   }
 }
 ```
 
-**Exemple 3.** L'usuari 2, que no té cap guardiola, en crea una:
+**Exemple 4.** Amb el seed, l'usuari 2, que no té cap guardiola, en crea una:
 
 ```http
 POST /api/pots HTTP/1.1
@@ -3367,7 +3399,7 @@ Content-Type: application/json
   "xp": {
     "changes": [
       {
-        "id": "xp-02",
+        "id": "xp-09",
         "amount": 50,
         "type": "gain",
         "reason": "first_pot",
@@ -3382,7 +3414,7 @@ Content-Type: application/json
 }
 ```
 
-Si l'usuari 1 crea una guardiola, `xp` és `{ "changes": [], "total": 50, "level": 1, "levelUp": false }`: ja en tenia.
+Si l'usuari 1 crea una guardiola, `xp` és `{ "changes": [], "total": 120, "level": 2, "levelUp": false }`: ja en tenia.
 
 ### 20.4 Quan es guanyen i es perden XP
 
@@ -3410,7 +3442,7 @@ US-23, criteris 1, 5, 6, 7 i 8, i casos especials. **[PROPOSTA — pendent de va
 
 - Dona +100 XP l'aportació que fa passar la guardiola de `balance < target` a `balance ≥ target`, també si salta per sobre de l'objectiu.
 - Una sola vegada per guardiola: si una retirada la torna per sota de l'objectiu i una altra aportació la hi fa tornar, no en dona més.
-- No compta per al màxim de 3 aportacions, i es dona encara que aquella aportació ja no doni XP per aquest màxim.
+- No compta per al màxim de 3 aportacions, i es dona encara que aquella aportació ja no doni XP per aquest màxim (decisió del PO, 29/11).
 - Una guardiola sense objectiu no en dona mai.
 - Té la mateixa data que l'aportació i va després a `changes`.
 
@@ -3418,12 +3450,12 @@ US-23, criteris 1, 5, 6, 7 i 8, i casos especials. **[PROPOSTA — pendent de va
 
 - En retirar d'una guardiola, es busca l'aportació **més recent** d'aquella guardiola que va donar XP i que encara no s'ha restat. Si n'hi ha una i entre aquella aportació i la retirada han passat **menys de 7 dies** (168 hores), es resten els XP que va donar i queda restada. Si no, la retirada no resta res.
 - Cada aportació es resta una sola vegada. L'exemple de la història: 3 aportacions a Vacances el mateix dia (+30 XP) i 4 retirades → −10, −10, −10 i res.
-- Les aportacions sense XP (per sobre del màxim diari) no tenen res a restar: la retirada mira l'anterior que sí en va donar.
+- Les aportacions sense XP (per sobre del màxim diari) no tenen res a restar: la retirada mira l'anterior que sí en va donar (decisió del PO, 29/11).
 - Els XP de l'objectiu assolit no es resten mai.
 - Amb 7 dies exactes entre l'aportació i la retirada, ja no es resta.
 - Els XP mai baixen de 0: si el total fos més petit que els XP a restar, només se'n resta el total. Amb aquestes regles no passa, perquè cada resta correspon a un guany.
 
-**Aportacions automàtiques i pressupostos complerts** (P141). Aquests XP no surten d'una acció a la pantalla, sinó de la primera petició de l'usuari després del dia programat (US-21) o del final del mes (US-35). Es desen, surten a l'historial i poden fer pujar de nivell, però **no porten avís ni celebració**: no hi ha la resposta d'una acció on posar-los. **Pregunta oberta al PO.**
+**Aportacions automàtiques i pressupostos complerts** (P141). Aquests XP no surten d'una acció a la pantalla, sinó de la primera petició de l'usuari després del dia programat (US-21) o del final del mes (US-35). Es desen, surten a l'historial i poden fer pujar de nivell, però **no porten avís a dalt ni celebració** (decisió del PO, 29/11): no hi ha la resposta d'una acció on posar-los. Els dels pressupostos complerts tenen, a més, el missatge de la bústia de la US-35 (apartat 18.9 del contracte de la T33.1).
 
 **Tot o res.** Els XP van a la mateixa operació que l'acció: el total, el nivell, les entrades de l'historial i les marques internes ([20.13](#2013-model-intern)) canvien junt amb els saldos, o no canvia res. Dues aportacions alhora s'apliquen una darrere l'altra, també per al màxim diari: de quatre aportacions alhora, només tres donen XP.
 
@@ -3452,7 +3484,7 @@ Exemples:
 | `total` | Nivell desat abans | `level` | `nextLevelXp` | `remainingXp` | `percentage` |
 |---|---|---|---|---|---|
 | `0` | 1 | `1` | `100` | `100` | `0` |
-| `50` (seed, usuari 1) | 1 | `1` | `100` | `50` | `50` |
+| `120` (seed, usuari 1) | 2 | `2` | `250` | `130` | `13` (13,3) |
 | `160` | 1 | `2` (puja) | `250` | `90` | `40` |
 | `180` | 2 | `2` | `250` | `70` | `53` (53,3) |
 | `260` | 1 | `3` (en puja dos) | `450` | `190` | `5` |
@@ -3476,12 +3508,12 @@ GET /api/xp HTTP/1.1
 
 ```json
 {
-  "total": 50,
-  "level": 1,
-  "nextLevel": 2,
-  "nextLevelXp": 100,
-  "remainingXp": 50,
-  "percentage": 50
+  "total": 120,
+  "level": 2,
+  "nextLevel": 3,
+  "nextLevelXp": 250,
+  "remainingXp": 130,
+  "percentage": 13
 }
 ```
 
@@ -3501,24 +3533,20 @@ L'«Historial d'XP» (US-24, criteris 7 i 8). (P143)
 - Sense cap entrada, `{ "items": [] }`, i la pantalla diu «Encara no has guanyat XP. Crea una guardiola per començar.» (US-24, criteri 8).
 - La suma de les entrades amb signe (`gain` suma i `loss` resta) és el `total`.
 
-**Resposta** amb el seed (usuari 1), amb avui T0:
+**Resposta** amb el seed (usuari 1), amb avui T0: `items` té les 8 entrades de la taula del seed ([20.13](#2013-model-intern)), de la més recent a la més antiga, de `xp-08` a `xp-01`. La primera és:
 
 ```json
 {
-  "items": [
-    {
-      "id": "xp-01",
-      "amount": 50,
-      "type": "gain",
-      "reason": "first_pot",
-      "concept": "Primera guardiola",
-      "date": "2026-10-04T10:00:00+02:00"
-    }
-  ]
+  "id": "xp-08",
+  "amount": 10,
+  "type": "gain",
+  "reason": "contribution",
+  "concept": "Aportació a Regal d'aniversari",
+  "date": "2026-10-24T18:30:00+02:00"
 }
 ```
 
-Després dels exemples 1 i 2 de [20.3](#203-xp-a-les-respostes-de-les-accions), l'historial té quatre entrades, en aquest ordre: `xp-04` («Retirada de Regal d'aniversari», −10), `xp-03` («Objectiu assolit · Regal d'aniversari», +100), `xp-02` («Aportació a Regal d'aniversari», +10) i `xp-01` («Primera guardiola», +50). `50 + 10 + 100 − 10 = 150`, el `total`.
+`50 + 7 × 10 = 120`, el `total`. Després dels exemples 1 a 3 de [20.3](#203-xp-a-les-respostes-de-les-accions), l'historial comença amb cinc entrades noves, en aquest ordre: `xp-13` («Retirada de Regal d'aniversari», −10), `xp-12` («Objectiu assolit · Vacances», +100), `xp-11` («Aportació a Vacances», +10), `xp-10` («Objectiu assolit · Regal d'aniversari», +100) i `xp-09` («Aportació a Regal d'aniversari», +10). `120 + 10 + 100 + 10 + 100 − 10 = 330`, el `total`.
 
 ### 20.8 Efecte sobre altres rutes
 
@@ -3550,12 +3578,12 @@ Després dels exemples 1 i 2 de [20.3](#203-xp-a-les-respostes-de-les-accions), 
 |---|---|
 | «Nivell» i el número en gran, en lila («Nivell X» a Inici) | `level` |
 | «X XP en total» | `total` |
-| «180 / 250 XP» | `total` i `nextLevelXp` |
+| «180 / 250 XP»; al nivell 5, només el total, p. ex. «720 XP» | `total` i `nextLevelXp` |
 | «Et falten 70 XP per al nivell 3» | `remainingXp` i `nextLevel` |
 | La barra (a Inici, la petita) | `percentage` |
 | «Has arribat al nivell màxim», amb la barra plena | `nextLevel: null` |
 
-Què diu la fila «X / Y XP» al nivell 5, a «Perfil» i a Inici, no ho diuen ni la història ni els mockups. **Pregunta oberta al PO.**
+Al nivell 5 (`nextLevel: null`), la fila «X / Y XP» de «Perfil» i d'Inici mostra només el total, «720 XP», sense «/ Y», amb la barra plena i «Has arribat al nivell màxim» (decisió del PO, 29/11). No surt «Et falten…».
 
 **«Historial d'XP»** (US-24, criteri 7). Cada fila mostra el `concept`, la data («24 de nov. · 18:20») i, a la dreta, l'`amount` amb «XP»: en verd amb «+» si és `gain`, i en vermell amb «−» si és `loss`.
 
@@ -3584,7 +3612,7 @@ El panell de l'administrador per canviar-los és l'EP-15, fora d'aquest sprint (
 ### 20.12 Fora de l'abast
 
 - El panell de l'administrador per canviar els XP i els nivells (EP-15).
-- L'avís i la celebració dels XP que no surten d'una acció a la pantalla (aportacions automàtiques i pressupostos complerts): pregunta oberta al PO ([20.4](#204-quan-es-guanyen-i-es-perden-xp)).
+- L'avís a dalt i la celebració dels XP que no surten d'una acció a la pantalla, les aportacions automàtiques i els pressupostos complerts (decisió del PO, 29/11), [20.4](#204-quan-es-guanyen-i-es-perden-xp).
 - Eliminar guardioles, que no es pot fer. Per això «primera guardiola» vol dir que no se'n té cap ([20.4](#204-quan-es-guanyen-i-es-perden-xp)).
 
 ### 20.13 Model intern
@@ -3601,7 +3629,21 @@ Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pen
   - cada entrada `contribution` es resta com a màxim una vegada.
 - **Amb Firestore:** col·lecció `xp_entries`, amb els ids del comptador `xp`; `level` al document de l'usuari i `goal_xp_awarded` al de la guardiola. Tot va dins de la transacció de l'acció. Un usuari desat abans d'aquest apartat, sense `level`, es llegeix amb el nivell que toca pels seus `xp`; una guardiola sense `goal_xp_awarded`, amb `False`.
 - **Seed:**
-  - Usuari 1: `xp` passa de `120` a `50`, nivell 1, amb una entrada `xp-01`: `first_pot`, +50, «Primera guardiola», amb la data de les entrades «Saldo inicial» de les guardioles (fa 30 dies, a les 10:00). Així el total quadra amb l'historial. Els 120 XP d'abans no sortien a cap resposta ni tenien historial.
+  - Usuari 1: manté els `120` XP (decisió del PO, 29/11), amb el nivell `2` i aquestes 8 entrades, perquè el total quadri amb l'historial. Les dates són relatives a avui, com la resta del seed; la columna de T0 és la de les proves:
+
+    | Entrada | `reason` | XP | `concept` | `pot_id` | Data | A T0 |
+    |---|---|---|---|---|---|---|
+    | `xp-01` | `first_pot` | +50 | «Primera guardiola» | `pot-01` | Fa 30 dies, 10:00 | `2026-10-04T10:00:00+02:00` |
+    | `xp-02` | `contribution` | +10 | «Aportació a Vacances» | `pot-01` | Fa 28 dies, 19:00 | `2026-10-06T19:00:00+02:00` |
+    | `xp-03` | `contribution` | +10 | «Aportació a Emergències» | `pot-02` | Fa 25 dies, 20:30 | `2026-10-09T20:30:00+02:00` |
+    | `xp-04` | `contribution` | +10 | «Aportació a Regal d'aniversari» | `pot-03` | Fa 21 dies, 18:15 | `2026-10-13T18:15:00+02:00` |
+    | `xp-05` | `contribution` | +10 | «Aportació a Vacances» | `pot-01` | Fa 18 dies, 21:00 | `2026-10-16T21:00:00+02:00` |
+    | `xp-06` | `contribution` | +10 | «Aportació a Emergències» | `pot-02` | Fa 15 dies, 19:45 | `2026-10-19T19:45:00+02:00` |
+    | `xp-07` | `contribution` | +10 | «Aportació a Vacances» | `pot-01` | Fa 12 dies, 20:10 | `2026-10-22T20:10:00+02:00` |
+    | `xp-08` | `contribution` | +10 | «Aportació a Regal d'aniversari» | `pot-03` | Fa 10 dies, 18:30 | `2026-10-24T18:30:00+02:00` |
+
+    - Totes són de fa més de 7 dies i n'hi ha una per dia: no compten per al màxim diari d'avui i una retirada d'avui no en resta cap ([20.4](#204-quan-es-guanyen-i-es-perden-xp)). Les `contribution` tenen `reversed` a `False`.
+    - Només són a l'historial d'XP. L'historial de les guardioles ([9.8](#98-model-intern-de-lestalvi)) i els moviments del compte no canvien: cada guardiola continua tenint només el seu «Saldo inicial», perquè els saldos i les proves que ja hi ha no es moguin.
   - Usuari 2 i els usuaris de l'equip: 0 XP, nivell 1 i cap entrada.
   - Cap guardiola del seed ha arribat a l'objectiu: totes tenen `goal_xp_awarded` a `False`.
-  - Les entrades noves continuen la numeració (`xp-02`…). El comptador es reinicia amb el seed.
+  - Les entrades noves continuen la numeració (`xp-09`…). El comptador es reinicia amb el seed.
