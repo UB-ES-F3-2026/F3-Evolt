@@ -8,7 +8,7 @@ duplicat és feina del servei.
 from datetime import datetime
 
 from app.data.seed import SeedData
-from app.models import STATUS_ACTIVE, USER_STATUSES, User
+from app.models import NOTIFICATION_PREFERENCES, STATUS_ACTIVE, USER_STATUSES, User
 
 
 class UserRepository:
@@ -96,3 +96,12 @@ class UserRepository:
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
         self._seed.users[user_id].password_hash = password_hash
+
+    def set_notification_preferences(self, user_id: int, preferences: dict[str, bool]) -> None:
+        """Desa les quatre preferències de la US-38 (T38.1, §22.6). L'usuari ha d'existir (KeyError).
+
+        És un SET de les quatre: quines canvien ho decideix el servei.
+        """
+        if set(preferences) != set(NOTIFICATION_PREFERENCES):
+            raise ValueError("calen les quatre preferències de la US-38")
+        self._seed.users[user_id].notification_preferences = dict(preferences)

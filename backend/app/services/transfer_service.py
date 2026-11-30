@@ -153,7 +153,8 @@ def send_money(
             accounts.set_balance(recipient.id, recipient_balance + amount)
             undo.append(lambda: accounts.set_balance(recipient.id, recipient_balance))
             notice = send_transfer_sent(sender, recipient_name, amount, date, outbox)
-            undo.append(lambda: outbox.remove(notice))
+            if notice is not None:  # None: qui envia té «Pagaments» desactivat (T38.1)
+                undo.append(lambda: outbox.remove(notice))
             send_transfer_received(recipient, sender_name, amount, clean_concept or None, date, outbox)
         except Exception:
             for undo_write in reversed(undo):
