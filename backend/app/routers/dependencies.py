@@ -17,6 +17,7 @@ from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
     ClosedOutboxRepository,
+    IdentifierChangeCodeRepository,
     MoneyRequestRepository,
     MovementReportRepository,
     MovementRepository,
@@ -92,6 +93,14 @@ def verification_code_repository(request: Request) -> VerificationCodeRepository
 
         return FirestoreVerificationCodeRepository(client)
     return VerificationCodeRepository(request.app.state.seed)
+
+
+def identifier_change_code_repository(request: Request) -> IdentifierChangeCodeRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreIdentifierChangeCodeRepository
+
+        return FirestoreIdentifierChangeCodeRepository(client)
+    return IdentifierChangeCodeRepository(request.app.state.seed)
 
 
 def outbox_repository(request: Request) -> OutboxRepository:

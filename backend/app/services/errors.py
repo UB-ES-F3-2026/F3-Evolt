@@ -27,6 +27,9 @@ RESET_LINK_EXPIRED = "RESET_LINK_EXPIRED"
 INVALID_CODE = "INVALID_CODE"
 CODE_EXPIRED = "CODE_EXPIRED"
 TOO_MANY_ATTEMPTS = "TOO_MANY_ATTEMPTS"
+# Editar el perfil (docs/api.md §22.8).
+INVALID_NAME = "INVALID_NAME"
+SAME_IDENTIFIER = "SAME_IDENTIFIER"
 # Estalvi (docs/api.md §5, §9.7 i §11.5).
 INVALID_POT_NAME = "INVALID_POT_NAME"
 INVALID_TARGET = "INVALID_TARGET"
@@ -72,6 +75,8 @@ ERROR_STATUS: dict[str, int] = {
     INVALID_CODE: 422,
     CODE_EXPIRED: 422,
     TOO_MANY_ATTEMPTS: 429,
+    INVALID_NAME: 422,
+    SAME_IDENTIFIER: 422,
     INVALID_POT_NAME: 422,
     INVALID_TARGET: 422,
     INSUFFICIENT_BALANCE: 422,
@@ -115,6 +120,9 @@ ERROR_MESSAGES: dict[str, str] = {
     INVALID_CODE: "El codi no és correcte o ha caducat.",
     CODE_EXPIRED: "El codi no és correcte o ha caducat.",
     TOO_MANY_ATTEMPTS: "Has fet massa intents. Demana un codi nou.",
+    # Textos literals de la US-36 (§22.8).
+    INVALID_NAME: "El nom no pot estar buit.",
+    SAME_IDENTIFIER: "Aquest ja és el teu email o telèfon.",
     INVALID_POT_NAME: "El nom de la guardiola no pot estar buit.",
     INVALID_TARGET: "L'objectiu ha de ser més gran que 0.",
     # Text únic per a aportació, enviament i canvi (P85 de la #196, decisió del PO).

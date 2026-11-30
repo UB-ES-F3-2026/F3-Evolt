@@ -20,6 +20,7 @@ from google.cloud import firestore
 from app.data.seed import SeedData, build_seed
 from app.repositories.firestore import _tx
 from app.repositories.firestore.account import ACCOUNTS, account_to_dict
+from app.repositories.firestore.identifier_change_code import IDENTIFIER_CHANGE_CODES
 from app.repositories.firestore.money_request import MONEY_REQUEST_COUNTER, MONEY_REQUESTS, money_request_to_dict
 from app.repositories.firestore.movement import MOVEMENTS, NUMBER_COUNTER, SEQ_COUNTER, movement_to_dict
 from app.repositories.firestore.movement_report import MOVEMENT_REPORTS, REPORT_COUNTER
@@ -64,6 +65,7 @@ COLLECTIONS = (
     MONEY_REQUESTS,
     SESSIONS,
     VERIFICATION_CODES,
+    IDENTIFIER_CHANGE_CODES,
     OUTBOX,
     PASSWORD_RESET_TOKENS,
     SUBACCOUNTS,
