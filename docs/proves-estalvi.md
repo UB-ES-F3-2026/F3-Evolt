@@ -4,6 +4,8 @@ Proves d'acceptació de les històries d'estalvi, escrites a partir dels criteri
 
 US-19 i US-20 (Sprint 2) segueixen l'[apartat 11 de `docs/api.md`](api.md#11-guardioles-retirar-i-progrés-us-19-i-us-20) i les històries de `docs/us/`. Tasca: T19.1 (issue #146).
 
+US-32 (Sprint 3) segueix l'[apartat 23 de `docs/api.md`](api.md#23-guardioles-compartides-us-32) i la història de `docs/us/`. Tasca: T32.1 (issue #333).
+
 ## Índex
 
 1. [Com fer servir aquest document](#com-fer-servir-aquest-document)
@@ -12,7 +14,8 @@ US-19 i US-20 (Sprint 2) segueixen l'[apartat 11 de `docs/api.md`](api.md#11-gua
 4. [US-18 · Aportar diners a una guardiola](#us-18--aportar-diners-a-una-guardiola)
 5. [US-19 · Retirar diners d'una guardiola](#us-19--retirar-diners-duna-guardiola)
 6. [US-20 · Veure progrés i objectiu assolit](#us-20--veure-progrés-i-objectiu-assolit)
-7. [Criteris d'acceptació i proves](#criteris-dacceptació-i-proves)
+7. [US-32 · Guardiola compartida](#us-32--guardiola-compartida)
+8. [Criteris d'acceptació i proves](#criteris-dacceptació-i-proves)
 
 ---
 
@@ -211,6 +214,80 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 
 ---
 
+## US-32 · Guardiola compartida
+
+Segueix l'[apartat 23 de `docs/api.md`](api.md#23-guardioles-compartides-us-32). Tasca: T32.1 (issue #333).
+
+**Escenari Lisboa** (l'exemple de l'apartat 23 i de la història), des del seed i amb el rellotge a T0:
+
+1. L'usuari 1 crea `pot-04` amb `{ "name": "Viatge a Lisboa", "target": 120000, "color": "teal", "shared": true, "inviteeIds": ["usr-05", "usr-03", "usr-08"] }`.
+2. Izan (`usr-05`, `izan@evolt.test`) i Alicia (`usr-03`, `alicia@evolt.test`) accepten, en aquest ordre. Martí (`usr-08`, `marti@evolt.test`) no respon.
+3. Izan recarrega `15000` i Alicia `10000` (comencen amb el compte a `0`).
+4. L'usuari 1 aporta `20000` a `pot-04`, Izan `15000` i Alicia `10000`.
+
+Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
+
+### API (T32.2)
+
+| Id | Situació inicial | Acció | Resultat esperat |
+|---|---|---|---|
+| **GC-01** | Seed, T0 | Pas 1 de l'escenari | `201` amb el `Pot` de l'exemple de [23.3](api.md#233-crear-una-guardiola-compartida): `balance: 0`, `percentage: 0`, `shared: true`, `isCreator: true`, `myContribution: 0` i `members` amb l'usuari 1 (`member`, `isCreator` i `isMe`) i, en aquest ordre, Izan, Alicia i Martí (`pending`, `0`). |
+| **GC-02** | GC-01 fet | `GET /api/dev/outbox?to=izan@evolt.test`, `?to=alicia@evolt.test` i `?to=marti@evolt.test` | A cadascú, un missatge `pot_invitation`: «Usuari demo et convida a la guardiola «Viatge a Lisboa».», per `email`, sense `code` ni `link`. |
+| **GC-03** | GC-01 fet | `GET /api/pots` com a Izan | `{ items: [], invitations: [{ potId: "pot-04", name: "Viatge a Lisboa", target: 120000, color: "teal", from: { id: "usr-01", name: "Usuari demo", username: "demo" }, date: "2026-11-03T10:00:00+01:00" }] }`. |
+| **GC-04** | GC-01 fet | `GET /api/pots` com a usuari 1 | 4 guardioles: les tres del seed, igual que abans, i `pot-04` l'última. `invitations: []`. |
+| **GC-05** | GC-01 fet | `POST /api/pots/pot-04/accept` com a Izan | `200` `{ pot }` amb `isCreator: false`, `myContribution: 0` i Izan a `members` com a `member` i `isMe: true`, just després de l'usuari 1. El `GET /api/pots` d'Izan té `pot-04` a `items` i `invitations: []`. |
+| **GC-06** | GC-05 fet | Izan torna a fer `accept`, i després `reject` | `404 INVITATION_NOT_FOUND` totes dues vegades. |
+| **GC-07** | GC-01 fet | `POST /api/pots/pot-04/reject` com a Martí | `200` `{ "status": "ok" }`. A la bústia de `demo@evolt.test`, `pot_invitation_rejected`: «Martí no s'ha afegit a «Viatge a Lisboa».». Martí ja no surt a `members`, i el seu `GET /api/pots` té `invitations: []`. |
+| **GC-08** | Seed | Com a usuari 2: `accept` de `pot-01`, de `pot-99` i d'`abc` | `404 INVITATION_NOT_FOUND`, amb el mateix cos les tres vegades. |
+| **GC-09** | GC-01 fet | Com a Izan, encara pendent: aportar `100` a `pot-04`, retirar-ne `100`, `GET /api/pots/pot-04/movements` i `leave` | `404 POT_NOT_FOUND` a totes quatre, amb el mateix cos que una guardiola d'un altre usuari. |
+| **GC-10** | Seed | Crear una compartida amb 5 convidats (`usr-02` a `usr-06`) | `422 TOO_MANY_MEMBERS`. No es crea res: `GET /api/pots` té les 3 guardioles de sempre i cap convidat rep cap missatge. |
+| **GC-11** | Seed | Crear una compartida amb `inviteeIds` buit, sense `inviteeIds`, amb `["usr-05", "usr-05"]`, amb `["usr-01"]`, amb `["usr-99"]` i amb un usuari acabat de registrar i pendent de verificar | `422 INVALID_INVITEES` a totes sis. No es crea res. |
+| **GC-12** | Seed | Crear amb `shared: "sí"`, amb `inviteeIds: "usr-05"`, amb `inviteeIds: [5]`, i amb `shared: false` i `inviteeIds: ["usr-05"]` | `422 VALIDATION_ERROR` a totes quatre. |
+| **GC-13** | Seed | Crear una compartida amb el nom `"  "` i 5 convidats | `422 INVALID_POT_NAME`: el nom es comprova abans que els convidats. |
+| **GC-14** | Seed | `POST /api/pots` amb `{ "name": "Viatge", "target": 30000, "color": "teal" }` | `201` amb `shared: false`, `isCreator: true`, `myContribution: null` i `members: null`. `GET /api/pots` porta `invitations: []`. |
+| **GC-15** | Escenari Lisboa | `GET /api/pots` com a usuari 1 | `pot-04` amb `balance: 45000`, `percentage: 38`, `goalStatus: "in_progress"` i `myContribution: 20000`. `members`: usuari 1 (`20000`), Izan (`15000`), Alicia (`10000`) i Martí (`pending`, `0`). La suma dels `contributed` és `45000`. |
+| **GC-16** | Escenari Lisboa | `GET /api/pots` com a Izan | `pot-04` amb `isCreator: false`, `myContribution: 15000` i `isMe: true` només a la fila d'Izan. |
+| **GC-17** | Escenari Lisboa | `GET /api/home` com a usuari 1 | `balance: 359521` i `totalSaved: 50000` (`30000` de les seves guardioles i els seus `20000`). `balance + totalSaved` continua sent `409521`. |
+| **GC-18** | Escenari Lisboa | L'usuari 1 retira `25000` de `pot-04` | `422 WITHDRAWAL_OVER_CONTRIBUTION` amb `details: { contributed: 20000 }`. No canvien els saldos, els moviments ni l'historial. |
+| **GC-19** | Escenari Lisboa | L'usuari 1 retira `20000` de `pot-04` | `201`. El compte torna a `379521`; `pot-04` queda a `25000` (`percentage: 21`) i amb `myContribution: 0`. |
+| **GC-20** | GC-19 fet | L'usuari 1 retira `100` de `pot-04` | `422 WITHDRAWAL_OVER_CONTRIBUTION` amb `details: { contributed: 0 }`. |
+| **GC-21** | Escenari Lisboa | `POST /api/pots/pot-04/leave` com a Izan | `200` amb la resposta de [23.7](api.md#237-post-apipotspotidleave): `balance: 15000` i el moviment «Retirada de Viatge a Lisboa» (`15000`, `income`, `savings`). `pot-04` queda a `30000` (`percentage: 25`), Izan ja no surt a `members` i el seu `GET /api/pots` té `items: []`. L'historial de `pot-04` té una entrada «Retirada» de `15000` (`expense`). |
+| **GC-22** | GC-21 fet | Com a Izan, aportar a `pot-04` i tornar a fer `leave` | `404 POT_NOT_FOUND` totes dues vegades. |
+| **GC-23** | Escenari Lisboa | `leave` de `pot-04` i de `pot-01` com a usuari 1 | `422 CREATOR_CANNOT_LEAVE` totes dues vegades. No canvia res. |
+| **GC-24** | GC-05 fet (Izan és membre i no hi ha aportat res) | `leave` com a Izan | `200` `{ balance: 0, movement: null }`. Cap moviment ni cap entrada nova a l'historial; Izan ja no surt a `members`. |
+| **GC-25** | Escenari Lisboa | `leave` com a Martí (pendent) | `404 POT_NOT_FOUND`. |
+| **GC-26** | Escenari Lisboa | Izan recarrega `500` i aporta `500` més a `pot-04`; abans i després, `GET /api/home` de l'usuari 1 | L'usuari 1 té el mateix `balance` i el mateix `totalSaved` abans i després: l'aportació d'un altre membre no canvia els seus números. |
+| **GC-27** | Escenari Lisboa | `GET /api/pots/pot-04/movements` com a Alicia | 3 entrades «Aportació», `income`: `10000`, `15000` i `20000`, de la més recent a la més antiga. Sumen `45000`, el `balance`. |
+| **GC-28** | Escenari Lisboa. Test amb `monkeypatch`: falla una escriptura que no és la primera | `leave` com a Izan | `500 INTERNAL_ERROR`. Izan continua sent membre amb `15000`, `pot-04` té `45000` i el compte d'Izan, `0`. |
+| **GC-29** | Seed. Test amb `monkeypatch`: falla la segona escriptura d'un convidat | Pas 1 de l'escenari | `500 INTERNAL_ERROR`. No hi ha `pot-04`, cap convidat no té cap invitació i la bústia no té cap missatge nou. |
+| **GC-30** | Escenari Lisboa | Izan retira `15000` i fa `leave` alhora | S'apliquen un darrere l'altre: Izan recupera `15000` en total, mai `30000`, i `pot-04` queda a `30000`. |
+| **GC-31** | GC-07 fet | `POST /api/dev/reset`, i `GET /api/pots` com a usuari 1 i com a Izan | L'usuari 1 té les 3 guardioles del seed; Izan, `{ items: [], invitations: [] }`. |
+| **GC-32** | Quan la US-23 sigui a `develop`. Escenari Lisboa | Alicia recarrega `50000` i `25000` i aporta `75000` a `pot-04` | `pot-04` arriba a `120000`. Alicia guanya +10 i +100 («Objectiu assolit»); l'usuari 1 i Izan no guanyen res. Una aportació posterior d'Izan, després de recarregar, dona +10, però cap objectiu més. |
+| **GC-33** | Quan la US-23 sigui a `develop`. Escenari Lisboa | Izan retira `1000` de `pot-04` | −10 XP a Izan, la seva aportació del pas 4. Els XP de l'usuari 1 i d'Alicia no canvien. |
+| **GC-34** | Quan la US-23 sigui a `develop`. Escenari Lisboa | `leave` com a Izan | La resposta porta `xp` amb un canvi `loss` de `10`, «Retirada de Viatge a Lisboa», i `total: 0`. |
+| **GC-35** | Quan la US-21 sigui a `develop`. GC-01 fet | `POST /api/pots/pot-04/auto-contribution` com a usuari 1, i `GET` a la mateixa ruta | `422 AUTO_CONTRIBUTION_NOT_ALLOWED`; el `GET` respon `{ "autoContribution": null }`. |
+| **GC-36** | Test de Firestore (`tests/test_firestore.py`) | Llegir una entrada de `pot_movements` sense `user_id` i una guardiola sense `shared` | L'entrada és de qui va crear la guardiola, i la guardiola té `shared: false`. |
+
+### Pantalla (T32.3)
+
+| Id | Què fas | Què has de veure |
+|---|---|---|
+| **GCP-01** | A «Nova guardiola», activa «Compartida». | Surt «Convidar» amb la cerca «@usuari, telèfon o email» i el text «Com a màxim 5 membres» (mockup `US-32-crear`). |
+| **GCP-02** | Tria Izan i Alicia a la cerca. Després toca «×» a Alicia. | Cada usuari triat surt amb les inicials, el nom, l'`@usuari`, «Convidat» i «×». En tocar «×», Alicia ja no hi és. |
+| **GCP-03** | Tria 4 convidats. | La cerca diu «Màxim 5 membres» i no deixa triar-ne cap més. |
+| **GCP-04** | Crea «Viatge a Lisboa» amb objectiu 1.200,00 € i tres convidats. Entra com a Izan i obre «Guardioles». | A dalt, la targeta «Invitació de <nom>» amb el nom visible de l'usuari 1, «Viatge a Lisboa», «Objectiu: 1.200,00 € · Compartida», «Rebutjar» i «Acceptar» en lila (mockup `US-32-invitacio`). A la bústia (`docs/api.http`), «Usuari demo et convida a la guardiola «Viatge a Lisboa».». |
+| **GCP-05** | Toca «Acceptar». | La targeta desapareix i la guardiola surt a la llista amb l'etiqueta «Compartida». |
+| **GCP-06** | Entra com a Martí i toca «Rebutjar». | La targeta desapareix i la guardiola no surt a la llista. A la bústia de l'usuari 1, «Martí no s'ha afegit a «Viatge a Lisboa».». |
+| **GCP-07** | Amb l'escenari Lisboa, obre «Viatge a Lisboa» com a usuari 1. | «Total de la guardiola · Compartida», «450,00 €», «Objectiu: 1.200,00 €», «38 % · En progrés» i la llista «Aportacions»: «Jo» (200,00 €), Izan (150,00 €), Alicia (100,00 €) i Martí amb «Pendent» i 0,00 €, cadascun amb les inicials i l'`@usuari` (mockup `US-32-detall`). |
+| **GCP-08** | Com a Izan, aporta 10,00 €. | El total i la fila d'Izan pugen 10,00 €. Als moviments d'Izan surt «Aportació a Viatge a Lisboa»; als de l'usuari 1, no. |
+| **GCP-09** | Com a usuari 1, toca «Retirar» i escriu 250,00 €. | «Has aportat 200,00 €», «Pots retirar fins a 200,00 €» i, en vermell, «Només pots retirar el que has aportat (200,00 €).», amb «Confirmar» desactivat (mockup `US-32-retirar-limit`). |
+| **GCP-10** | Com a Izan, toca «Abandonar la guardiola». Primer «Cancel·lar»; després, «Abandonar». | El text és vermell. El diàleg «Abandonar la guardiola» diu «Sortiràs de «Viatge a Lisboa» i els 150,00 € que hi has aportat tornaran al teu saldo principal.». «Cancel·lar» el tanca sense canviar res. «Abandonar» torna a «Guardioles», on la guardiola ja no surt, i el saldo d'Izan puja 150,00 € (mockup `US-32-abandonar`). |
+| **GCP-11** | Com a usuari 1, obre «Viatge a Lisboa». | No hi ha «Abandonar la guardiola». |
+| **GCP-12** | Sense connexió, i després amb el backend a `SIMULATE_ERROR_RATE=100`: aporta, retira, abandona i accepta una invitació. | Sota el botó, «No hi ha connexió amb el servidor. Torna-ho a provar.» i després «S'ha produït un error inesperat. Torna-ho a provar més tard.». Cap saldo canvia. |
+| **GCP-13** | Obre «Guardioles» com a Alicia en dues pestanyes. Accepta la invitació a la primera i després a la segona. | A la segona surt «Aquesta invitació ja no existeix.» i la llista es torna a carregar, ja amb la guardiola. |
+
+---
+
 ## Criteris d'acceptació i proves
 
 | Criteri d'acceptació | Proves |
@@ -244,5 +321,17 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | US-20 · Les guardioles sense objectiu no tenen barra, només el saldo | O-01, O-05, OP-02, OP-07 |
 | US-20 · Després d'aportar o retirar, la barra i el percentatge ja surten actualitzats | O-02, O-03, O-04, RE-01, OP-04, OP-05, OP-06 |
 | US-20 · El percentatge també surt escrit amb números (per exemple «24 %»), no només com a barra | OP-01, OP-08 |
+| US-32 · «Nova guardiola» té l'interruptor «Compartida». En activar-lo surt «Convidar» amb la cerca de la US-13; cada convidat surt amb «Convidat» i «×», i amb 4 convidats la cerca diu «Màxim 5 membres» | GC-01, GC-10, GC-11, GC-12, GC-13, GCP-01, GCP-02, GCP-03 |
+| US-32 · En crear-la, cada convidat rep l'avís a la bústia i a «Guardioles» li surt a dalt la targeta «Invitació de <nom>» amb el nom, l'objectiu, «Acceptar» i «Rebutjar» | GC-02, GC-03, GC-29, GCP-04 |
+| US-32 · «Acceptar» el fa membre i la guardiola surt a la llista amb «Compartida». «Rebutjar» treu la invitació i avisa qui l'ha creada | GC-04, GC-05, GC-06, GC-07, GC-08, GCP-05, GCP-06, GCP-13 |
+| US-32 · El detall mostra el total, l'objectiu, el progrés i la llista «Aportacions» amb una fila per membre; els convidats que no han respost surten amb «Pendent» i 0,00 € | GC-15, GC-16, GCP-07 |
+| US-32 · Qualsevol membre pot aportar del seu saldo principal: suma al total i a la seva fila, i dona XP com qualsevol aportació | GC-15, GC-26, GC-27, GC-32, GCP-08 |
+| US-32 · «Retirar» deixa retirar com a màxim el que he aportat, amb «Pots retirar fins a …» i, si m'hi passo, «Només pots retirar el que has aportat (…).» | GC-18, GC-19, GC-20, GC-33, GCP-09 |
+| US-32 · Qui no l'ha creada té «Abandonar la guardiola», amb el diàleg; en abandonar, el que hi havia aportat torna al seu saldo i la guardiola ja no surt | GC-21, GC-22, GC-24, GC-34, GCP-10 |
+| US-32 · Qui l'ha creada no la pot abandonar | GC-23, GCP-11 |
+| US-32 · Aportar, retirar i abandonar mouen els dos saldos alhora (tot o res) i surten als moviments de cada membre | GC-17, GC-21, GC-28, GC-30, GCP-08 |
+| US-32 · Error del servidor o de xarxa sota el botó; cap saldo canvia | GC-28, GCP-12 |
 
 Proves que no surten d'un criteri, sinó del contracte: P-12 i P-13 (format del cos), A-10 a A-13 (guardioles inexistents o d'altres usuaris), A-15 (aportar per sobre de l'objectiu), A-20 (sense XP), A-21 (límit diari) i A-22 (reinici de dades); RE-10 a RE-13 (format i guardioles d'altres), RE-17 (retirades i aportacions alhora), RE-19 a RE-21 (límit diari, XP i reinici), REP-12 (cancel·lar, decisió del PO a US-19), O-06 (claus del `Pot`) i O-07 (arrodoniment i màxim de 99, decisió del PO).
+
+Proves de la US-32 que no surten d'un criteri, sinó del contracte: GC-09 i GC-25 (convidats pendents, P181), GC-14 (guardioles normals, P177), GC-31 (reinici de dades), GC-35 (aportació automàtica, P187) i GC-36 (documents de Firestore d'abans).
