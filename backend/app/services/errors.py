@@ -53,6 +53,10 @@ SELF_REQUEST = "SELF_REQUEST"
 INVALID_CONCEPT = "INVALID_CONCEPT"
 REQUEST_NOT_FOUND = "REQUEST_NOT_FOUND"
 REQUEST_NOT_PENDING = "REQUEST_NOT_PENDING"
+# Perfil (docs/api.md §22.8).
+WRONG_CURRENT_PASSWORD = "WRONG_CURRENT_PASSWORD"
+SAME_PASSWORD = "SAME_PASSWORD"
+TOO_MANY_PASSWORD_ATTEMPTS = "TOO_MANY_PASSWORD_ATTEMPTS"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -93,6 +97,9 @@ ERROR_STATUS: dict[str, int] = {
     INVALID_CONCEPT: 422,
     REQUEST_NOT_FOUND: 404,
     REQUEST_NOT_PENDING: 422,
+    WRONG_CURRENT_PASSWORD: 422,
+    SAME_PASSWORD: 422,
+    TOO_MANY_PASSWORD_ATTEMPTS: 401,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -143,6 +150,10 @@ ERROR_MESSAGES: dict[str, str] = {
     INVALID_CONCEPT: "El concepte ha de tenir entre 1 i 140 caràcters.",
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",
     REQUEST_NOT_PENDING: "Només es poden cancel·lar les sol·licituds pendents.",
+    # Textos de la US-37 (§22.8); el del 5è error, decisió del PO a la PR #382.
+    WRONG_CURRENT_PASSWORD: "La contrasenya actual no és correcta.",
+    SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+    TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 
