@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.main import create_app
 from app.models import KIND_OTHER, MADRID_TZ
-from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository
 from app.services.errors import INSUFFICIENT_POT_BALANCE, ApiError
 from app.services.pot_service import withdraw
 
@@ -110,6 +110,7 @@ def test_withdrawal_uses_the_given_moment() -> None:
         AccountRepository(seed),
         pots,
         MovementRepository(seed),
+        UserRepository(seed),
         now=NOW,
     )
 
@@ -120,12 +121,12 @@ def test_withdrawal_uses_the_given_moment() -> None:
 def test_response_keeps_the_balance_of_this_withdrawal() -> None:
     # La guardiola del resultat és una còpia: una altra retirada no la canvia.
     seed = build_seed(now=NOW)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed), UserRepository(seed))
 
     first = withdraw(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     withdraw(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
 
-    assert first.pot.balance == 14900
+    assert first.pot.pot.balance == 14900
 
 
 def test_withdrawing_the_whole_pot_leaves_it_at_zero(client: TestClient) -> None:
@@ -380,7 +381,7 @@ def _at_once(operations: list, seed: SeedData, monkeypatch: pytest.MonkeyPatch) 
         return original_add(self, **kwargs)
 
     monkeypatch.setattr(MovementRepository, "add", slow_add)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed), UserRepository(seed))
     barrier = threading.Barrier(len(operations))
     outcomes: list[str] = []
 
@@ -404,8 +405,8 @@ def test_two_withdrawals_at_once_never_leave_the_pot_negative(monkeypatch: pytes
     # RE-17: dues retirades de 100 € de Vacances (150 €) alhora.
     seed = build_seed(now=NOW)
 
-    def withdraw_100(user_id, pot_id, accounts, pots, movements) -> None:
-        withdraw(user_id, pot_id, 10000, accounts, pots, movements, now=NOW)
+    def withdraw_100(user_id, pot_id, accounts, pots, movements, users) -> None:
+        withdraw(user_id, pot_id, 10000, accounts, pots, movements, users, now=NOW)
 
     outcomes = _at_once([withdraw_100, withdraw_100], seed, monkeypatch)
 

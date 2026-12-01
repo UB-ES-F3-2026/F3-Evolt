@@ -13,7 +13,21 @@ from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.models import DEFAULT_POT_COLOR, POT_COLORS, Pot
 from app.repositories import PotRepository
 
-POT_KEYS = {"id", "name", "balance", "target", "color", "percentage", "goalStatus"}
+POT_KEYS = {
+    "id",
+    "name",
+    "balance",
+    "target",
+    "color",
+    "percentage",
+    "goalStatus",
+    "shared",
+    "isCreator",
+    "myContribution",
+    "members",
+}
+# Una guardiola que no és compartida (§23.1, GC-14).
+NOT_SHARED = {"shared": False, "isCreator": True, "myContribution": None, "members": None}
 # Progrés de les guardioles del seed (§11.1, O-01): percentatge i estat de l'objectiu.
 SEED_PROGRESS = {"pot-01": (15, "in_progress"), "pot-02": (None, None), "pot-03": (63, "in_progress")}
 EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
@@ -33,6 +47,7 @@ def _as_json(pot: Pot) -> dict[str, object]:
         "color": pot.color,
         "percentage": SEED_PROGRESS[pot.id][0],
         "goalStatus": SEED_PROGRESS[pot.id][1],
+        **NOT_SHARED,
     }
 
 
@@ -59,7 +74,7 @@ def test_list_returns_the_demo_user_pots_in_creation_order(client: TestClient) -
     response = client.get("/api/pots")
 
     assert response.status_code == 200
-    assert response.json() == {"items": _seed_pots(client)}
+    assert response.json() == {"items": _seed_pots(client), "invitations": []}
     assert [pot["id"] for pot in response.json()["items"]] == ["pot-01", "pot-02", "pot-03"]
 
 
@@ -68,7 +83,7 @@ def test_user_without_pots_gets_an_empty_list(client: TestClient) -> None:
     response = client.get("/api/pots", headers=EMPTY_USER)
 
     assert response.status_code == 200
-    assert response.json() == {"items": []}
+    assert response.json() == {"items": [], "invitations": []}
 
 
 # --- Crear (§9.3) -------------------------------------------------------------------
@@ -87,6 +102,7 @@ def test_create_pot_with_target_and_default_color(client: TestClient) -> None:
         "color": DEFAULT_POT_COLOR,
         "percentage": 0,
         "goalStatus": "in_progress",
+        **NOT_SHARED,
     }
     assert set(response.json()) == POT_KEYS
 
@@ -152,7 +168,7 @@ def test_each_user_sees_only_their_pots(client: TestClient) -> None:
     response = _create(client, {"name": "Primera"}, headers=EMPTY_USER)
 
     assert response.status_code == 201
-    assert client.get("/api/pots", headers=EMPTY_USER).json() == {"items": [response.json()]}
+    assert client.get("/api/pots", headers=EMPTY_USER).json() == {"items": [response.json()], "invitations": []}
     assert client.get("/api/pots").json() == demo_before
 
 

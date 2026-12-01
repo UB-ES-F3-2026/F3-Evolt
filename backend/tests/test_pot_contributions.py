@@ -16,12 +16,26 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.main import create_app
 from app.models import KIND_OTHER, MADRID_TZ, TYPE_INCOME, PotMovement
-from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository
 from app.services.errors import INSUFFICIENT_BALANCE, ApiError
 from app.services.pot_service import contribute
 
 EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
-POT_KEYS = {"id", "name", "balance", "target", "color", "percentage", "goalStatus"}
+POT_KEYS = {
+    "id",
+    "name",
+    "balance",
+    "target",
+    "color",
+    "percentage",
+    "goalStatus",
+    "shared",
+    "isCreator",
+    "myContribution",
+    "members",
+}
+# Una guardiola que no és compartida (§23.1, GC-14).
+NOT_SHARED = {"shared": False, "isCreator": True, "myContribution": None, "members": None}
 ENTRY_KEYS = {"id", "amount", "concept", "date", "type"}
 POT_NOT_FOUND_BODY = {"code": "POT_NOT_FOUND", "message": "No s'ha trobat la guardiola."}
 # T0 de docs/proves-estalvi.md.
@@ -79,6 +93,7 @@ def test_contribution_moves_money_from_the_account_to_the_pot(client: TestClient
         "color": "blue",
         "percentage": 18,
         "goalStatus": "in_progress",
+        **NOT_SHARED,
     }
     assert _balance(client) == before - 3000
     assert _pot_balance(client, "pot-01") == 18000
@@ -112,6 +127,7 @@ def test_contribution_uses_the_given_moment() -> None:
         AccountRepository(seed),
         pots,
         MovementRepository(seed),
+        UserRepository(seed),
         now=NOW,
     )
 
@@ -122,12 +138,12 @@ def test_contribution_uses_the_given_moment() -> None:
 def test_response_keeps_the_balance_of_this_contribution() -> None:
     # La guardiola del resultat és una còpia: una altra aportació no la canvia.
     seed = build_seed(now=NOW)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed), UserRepository(seed))
 
     first = contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
 
-    assert first.pot.balance == 15100
+    assert first.pot.pot.balance == 15100
 
 
 @pytest.mark.memory_only
@@ -263,7 +279,7 @@ def test_entries_with_the_same_date_show_the_latest_first() -> None:
     # Desempat de la P4: dues aportacions al mateix segon.
     seed = build_seed(now=NOW)
     pots = PotRepository(seed)
-    repositories = (AccountRepository(seed), pots, MovementRepository(seed))
+    repositories = (AccountRepository(seed), pots, MovementRepository(seed), UserRepository(seed))
 
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 200, *repositories, now=NOW)
@@ -471,6 +487,7 @@ def test_two_contributions_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPat
                 AccountRepository(seed),
                 PotRepository(seed),
                 MovementRepository(seed),
+                UserRepository(seed),
                 now=NOW,
             )
             outcomes.append("ok")
