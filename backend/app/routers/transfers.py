@@ -6,12 +6,19 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, StrictInt, StrictStr
 
 from app.models import now_madrid
-from app.repositories import AccountRepository, MovementRepository, OutboxRepository, UserRepository
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementRepository,
+    OutboxRepository,
+    UserRepository,
+)
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
     account_repository,
     atomic,
+    budget_repository,
     movement_repository,
     outbox_repository,
     user_repository,
@@ -74,11 +81,14 @@ def create_transfer(
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    budgets: Annotated[BudgetRepository, Depends(budget_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> TransferResponse:
-    # Tot o res: les validacions i les sis escriptures (§13.9).
+    # Tot o res: les validacions, les sis escriptures (§13.9) i l'avís de pressupost (§18.8).
     result = run.run(
-        lambda: send_money(user_id, body.to_user_id, body.amount, body.concept, users, accounts, movements, outbox)
+        lambda: send_money(
+            user_id, body.to_user_id, body.amount, body.concept, users, accounts, movements, outbox, budgets
+        )
     )
     return TransferResponse.from_result(result)
 

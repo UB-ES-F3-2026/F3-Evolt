@@ -25,6 +25,7 @@ from app.routers import (
     account,
     analysis,
     auth,
+    budgets,
     dev,
     exchanges,
     health,
@@ -213,6 +214,7 @@ def create_app() -> FastAPI:
     app.include_router(transfers.router, prefix="/api")
     app.include_router(account.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
+    app.include_router(budgets.router, prefix="/api")
     # Eines de desenvolupament: fora quan ENABLE_DEV_ROUTES=false (desplegament).
     if app_settings.dev_routes_enabled:
         app.include_router(dev.router, prefix="/api")

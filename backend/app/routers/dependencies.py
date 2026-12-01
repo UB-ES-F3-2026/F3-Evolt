@@ -16,6 +16,7 @@ from fastapi import Request
 from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     ClosedOutboxRepository,
     MoneyRequestRepository,
     MovementReportRepository,
@@ -127,6 +128,14 @@ def money_request_repository(request: Request) -> MoneyRequestRepository:
 
         return FirestoreMoneyRequestRepository(client)
     return MoneyRequestRepository(request.app.state.seed)
+
+
+def budget_repository(request: Request) -> BudgetRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreBudgetRepository
+
+        return FirestoreBudgetRepository(client)
+    return BudgetRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:

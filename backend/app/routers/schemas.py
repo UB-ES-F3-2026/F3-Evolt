@@ -2,15 +2,24 @@
 
 `MovementResponse` és el mateix objecte a `GET /api/home`, `GET /api/movements` i
 `POST /api/topups`: viu aquí una sola vegada perquè els tres routers l'importin.
-`Month` és el paràmetre `month` de l'anàlisi i dels pressupostos (§18.5 i §18.6).
+`Month` és el paràmetre `month` de l'anàlisi i dels pressupostos (§18.5 i §18.6), i
+`Category`, una categoria dels moviments i dels pressupostos (§18.3, §18.4 i §18.7).
 """
 
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator
 
-from app.models import Movement
+from app.models import (
+    CATEGORY_FOOD,
+    CATEGORY_HOME,
+    CATEGORY_LEISURE,
+    CATEGORY_OTHER,
+    CATEGORY_SHOPPING,
+    CATEGORY_TRANSPORT,
+    Movement,
+)
 
 _MONTH_FORMAT = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -26,6 +35,16 @@ def _parse_month(value: object) -> str:
 
 
 Month = Annotated[str, BeforeValidator(_parse_month)]
+
+# Les categories de §18.1. Un valor que no hi és, també el text buit, és un 422 VALIDATION_ERROR.
+Category = Literal[
+    CATEGORY_FOOD,
+    CATEGORY_TRANSPORT,
+    CATEGORY_SHOPPING,
+    CATEGORY_HOME,
+    CATEGORY_LEISURE,
+    CATEGORY_OTHER,
+]
 
 
 class MovementResponse(BaseModel):

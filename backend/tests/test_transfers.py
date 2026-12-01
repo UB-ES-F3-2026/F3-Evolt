@@ -26,7 +26,13 @@ from app.data.seed import (
 )
 from app.main import create_app
 from app.models import MADRID_TZ
-from app.repositories import AccountRepository, MovementRepository, OutboxRepository, UserRepository
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementRepository,
+    OutboxRepository,
+    UserRepository,
+)
 from app.services.errors import ApiError
 from app.services.transfer_service import remaining_today, send_money
 
@@ -71,6 +77,7 @@ def _service(seed: SeedData, sender_id: int, to: str, amount: int, now: datetime
         AccountRepository(seed),
         MovementRepository(seed),
         OutboxRepository(seed),
+        BudgetRepository(seed),
         now=now,
     )
 
