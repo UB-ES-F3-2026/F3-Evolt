@@ -35,6 +35,7 @@ from app.routers import (
     topups,
     transfers,
     users,
+    xp,
 )
 from app.services.errors import (
     ERROR_MESSAGES,
@@ -211,6 +212,7 @@ def create_app() -> FastAPI:
     app.include_router(exchanges.router, prefix="/api")
     app.include_router(transfers.router, prefix="/api")
     app.include_router(account.router, prefix="/api")
+    app.include_router(xp.router, prefix="/api")
     # Eines de desenvolupament: fora quan ENABLE_DEV_ROUTES=false (desplegament).
     if app_settings.dev_routes_enabled:
         app.include_router(dev.router, prefix="/api")
