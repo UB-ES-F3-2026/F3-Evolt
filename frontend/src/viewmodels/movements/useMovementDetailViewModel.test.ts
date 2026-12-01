@@ -171,15 +171,33 @@ describe('the category (US-33)', () => {
     expect(viewModel.detailRows.value).toContainEqual({ label: 'Categoria', value: 'Oci', isCategory: true })
   })
 
-  it('closes the picker and says the category is saved when the chosen one does not change', async () => {
+  // §18.3 (P110): a hand-picked category reaches the server even when it is the one the
+  // automatic rule would give, so «Categoria desada.» only tells the truth after the POST.
+  it('saves the category that is already marked instead of a false confirmation', async () => {
     const viewModel = await loadedWith(bizum)
+    vi.mocked(setMovementCategory).mockResolvedValue({ ...bizum, category: 'other' })
     viewModel.toggleCategoryPicker()
 
     await viewModel.selectCategory('other')
 
-    expect(vi.mocked(setMovementCategory)).not.toHaveBeenCalled()
+    expect(vi.mocked(setMovementCategory)).toHaveBeenCalledWith('mov-29', 'other')
     expect(viewModel.isCategoryPickerOpen.value).toBe(false)
     expect(viewModel.categoryNotice.value).toBe('Categoria desada.')
+    expect(viewModel.categoryError.value).toBeNull()
+    expect(viewModel.movement.value?.category).toBe('other')
+  })
+
+  it('does not say the category is saved when that save fails', async () => {
+    const viewModel = await loadedWith(bizum)
+    vi.mocked(setMovementCategory).mockRejectedValueOnce({ code: 'NETWORK_ERROR', message: 'x' })
+    viewModel.toggleCategoryPicker()
+
+    await viewModel.selectCategory('other')
+
+    expect(vi.mocked(setMovementCategory)).toHaveBeenCalledWith('mov-29', 'other')
+    expect(viewModel.categoryNotice.value).toBeNull()
+    expect(viewModel.categoryError.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.isCategoryPickerOpen.value).toBe(true)
   })
 
   it('does nothing before the movement has loaded', async () => {
@@ -202,21 +220,50 @@ describe('the category (US-33)', () => {
     expect(viewModel.isSavingCategory.value).toBe(false)
   })
 
-  it('says the unexpected error when the server rejects the save, and keeps the old category (CTP-06)', async () => {
-    const viewModel = await loadedWith(bizum)
-    viewModel.toggleCategoryPicker()
-
-    for (const code of ['CATEGORY_NOT_ALLOWED', 'MOVEMENT_NOT_FOUND'] as const) {
+  // §18.10: only «no connection» gets its own text on this screen; every other code the
+  // save can answer — including `MOVEMENT_NOT_FOUND` and `VALIDATION_ERROR` — reads as
+  // «S'ha produït un error inesperat. Torna-ho a provar més tard.»
+  it.each(['CATEGORY_NOT_ALLOWED', 'MOVEMENT_NOT_FOUND', 'VALIDATION_ERROR'] as const)(
+    'says the unexpected error for %s, keeping the old category (CTP-06)',
+    async (code) => {
+      const viewModel = await loadedWith(bizum)
+      viewModel.toggleCategoryPicker()
       vi.mocked(setMovementCategory).mockRejectedValueOnce({ code, message: 'x' })
+
       await viewModel.selectCategory('leisure')
 
-      // CATEGORY_NOT_ALLOWED → generic (§18.10); MOVEMENT_NOT_FOUND keeps US-11's own text: the
-      // save path cannot reach it (§18.10, "les pantalles no deixen arribar a aquests tres codis").
-      expect(viewModel.categoryError.value).toBe(messageForCode(code))
+      expect(viewModel.categoryError.value).toBe(messageForCode('INTERNAL_ERROR'))
+      expect(viewModel.categoryNotice.value).toBeNull()
       expect(viewModel.movement.value?.category).toBe('other')
-    }
+      expect(viewModel.isCategoryPickerOpen.value).toBe(true)
+    },
+  )
 
-    expect(vi.mocked(setMovementCategory)).toHaveBeenCalledTimes(2)
+  it('does not bring an old message back when the picker opens again', async () => {
+    const viewModel = await loadedWith(bizum)
+    vi.mocked(setMovementCategory).mockRejectedValueOnce({ code: 'NETWORK_ERROR', message: 'x' })
+    viewModel.toggleCategoryPicker()
+    await viewModel.selectCategory('leisure')
+    expect(viewModel.categoryError.value).toBe(messageForCode('NETWORK_ERROR'))
+
+    viewModel.toggleCategoryPicker() // close
+    viewModel.toggleCategoryPicker() // reopen
+
+    expect(viewModel.categoryError.value).toBeNull()
+    expect(viewModel.categoryNotice.value).toBeNull()
+  })
+
+  it('clears «Categoria desada.» when the picker opens again after a success', async () => {
+    const viewModel = await loadedWith(bizum)
+    vi.mocked(setMovementCategory).mockResolvedValue({ ...bizum, category: 'leisure' })
+    viewModel.toggleCategoryPicker()
+    await viewModel.selectCategory('leisure')
+    expect(viewModel.categoryNotice.value).toBe('Categoria desada.')
+
+    viewModel.toggleCategoryPicker() // reopen
+
+    expect(viewModel.categoryNotice.value).toBeNull()
+    expect(viewModel.categoryError.value).toBeNull()
   })
 
   it('does not start a second save while one is pending', async () => {

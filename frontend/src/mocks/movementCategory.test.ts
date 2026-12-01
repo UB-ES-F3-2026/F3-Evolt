@@ -7,7 +7,7 @@ import type { MovementCategory } from '@/models/movementCategory'
 import './index'
 import { canHaveCategory, categoryFor } from './movementCategory'
 
-/** A stored movement to feed `canHaveCategory`; only the `category` matters to it. */
+/** A stored movement to feed `canHaveCategory`. */
 function storedMovement(fields: Partial<MovementJson> = {}): MovementJson {
   return {
     id: 'mov-99',
@@ -70,16 +70,24 @@ describe('categoryFor', () => {
 
 // §18.1, the backend `has_category`: only expenses, never a pot contribution nor an exchange.
 describe('canHaveCategory', () => {
-  it('allows a normal expense', () => {
+  it('allows an expense: the type and the icon decide, never the stored category', () => {
     expect(canHaveCategory(storedMovement({ category: 'food' }))).toBe(true)
+    // A category the derivation did not fill in cannot cost a real expense its right to one.
+    expect(canHaveCategory(storedMovement({ type: 'expense', icon: 'other', category: null }))).toBe(true)
   })
 
-  it.each<{ case: string; fields: Partial<MovementJson> }>([
-    { case: 'an income', fields: { type: 'income', icon: 'salary', category: null } },
-    { case: 'a pot contribution', fields: { type: 'expense', icon: 'savings', category: null } },
-    // The exchange stores its movement with an explicit `category: null` (§12.8, §18.1).
-    { case: 'an exchange', fields: { type: 'expense', icon: 'transfer', category: null } },
-  ])('refuses $case', ({ fields }) => {
-    expect(canHaveCategory(storedMovement(fields))).toBe(false)
+  it('refuses an income: the type decides', () => {
+    expect(canHaveCategory(storedMovement({ type: 'income', icon: 'salary', category: null }))).toBe(false)
+  })
+
+  it('refuses a pot contribution: the icon decides', () => {
+    expect(canHaveCategory(storedMovement({ type: 'expense', icon: 'savings', category: null }))).toBe(false)
+  })
+
+  // The exchange is an expense with icon `transfer` (§12.8): only the `kind` the store
+  // declares for it tells it apart, as the backend does (§6, never by the concept).
+  it('refuses a currency exchange, told apart by the `kind` the store declares', () => {
+    const exchange = storedMovement({ type: 'expense', icon: 'transfer', category: null })
+    expect(canHaveCategory(exchange, 'exchange')).toBe(false)
   })
 })

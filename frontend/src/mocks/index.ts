@@ -31,6 +31,12 @@ interface StoredMovement {
   at: number
   /** Creation order, for the tie-break when two dates are equal (P4). */
   seq: number
+  /**
+   * The internal `kind` the backend gives the euro side of a currency exchange (§6),
+   * which the API never exposes: its `category: null` alone reads like an income's,
+   * so only the store can tell that expense apart (§18.1).
+   */
+  kind?: 'exchange'
 }
 
 let movements: StoredMovement[] = []
@@ -97,7 +103,7 @@ export function mockSetMovementCategory(movementId: string, category: MovementCa
   }
   const found = movements.find(({ json }) => json.id === movementId)
   if (found === undefined) throw mockError('MOVEMENT_NOT_FOUND', "No s'ha trobat el moviment.")
-  if (!canHaveCategory(found.json)) {
+  if (!canHaveCategory(found.json, found.kind)) {
     throw mockError('CATEGORY_NOT_ALLOWED', 'Aquest moviment no té categoria.')
   }
   // It is saved even when it matches the automatic one (§18.3), and there is no way back.
@@ -199,6 +205,9 @@ function toStored(
     },
     at: Date.parse(date),
     seq: number,
+    // An explicit `category: null` declares a movement without one: in the mock that is
+    // only the currency exchange (§12.8), the same fact the backend keeps as `kind` (§6).
+    kind: category === null ? 'exchange' : undefined,
   }
 }
 

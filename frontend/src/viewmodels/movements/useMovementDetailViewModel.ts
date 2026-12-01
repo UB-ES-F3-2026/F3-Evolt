@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { isApiError } from '@/models/apiError'
 import { formatFullDateTime } from '@/models/date'
-import { toUserMessage } from '@/models/errorMessages'
+import { messageForCode, toUserMessage } from '@/models/errorMessages'
 import { formatSignedCents } from '@/models/money'
 import { MOVEMENT_STATUS_LABELS, type MovementDetail } from '@/models/movement'
 import { CATEGORIES, CATEGORY_LABELS, type MovementCategory } from '@/models/movementCategory'
@@ -30,6 +30,16 @@ const CATEGORY_OPTIONS: { value: MovementCategory; label: string }[] = CATEGORIE
   label: CATEGORY_LABELS[category],
 }))
 
+/**
+ * The text of a failed save (§18.10): only «no connection» has its own message here, and
+ * every other failure — including `MOVEMENT_NOT_FOUND` and `VALIDATION_ERROR` — reads as
+ * an unexpected error, so the screen never distinguishes codes it cannot act on.
+ */
+function categorySaveMessage(failure: unknown): string {
+  if (isApiError(failure) && failure.code === 'NETWORK_ERROR') return toUserMessage(failure)
+  return messageForCode('INTERNAL_ERROR')
+}
+
 /** «Detall del moviment» screen (US-11): the amount on top, the rest of the data in rows and the receipt. */
 export function useMovementDetailViewModel(movementId: string) {
   const movement = ref<MovementDetail | null>(null)
@@ -42,8 +52,9 @@ export function useMovementDetailViewModel(movementId: string) {
   const isCategoryPickerOpen = ref(false)
   // One save at a time, so two taps can never race into a double save.
   const isSavingCategory = ref(false)
-  // The notice stays on screen until the next save attempt clears it: `load` can only
-  // retry a failed first load, which happens before any save is possible.
+  // The notice stays on screen until the next attempt clears it: opening the picker
+  // again or a new save. `load` can only retry a failed first load, which happens
+  // before any save is possible.
   const categoryNotice = ref<string | null>(null)
   const categoryError = ref<string | null>(null)
 
@@ -110,31 +121,30 @@ export function useMovementDetailViewModel(movementId: string) {
   }
 
   function toggleCategoryPicker(): void {
+    // A message of the previous attempt must not reappear when the picker opens again.
+    if (!isCategoryPickerOpen.value) {
+      categoryNotice.value = null
+      categoryError.value = null
+    }
     isCategoryPickerOpen.value = !isCategoryPickerOpen.value
   }
 
   async function selectCategory(category: MovementCategory): Promise<void> {
-    const current = movement.value
-    if (current === null || isSavingCategory.value) return
-    // Tapping the already marked option: the server already has this category, so closing
-    // the picker and confirming is the whole AC4 outcome — no save is needed.
-    if (current.category === category) {
-      isCategoryPickerOpen.value = false
-      categoryNotice.value = CATEGORY_SAVED_MESSAGE
-      return
-    }
+    if (movement.value === null || isSavingCategory.value) return
     isSavingCategory.value = true
     categoryError.value = null
     categoryNotice.value = null
     try {
-      // No optimistic update: the movement changes only when the server answers with the saved one.
+      // Always a POST, also for the category already marked: §18.3 saves it as chosen by
+      // hand, which the automatic one is not. No optimistic update: the movement changes
+      // only when the server answers with the saved one — only then the notice is true.
       movement.value = await setMovementCategory(movementId, category)
       categoryNotice.value = CATEGORY_SAVED_MESSAGE
       // The picker closes on success only; on error it stays open under the message (CTP-05, CTP-06).
       isCategoryPickerOpen.value = false
     } catch (failure) {
       // A failed save never touches the movement: the previous category stays on screen (AC8).
-      categoryError.value = toUserMessage(failure)
+      categoryError.value = categorySaveMessage(failure)
     } finally {
       isSavingCategory.value = false
     }

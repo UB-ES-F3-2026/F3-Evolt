@@ -39,11 +39,12 @@ export function categoryFor(
 
 /**
  * Whether a stored movement can be given a category at all (§18.1, the backend
- * `has_category`): only expenses, never a pot contribution nor an exchange. The
- * mock stores those three cases with `category: null` (the automatic derivation
- * in `toStored`, plus the explicit null of the exchange), so the stored category
- * is what tells them apart.
+ * `has_category`): only expenses of the main account, never a pot contribution
+ * (icon `savings`). The type and the icon decide, never the stored `category`,
+ * which is only a value. The one exception is a currency exchange — an expense
+ * with icon `transfer` that the backend tells apart by its internal `kind` (§6),
+ * so the store declares that same `kind` for it (§12.8) and it is refused too.
  */
-export function canHaveCategory(movement: MovementJson): boolean {
-  return movement.category !== null
+export function canHaveCategory(movement: MovementJson, kind?: 'exchange'): boolean {
+  return movement.type === 'expense' && movement.icon !== 'savings' && kind !== 'exchange'
 }
