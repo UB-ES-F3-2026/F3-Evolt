@@ -21,7 +21,9 @@ from app.models.money_request import (
     MAX_REQUEST_AMOUNT,
     MAX_REQUEST_CONCEPT,
     REQUEST_EXPIRED,
+    REQUEST_PAID,
     REQUEST_PENDING,
+    REQUEST_REJECTED,
     MoneyRequest,
 )
 from app.models.movement import (
@@ -48,6 +50,7 @@ from app.models.outbox import (
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_PASSWORD_RESET,
     MESSAGE_TRANSFER_RECEIVED,
@@ -84,9 +87,12 @@ from app.models.verification import CODE_LENGTH, VerificationCode
 __all__ = [
     "MAX_REQUEST_AMOUNT",
     "MAX_REQUEST_CONCEPT",
+    "MESSAGE_INCOMING_TRANSFER",
     "MESSAGE_MONEY_REQUEST",
     "REQUEST_EXPIRED",
+    "REQUEST_PAID",
     "REQUEST_PENDING",
+    "REQUEST_REJECTED",
     "MoneyRequest",
     "Account",
     "Currency",
