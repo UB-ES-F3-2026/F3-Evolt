@@ -4,7 +4,17 @@ import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { Pot, Withdrawal } from '@/models/pot'
 import { useWithdrawViewModel, type WithdrawDependencies } from './useWithdrawViewModel'
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const done: Withdrawal = {
   balance: 382521,
   pot: { ...vacances, balance: 12000 },
@@ -16,6 +26,19 @@ const done: Withdrawal = {
     type: 'income',
     icon: 'savings',
   },
+}
+
+/** A shared pot where this person put in 200,00 € of the 450,00 € the pot holds (US-32). */
+const viatge: Pot = {
+  id: 'pot-02',
+  name: 'Viatge a Lisboa',
+  balance: 45000,
+  target: null,
+  color: 'teal',
+  shared: true,
+  isCreator: false,
+  myContribution: 20000,
+  members: [],
 }
 
 function setUp(overrides: Partial<WithdrawDependencies> = {}) {
@@ -146,5 +169,84 @@ describe('useWithdrawViewModel', () => {
 
     expect(sent).toBe(false)
     expect(dependencies.withdraw).not.toHaveBeenCalled()
+  })
+})
+
+describe('useWithdrawViewModel, shared pot (US-32)', () => {
+  function setUpShared(pot: Pot = viatge, overrides: Partial<WithdrawDependencies> = {}) {
+    return setUp({ getPots: vi.fn(() => Promise.resolve([pot])), ...overrides })
+  }
+
+  it('CA6: keeps a normal pot exactly as it was, with no «Has aportat» row and no hint', async () => {
+    const { viewModel } = setUp()
+    await viewModel.load()
+
+    expect(viewModel.isShared.value).toBe(false)
+    expect(viewModel.limit.value).toBe(15000)
+    expect(viewModel.hasContributedLine.value).toBeNull()
+    expect(viewModel.withdrawHint.value).toBeNull()
+  })
+
+  it('CA6: says how much can come out, which is what the person contributed, not the pot balance', async () => {
+    const { viewModel } = setUpShared()
+    await viewModel.load()
+
+    expect(viewModel.isShared.value).toBe(true)
+    expect(viewModel.limit.value).toBe(20000)
+    expect(viewModel.withdrawHint.value).toMatch(/^Pots retirar fins a 200,00\s€$/)
+    expect(viewModel.hasContributedLine.value).toMatch(/^Has aportat 200,00\s€$/)
+  })
+
+  it('CA6: typing more than the contribution shows the contributed limit under the field and blocks «Confirmar»', async () => {
+    const { viewModel } = setUpShared()
+    await viewModel.load()
+
+    await type(viewModel.amount, '250,00')
+
+    expect(viewModel.amountError.value).toBe(
+      messageForCode('WITHDRAWAL_OVER_CONTRIBUTION', { contributed: 20000 }),
+    )
+    expect(viewModel.amountError.value).toMatch(/^Només pots retirar el que has aportat \(200,00\s€\)\.$/)
+    expect(viewModel.canSubmit.value).toBe(false)
+  })
+
+  it('CA6: taking exactly the contribution is allowed, even though the pot holds more', async () => {
+    const { viewModel } = setUpShared()
+    await viewModel.load()
+
+    await type(viewModel.amount, '200,00')
+
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canSubmit.value).toBe(true)
+  })
+
+  it('CA6: a server answer with WITHDRAWAL_OVER_CONTRIBUTION shows the same text under the button', async () => {
+    const { viewModel } = setUpShared(viatge, {
+      withdraw: vi.fn(() =>
+        Promise.reject({ code: 'WITHDRAWAL_OVER_CONTRIBUTION', message: 'x', details: { contributed: 20000 } }),
+      ),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '200,00')
+
+    const sent = await viewModel.submit()
+
+    expect(sent).toBe(false)
+    expect(viewModel.submitError.value).toMatch(/^Només pots retirar el que has aportat \(200,00\s€\)\.$/)
+    expect(viewModel.amountError.value).toBeNull()
+  })
+
+  it('CA6: having contributed nothing leaves no hint and rejects any positive amount', async () => {
+    const { viewModel } = setUpShared({ ...viatge, myContribution: 0 })
+    await viewModel.load()
+
+    expect(viewModel.withdrawHint.value).toBeNull()
+
+    await type(viewModel.amount, '0,01')
+
+    expect(viewModel.amountError.value).toBe(
+      messageForCode('WITHDRAWAL_OVER_CONTRIBUTION', { contributed: 0 }),
+    )
+    expect(viewModel.canSubmit.value).toBe(false)
   })
 })

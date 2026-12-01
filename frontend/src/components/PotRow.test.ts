@@ -13,6 +13,10 @@ function pot(overrides: Partial<Pot> = {}): Pot {
     color: 'blue',
     percentage: 15,
     goalStatus: 'in_progress',
+    shared: false,
+    isCreator: true,
+    myContribution: null,
+    members: null,
     ...overrides,
   }
 }

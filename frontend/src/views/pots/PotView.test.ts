@@ -17,6 +17,10 @@ const vacances: Pot = {
   color: 'blue',
   percentage: 15,
   goalStatus: 'in_progress',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
 }
 const emergencies: Pot = {
   id: 'pot-02',
@@ -26,6 +30,10 @@ const emergencies: Pot = {
   color: 'blue',
   percentage: null,
   goalStatus: null,
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
 }
 
 beforeEach(() => {
@@ -35,7 +43,7 @@ beforeEach(() => {
 })
 
 async function mountView(pot: Pot): Promise<VueWrapper> {
-  vi.mocked(getPots).mockResolvedValue([pot])
+  vi.mocked(getPots).mockResolvedValue({ items: [pot], invitations: [] })
   const wrapper = mount(PotView, {
     props: { potId: pot.id },
     global: {

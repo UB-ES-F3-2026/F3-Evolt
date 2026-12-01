@@ -30,10 +30,33 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
 
   const title = computed(() => (pot.value === null ? 'Retirar' : `Retirar de ${pot.value.name}`))
   const cents = computed(() => eurosToCents(amount.value))
-  // The pot balance is the most that can come out; taking exactly all of it is allowed (US-19).
-  // Shown under the field, which turns red; a server answer goes under the button instead (REP-03, REP-08).
+
+  const isShared = computed(() => pot.value?.shared ?? false)
+  /**
+   * The most that can come out, in cents. In a normal pot it is the balance; in a shared one
+   * only what this person put in, never the money the others brought (US-32, docs/api.md §23.6).
+   */
+  const limit = computed(() =>
+    pot.value === null ? 0 : isShared.value ? (pot.value.myContribution ?? 0) : pot.value.balance,
+  )
+  // The screen says the ceiling before anything is typed; a pot where nothing was put in has none.
+  const withdrawHint = computed(() =>
+    isShared.value && limit.value > 0 ? `Pots retirar fins a ${formatCents(limit.value)}` : null,
+  )
+  const hasContributedLine = computed(() =>
+    isShared.value ? `Has aportat ${formatCents(pot.value?.myContribution ?? 0)}` : null,
+  )
+
+  // Taking exactly all of the limit is allowed (US-19). Shown under the field, which turns red;
+  // a server answer goes under the button instead (REP-03, REP-08).
   const amountError = computed(() =>
-    potAmountError(amount.value, pot.value?.balance ?? null, 'INSUFFICIENT_POT_BALANCE'),
+    potAmountError(
+      amount.value,
+      pot.value === null ? null : limit.value,
+      isShared.value ? 'WITHDRAWAL_OVER_CONTRIBUTION' : 'INSUFFICIENT_POT_BALANCE',
+      // The screen text carries the amount, which is the limit itself (§23.6).
+      isShared.value ? { contributed: limit.value } : undefined,
+    ),
   )
 
   const canSubmit = computed(
@@ -92,6 +115,10 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
     isLoading,
     loadError,
     amount,
+    isShared,
+    limit,
+    withdrawHint,
+    hasContributedLine,
     amountError,
     submitError,
     canSubmit,
@@ -105,7 +132,7 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
 function defaultDependencies(potId: string): WithdrawDependencies {
   const router = useRouter()
   return {
-    getPots,
+    getPots: () => getPots().then((page) => page.items),
     withdraw,
     // Replace: going back from the pot must not reopen a withdrawal that was already sent.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),

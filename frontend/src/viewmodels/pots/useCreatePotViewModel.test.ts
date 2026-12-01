@@ -4,7 +4,17 @@ import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { CreatePotRequest, Pot } from '@/models/pot'
 import { useCreatePotViewModel, type CreatePotDependencies } from './useCreatePotViewModel'
 
-const created: Pot = { id: 'pot-04', name: 'Viatge', balance: 0, target: 30000, color: 'teal' }
+const created: Pot = {
+  id: 'pot-04',
+  name: 'Viatge',
+  balance: 0,
+  target: 30000,
+  color: 'teal',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 
 function setUp(overrides: Partial<CreatePotDependencies> = {}) {
   const dependencies = {

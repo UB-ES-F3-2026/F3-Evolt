@@ -45,6 +45,13 @@ const API_ERROR_CODES = [
   // Currency exchange (US-27, docs/api.md §12.7).
   'AMOUNT_TOO_SMALL',
   'SAME_CURRENCY',
+  // Guardioles compartides (US-32, docs/api.md §23.10).
+  'TOO_MANY_MEMBERS',
+  'INVALID_INVITEES',
+  'INVITATION_NOT_FOUND',
+  'WITHDRAWAL_OVER_CONTRIBUTION',
+  'CREATOR_CANNOT_LEAVE',
+  'AUTO_CONTRIBUTION_NOT_ALLOWED',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
@@ -52,7 +59,12 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 export interface ApiError {
   code: ApiErrorCode
   message: string
-  details?: { remainingToday?: number; lockedUntil?: string }
+  /**
+   * The numbers a screen needs to explain the code without guessing: what is left
+   * today (`DAILY_LIMIT_EXCEEDED`), until when (`ACCOUNT_LOCKED`) or how much the
+   * person has contributed in the pot (§23.6, `WITHDRAWAL_OVER_CONTRIBUTION`).
+   */
+  details?: { remainingToday?: number; lockedUntil?: string; contributed?: number }
 }
 
 /** True when `value` already has the contract error shape with a known `code`. */

@@ -53,12 +53,28 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Currency exchange (US-27, docs/api.md §12.7).
   AMOUNT_TOO_SMALL: "L'import és massa petit per canviar.",
   SAME_CURRENCY: 'Origen i destí no poden ser el mateix subcompte.',
+  // Shared pots (US-32, docs/api.md §23.10). `TOO_MANY_MEMBERS` uses the screen text
+  // of «Nova guardiola» (the same one the user search shows), not §5's longer prose.
+  // The 5 is written here instead of importing `MAX_POT_MEMBERS` from `pot.ts`,
+  // which imports this module: a value import back would close a cycle.
+  TOO_MANY_MEMBERS: 'Màxim 5 membres',
+  INVALID_INVITEES: 'Revisa els convidats.',
+  INVITATION_NOT_FOUND: 'Aquesta invitació ja no existeix.',
+  WITHDRAWAL_OVER_CONTRIBUTION: 'Només pots retirar el que has aportat.',
+  // No screen shows it: whoever created the pot never gets «Abandonar» (criterion 8).
+  CREATOR_CANNOT_LEAVE: 'Qui ha creat la guardiola no la pot abandonar.',
+  AUTO_CONTRIBUTION_NOT_ALLOWED: 'Una guardiola compartida no pot tenir aportació automàtica.',
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
   const remainingToday = details?.remainingToday
   if (code === 'DAILY_LIMIT_EXCEEDED' && remainingToday !== undefined) {
     return `${MESSAGES.DAILY_LIMIT_EXCEEDED} Avui encara pots recarregar ${formatCents(remainingToday)}.`
+  }
+  // The screen says how much can come out, from the amount the backend sent (§23.6).
+  const contributed = details?.contributed
+  if (code === 'WITHDRAWAL_OVER_CONTRIBUTION' && contributed !== undefined) {
+    return `Només pots retirar el que has aportat (${formatCents(contributed)}).`
   }
   return MESSAGES[code]
 }

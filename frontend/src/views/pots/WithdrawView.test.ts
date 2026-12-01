@@ -2,23 +2,59 @@
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import type { Pot } from '@/models/pot'
 import { useWithdrawViewModel } from '@/viewmodels/pots/useWithdrawViewModel'
 import WithdrawView from './WithdrawView.vue'
 
 vi.mock('@/viewmodels/pots/useWithdrawViewModel', () => ({ useWithdrawViewModel: vi.fn() }))
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
+
+/** A shared pot where this person put in 200,00 € of the 450,00 € the pot holds (US-32). */
+const viatge: Pot = {
+  id: 'pot-01',
+  name: 'Viatge a Lisboa',
+  balance: 45000,
+  target: null,
+  color: 'teal',
+  shared: true,
+  isCreator: false,
+  myContribution: 20000,
+  members: [],
+}
 
 /** The ViewModel state the screen draws: a loaded pot and a valid amount, unless overridden. */
-function viewModel(overrides: { amountError?: string | null; submitError?: string | null } = {}) {
+function viewModel(
+  overrides: {
+    amountError?: string | null
+    submitError?: string | null
+    pot?: Pot
+    withdrawHint?: string | null
+    hasContributedLine?: string | null
+  } = {},
+) {
+  const pot = overrides.pot ?? vacances
   return {
-    pot: ref<Pot | null>(vacances),
+    pot: ref<Pot | null>(pot),
     balance: ref<number | null>(null),
     title: ref('Retirar de Vacances'),
     isLoading: ref(false),
     loadError: ref<string | null>(null),
     amount: ref('30'),
+    isShared: ref(pot.shared),
+    withdrawHint: ref(overrides.withdrawHint ?? null),
+    hasContributedLine: ref(overrides.hasContributedLine ?? null),
     amountError: ref(overrides.amountError ?? null),
     submitError: ref(overrides.submitError ?? null),
     canSubmit: ref(true),
@@ -77,5 +113,48 @@ describe('WithdrawView', () => {
     expect(button.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.find('.field').classes()).not.toContain('invalid')
     expect(screen.find('input').attributes('aria-invalid')).toBe('false')
+  })
+
+  it('a normal pot shows neither the hint nor the «Has aportat» row', () => {
+    const screen = mountWith(viewModel())
+
+    expect(screen.find('.hint').exists()).toBe(false)
+    expect(screen.text()).not.toContain('Has aportat')
+    expect(screen.findAll('.balance-row')).toHaveLength(1)
+  })
+
+  it('US-32 CA6: a shared pot adds «Has aportat» above the pot balance', () => {
+    const screen = mountWith(
+      viewModel({
+        pot: viatge,
+        withdrawHint: 'Pots retirar fins a 200,00\u00A0€',
+        hasContributedLine: 'Has aportat 200,00\u00A0€',
+      }),
+    )
+
+    const rows = screen.findAll('.balance-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toMatch(/^Has aportat\s*200,00\s€$/)
+    expect(rows[0].findComponent(MoneyAmount).props('cents')).toBe(20000)
+    expect(rows[1].text()).toMatch(/^Saldo de la guardiola\s*450,00\s€$/)
+  })
+
+  it('US-32 CA6: the ceiling goes under the field in muted text, before a red error', () => {
+    const screen = mountWith(
+      viewModel({
+        pot: viatge,
+        withdrawHint: 'Pots retirar fins a 200,00\u00A0€',
+        hasContributedLine: 'Has aportat 200,00\u00A0€',
+        amountError: 'Només pots retirar el que has aportat (200,00\u00A0€).',
+      }),
+    )
+
+    const hint = screen.find('.hint').element
+    const error = screen.find('#withdrawal-amount-error').element
+    expect(hint.textContent).toMatch(/^Pots retirar fins a 200,00\s€$/)
+    // DOCUMENT_POSITION_FOLLOWING: the red message comes after the muted hint.
+    expect(hint.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(error.textContent).toMatch(/^Només pots retirar el que has aportat \(200,00\s€\)\.$/)
+    expect(screen.find('.field').classes()).toContain('invalid')
   })
 })

@@ -20,6 +20,9 @@ const {
   isLoading,
   loadError,
   amount,
+  isShared,
+  hasContributedLine,
+  withdrawHint,
   amountError,
   submitError,
   canSubmit,
@@ -56,6 +59,11 @@ watch(amountInput, (input) => input?.focus())
 
     <form v-else-if="pot" class="card" novalidate @submit.prevent="submit">
       <dl class="balances">
+        <!-- Above the balance: in a shared pot the ceiling is what this person brought, not the pot. -->
+        <div v-if="isShared && hasContributedLine" class="balance-row">
+          <dt>Has aportat</dt>
+          <dd><MoneyAmount :cents="pot.myContribution ?? 0" :hidden="isHidden" /></dd>
+        </div>
         <div class="balance-row">
           <dt>Saldo de la guardiola</dt>
           <dd><MoneyAmount :cents="pot.balance" :hidden="isHidden" /></dd>
@@ -79,6 +87,7 @@ watch(amountInput, (input) => input?.focus())
         />
         <span class="currency" aria-hidden="true">€</span>
       </div>
+      <p v-if="withdrawHint" class="hint">{{ withdrawHint }}</p>
       <p v-if="amountError" id="withdrawal-amount-error" class="error" role="alert">{{ amountError }}</p>
 
       <button type="submit" class="button" :disabled="!canSubmit">
@@ -177,6 +186,13 @@ watch(amountInput, (input) => input?.focus())
   padding-right: 0.75rem;
   font-size: 1.5rem;
   font-weight: 600;
+  color: var(--color-muted);
+}
+
+/* A muted ceiling, not a complaint: it stays neutral while the amount is still valid. */
+.hint {
+  margin: -0.75rem 0 1rem;
+  font-size: 0.875rem;
   color: var(--color-muted);
 }
 
