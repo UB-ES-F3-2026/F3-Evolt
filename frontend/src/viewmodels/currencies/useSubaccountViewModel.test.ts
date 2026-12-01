@@ -16,8 +16,8 @@ const USD_HISTORY: SubaccountMovement[] = [
 
 const EURO_PAGE: MovementsPage = {
   items: [
-    { id: 'mov-32', amount: 28542, concept: 'Canvi USD → EUR', date: '2026-11-19T11:00:00+01:00', type: 'income', icon: 'transfer' },
-    { id: 'mov-31', amount: 29405, concept: 'Canvi EUR → USD', date: '2026-11-19T10:00:00+01:00', type: 'expense', icon: 'transfer' },
+    { id: 'mov-32', amount: 28542, concept: 'Canvi USD → EUR', date: '2026-11-19T11:00:00+01:00', type: 'income', icon: 'transfer', category: null },
+    { id: 'mov-31', amount: 29405, concept: 'Canvi EUR → USD', date: '2026-11-19T10:00:00+01:00', type: 'expense', icon: 'transfer', category: null },
   ],
   nextOffset: null,
 }

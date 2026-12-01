@@ -3,12 +3,12 @@ import { messageForCode } from '@/models/errorMessages'
 import { formatSignedCents } from '@/models/money'
 import type { MovementDetail } from '@/models/movement'
 import { saveFile } from '@/services/movements/fileDownload'
-import { getMovement } from '@/services/movementsService'
+import { getMovement, setMovementCategory } from '@/services/movementsService'
 import { makeReceiptPdf } from '@/services/movements/receiptPdf'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useMovementDetailViewModel } from './useMovementDetailViewModel'
 
-vi.mock('@/services/movementsService', () => ({ getMovement: vi.fn() }))
+vi.mock('@/services/movementsService', () => ({ getMovement: vi.fn(), setMovementCategory: vi.fn() }))
 vi.mock('@/services/movements/receiptPdf', () => ({ makeReceiptPdf: vi.fn() }))
 vi.mock('@/services/movements/fileDownload', () => ({ saveFile: vi.fn() }))
 
@@ -19,13 +19,23 @@ const bizum: MovementDetail = {
   date: '2026-11-01T18:42:00+01:00',
   type: 'expense',
   icon: 'transfer',
+  category: 'other',
   counterparty: 'Núria Soler',
   status: 'completed',
   reference: 'EVT-000029',
 }
 
+// The four rows the receipt has always had (US-11): pinned apart from the detail rows, which add «Categoria».
+const RECEIPT_ROWS = [
+  { label: 'Data i hora', value: '1/11/2026, 18:42' },
+  { label: 'Estat', value: 'Completat' },
+  { label: 'Contrapart', value: 'Núria Soler' },
+  { label: 'Referència', value: 'EVT-000029' },
+]
+
 beforeEach(() => {
   vi.mocked(getMovement).mockReset()
+  vi.mocked(setMovementCategory).mockReset()
   vi.mocked(makeReceiptPdf).mockReset()
   vi.mocked(saveFile).mockReset()
 })
@@ -35,10 +45,10 @@ describe('useMovementDetailViewModel', () => {
     const viewModel = useMovementDetailViewModel('mov-29')
 
     expect(viewModel.isLoading.value).toBe(true)
-    expect(viewModel.rows.value).toEqual([])
+    expect(viewModel.detailRows.value).toEqual([])
   })
 
-  it('shows the date, the status, the counterparty and the reference in rows (DP-01)', async () => {
+  it('shows the date, the status, the counterparty, the category and the reference in rows (DP-01)', async () => {
     vi.mocked(getMovement).mockResolvedValue(bizum)
     const viewModel = useMovementDetailViewModel('mov-29')
 
@@ -47,10 +57,11 @@ describe('useMovementDetailViewModel', () => {
     expect(vi.mocked(getMovement)).toHaveBeenCalledWith('mov-29')
     expect(viewModel.isLoading.value).toBe(false)
     expect(viewModel.isIncome.value).toBe(false)
-    expect(viewModel.rows.value).toEqual([
+    expect(viewModel.detailRows.value).toEqual([
       { label: 'Data i hora', value: '1/11/2026, 18:42' },
       { label: 'Estat', value: 'Completat' },
       { label: 'Contrapart', value: 'Núria Soler' },
+      { label: 'Categoria', value: 'Altres', isCategory: true },
       { label: 'Referència', value: 'EVT-000029' },
     ])
   })
@@ -61,8 +72,8 @@ describe('useMovementDetailViewModel', () => {
 
     await viewModel.load()
 
-    expect(viewModel.rows.value).toContainEqual({ label: 'Estat', value: 'Pendent' })
-    expect(viewModel.rows.value).toContainEqual({ label: 'Contrapart', value: '—' })
+    expect(viewModel.detailRows.value).toContainEqual({ label: 'Estat', value: 'Pendent' })
+    expect(viewModel.detailRows.value).toContainEqual({ label: 'Contrapart', value: '—' })
   })
 
   it('knows an income (DP-03)', async () => {
@@ -103,6 +114,129 @@ describe('useMovementDetailViewModel', () => {
   })
 })
 
+describe('the category (US-33)', () => {
+  const salary: MovementDetail = { ...bizum, type: 'income', category: null }
+
+  async function loadedWith(movement: MovementDetail) {
+    vi.mocked(getMovement).mockResolvedValue(movement)
+    const viewModel = useMovementDetailViewModel(movement.id)
+    await viewModel.load()
+    return viewModel
+  }
+
+  it('shows no category row for a movement without one (CTP-13)', async () => {
+    const viewModel = await loadedWith(salary)
+
+    expect(viewModel.detailRows.value).toEqual(RECEIPT_ROWS)
+  })
+
+  it('offers the six categories, without «Totes»', () => {
+    const viewModel = useMovementDetailViewModel('mov-29')
+
+    expect(viewModel.categoryOptions).toEqual([
+      { value: 'food', label: 'Menjar' },
+      { value: 'transport', label: 'Transport' },
+      { value: 'shopping', label: 'Compres' },
+      { value: 'home', label: 'Casa' },
+      { value: 'leisure', label: 'Oci' },
+      { value: 'other', label: 'Altres' },
+    ])
+  })
+
+  it('opens and closes the picker', () => {
+    const viewModel = useMovementDetailViewModel('mov-29')
+
+    viewModel.toggleCategoryPicker()
+
+    expect(viewModel.isCategoryPickerOpen.value).toBe(true)
+
+    viewModel.toggleCategoryPicker()
+
+    expect(viewModel.isCategoryPickerOpen.value).toBe(false)
+  })
+
+  it('saves the chosen category on the server, closes the picker and says so (CTP-04)', async () => {
+    const viewModel = await loadedWith(bizum)
+    vi.mocked(setMovementCategory).mockResolvedValue({ ...bizum, category: 'leisure' })
+    viewModel.toggleCategoryPicker()
+
+    await viewModel.selectCategory('leisure')
+
+    expect(vi.mocked(setMovementCategory)).toHaveBeenCalledWith('mov-29', 'leisure')
+    expect(viewModel.categoryNotice.value).toBe('Categoria desada.')
+    expect(viewModel.categoryError.value).toBeNull()
+    expect(viewModel.isCategoryPickerOpen.value).toBe(false)
+    expect(viewModel.isSavingCategory.value).toBe(false)
+    expect(viewModel.movement.value?.category).toBe('leisure')
+    expect(viewModel.detailRows.value).toContainEqual({ label: 'Categoria', value: 'Oci', isCategory: true })
+  })
+
+  it('closes the picker and says the category is saved when the chosen one does not change', async () => {
+    const viewModel = await loadedWith(bizum)
+    viewModel.toggleCategoryPicker()
+
+    await viewModel.selectCategory('other')
+
+    expect(vi.mocked(setMovementCategory)).not.toHaveBeenCalled()
+    expect(viewModel.isCategoryPickerOpen.value).toBe(false)
+    expect(viewModel.categoryNotice.value).toBe('Categoria desada.')
+  })
+
+  it('does nothing before the movement has loaded', async () => {
+    await useMovementDetailViewModel('mov-29').selectCategory('leisure')
+
+    expect(vi.mocked(setMovementCategory)).not.toHaveBeenCalled()
+  })
+
+  it('says the connection failed and keeps the old category and the picker open (CTP-05)', async () => {
+    const viewModel = await loadedWith(bizum)
+    vi.mocked(setMovementCategory).mockRejectedValue({ code: 'NETWORK_ERROR', message: 'x' })
+    viewModel.toggleCategoryPicker()
+
+    await viewModel.selectCategory('leisure')
+
+    expect(viewModel.categoryError.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.movement.value?.category).toBe('other')
+    expect(viewModel.categoryNotice.value).toBeNull()
+    expect(viewModel.isCategoryPickerOpen.value).toBe(true)
+    expect(viewModel.isSavingCategory.value).toBe(false)
+  })
+
+  it('says the unexpected error when the server rejects the save, and keeps the old category (CTP-06)', async () => {
+    const viewModel = await loadedWith(bizum)
+    viewModel.toggleCategoryPicker()
+
+    for (const code of ['CATEGORY_NOT_ALLOWED', 'MOVEMENT_NOT_FOUND'] as const) {
+      vi.mocked(setMovementCategory).mockRejectedValueOnce({ code, message: 'x' })
+      await viewModel.selectCategory('leisure')
+
+      // CATEGORY_NOT_ALLOWED → generic (§18.10); MOVEMENT_NOT_FOUND keeps US-11's own text: the
+      // save path cannot reach it (§18.10, "les pantalles no deixen arribar a aquests tres codis").
+      expect(viewModel.categoryError.value).toBe(messageForCode(code))
+      expect(viewModel.movement.value?.category).toBe('other')
+    }
+
+    expect(vi.mocked(setMovementCategory)).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a second save while one is pending', async () => {
+    const viewModel = await loadedWith(bizum)
+    let resolveSave: ((movement: MovementDetail) => void) | undefined
+    vi.mocked(setMovementCategory).mockImplementation(() => new Promise((resolve) => (resolveSave = resolve)))
+
+    const first = viewModel.selectCategory('leisure')
+    expect(viewModel.isSavingCategory.value).toBe(true)
+
+    await viewModel.selectCategory('transport')
+    resolveSave?.({ ...bizum, category: 'leisure' })
+    await first
+
+    expect(vi.mocked(setMovementCategory)).toHaveBeenCalledOnce()
+    expect(viewModel.movement.value?.category).toBe('leisure')
+    expect(viewModel.categoryNotice.value).toBe('Categoria desada.')
+  })
+})
+
 describe('the receipt (DP-04, DP-09, DP-10)', () => {
   const pdf = new Blob(['%PDF-'], { type: 'application/pdf' })
 
@@ -123,11 +257,22 @@ describe('the receipt (DP-04, DP-09, DP-10)', () => {
       amount: formatSignedCents(1000, 'negative'),
       isIncome: false,
       concept: 'Bizum enviat',
-      rows: viewModel.rows.value,
+      rows: RECEIPT_ROWS,
     })
     expect(vi.mocked(saveFile)).toHaveBeenCalledWith(pdf, 'justificant-EVT-000029.pdf')
     expect(viewModel.isMakingReceipt.value).toBe(false)
     expect(viewModel.receiptError.value).toBeNull()
+  })
+
+  it('leaves the category row out of the receipt, although the screen has it', async () => {
+    vi.mocked(makeReceiptPdf).mockResolvedValue(pdf)
+    const viewModel = await loaded()
+
+    await viewModel.downloadReceipt()
+
+    expect(vi.mocked(makeReceiptPdf).mock.calls[0][0].rows).not.toContainEqual(
+      expect.objectContaining({ label: 'Categoria' }),
+    )
   })
 
   it('puts «+» on the amount of an income', async () => {

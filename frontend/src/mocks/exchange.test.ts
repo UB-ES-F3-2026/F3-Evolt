@@ -175,6 +175,8 @@ describe('mockPostExchange (§12.7 response, US-27)', () => {
 
     expect(movement.concept).toBe('Canvi EUR → USD')
     expect(movement.type).toBe('expense')
+    // CT-22: an exchange has no category (§18.1), so it never appears under «Altres».
+    expect(movement.category).toBeNull()
     // The total charge (amount + commission), shown with a minus sign in the row.
     expect(movement.amount).toBe(10150)
     expect(formatSignedCents(movement.amount, 'negative')).toBe(`−${formatCents(10150)}`)
