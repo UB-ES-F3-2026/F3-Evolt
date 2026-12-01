@@ -23,6 +23,7 @@ import { mockBalance, mockError, recordAccountMovement } from './index'
 import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { DEMO_POTS, hasDemoData } from './seed'
+import { xpForContribution, xpForCreatedPot, xpForWithdrawal } from './xp'
 
 interface StoredPotMovement {
   potId: string
@@ -123,10 +124,10 @@ export function mockCreatePot(body: { name?: unknown; target?: unknown; color?: 
     target,
     color: color ?? DEFAULT_POT_COLOR,
   }
+  const hadPots = pots.length > 0
   pots.push(pot)
-  // Since T23.2 the backend answers `{ pot, xp }` (docs/api.md §20.8). The `xp` key and
-  // its mock come with the XP notices (T23.3); nothing reads it yet.
-  return { pot: withProgress(pot) }
+  // Since T23.2 the backend answers `{ pot, xp }` (docs/api.md §20.8).
+  return { pot: withProgress(pot), xp: xpForCreatedPot(hadPots, new Date()) }
 }
 
 /** A strict JSON integer, or nothing: `"300"` and `300.5` are format errors (P5). */
@@ -170,10 +171,12 @@ export function mockContribute(potId: string, body: { amount?: unknown }): Contr
 
   const now = new Date()
   const { balance, movement } = recordAccountMovement(`Aportació a ${pot.name}`, 'expense', 'savings', amount, now)
+  const balanceBefore = pot.balance
   pot.balance += amount
   history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Aportació', amount))
+  const xp = xpForContribution(pot, balanceBefore, pot.balance, now)
   // US-20 (issue #150): the contribution answer carries the pot's fresh progress.
-  return { balance, pot: withProgress(pot), movement }
+  return { balance, pot: withProgress(pot), movement, xp }
 }
 
 /**
@@ -199,7 +202,8 @@ export function mockWithdraw(potId: string, body: { amount?: unknown }): Withdra
   const { balance, movement } = recordAccountMovement(`Retirada de ${pot.name}`, 'income', 'savings', amount, now)
   pot.balance -= amount
   history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Retirada', amount, 'expense'))
-  return { balance, pot: { ...pot }, movement }
+  const xp = xpForWithdrawal(pot, now)
+  return { balance, pot: { ...pot }, movement, xp }
 }
 
 /** A pot that does not exist gets the same answer as one of another user (§9.4). */
