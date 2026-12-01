@@ -22,6 +22,7 @@ Contracte compartit entre el backend (FastAPI) i el frontend per a les històrie
 12. [Multidivisa: subcomptes i canvi (US-25, US-26 i US-27)](#12-multidivisa-subcomptes-i-canvi-us-25-us-26-i-us-27)
 13. [Pagaments: cercar usuaris i enviar diners (US-13 i US-14)](#13-pagaments-cercar-usuaris-i-enviar-diners-us-13-i-us-14)
 14. [Sol·licituds de diners (US-15)](#14-sol·licituds-de-diners-us-15)
+23. [Guardioles compartides (US-32)](#23-guardioles-compartides-us-32)
 
 ---
 
@@ -183,6 +184,9 @@ Exemple:
 | `POST /api/money-requests` | `201` | US-15 · [14.2](#142-post-apimoney-requests) |
 | `GET /api/money-requests` | `200` | US-15 · [14.3](#143-get-apimoney-requests) |
 | `POST /api/money-requests/{requestId}/cancel` | `200` | US-15 · [14.4](#144-post-apimoney-requestsrequestidcancel) |
+| `POST /api/pots/{potId}/accept` | `200` | US-32 · [23.5](#235-acceptar-i-rebutjar) |
+| `POST /api/pots/{potId}/reject` | `200` | US-32 · [23.5](#235-acceptar-i-rebutjar) |
+| `POST /api/pots/{potId}/leave` | `200` | US-32 · [23.7](#237-post-apipotspotidleave) |
 
 A partir de la T03.1, `GET /api/home`, `GET /api/movements` i `POST /api/topups` són **rutes protegides**: necessiten una sessió ([apartat 8.2](#82-sessió)).
 
@@ -618,6 +622,17 @@ Codis de les sol·licituds (Sprint 2, [apartat 14](#14-sol·licituds-de-diners-u
 
 `RECIPIENT_NOT_FOUND`, `INVALID_AMOUNT` i `AMOUNT_OVER_LIMIT` (amb el límit d'1.000.000,00 €) també surten a `POST /api/money-requests`.
 
+Codis de les guardioles compartides (Sprint 3, [apartat 23](#23-guardioles-compartides-us-32)):
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `TOO_MANY_MEMBERS` | 422 | Crear una guardiola compartida amb més de 4 convidats | — |
+| `INVALID_INVITEES` | 422 | Crear-la sense convidats, amb un de repetit, amb el mateix usuari o amb un usuari que no existeix o està pendent de verificar | — |
+| `INVITATION_NOT_FOUND` | 404 | Acceptar o rebutjar sense tenir cap invitació pendent a la guardiola | — |
+| `WITHDRAWAL_OVER_CONTRIBUTION` | 422 | Retirar d'una compartida més del que s'hi ha aportat | `{ contributed }` (cèntims) |
+| `CREATOR_CANNOT_LEAVE` | 422 | Qui ha creat la guardiola la vol abandonar | — |
+| `AUTO_CONTRIBUTION_NOT_ALLOWED` | 422 | Programar l'aportació automàtica d'una compartida (US-21) | — |
+
 ### Exemples
 
 `INVALID_AMOUNT`:
@@ -817,6 +832,23 @@ Propostes de les sol·licituds (T15.1, US-15, PR #238):
 | P81 | [14.5](#145-caducitat) | La caducitat es compta per dies naturals de Madrid: `expiresAt` són les 00:00 del setè dia després del de creació, i `expired` es calcula en llegir. |
 | P82 | [14.6](#146-avís-a-la-bústia-simulada) | L'avís al destinatari és un missatge `money_request` a la bústia simulada. |
 | P83 | [14.8](#148-model-intern) | Seed: l'usuari 1 té una sol·licitud caducada a Huabin i una de pendent a Alicia. |
+
+Propostes de les guardioles compartides (T32.1, US-32). Comencen a la P177, després de les del perfil (P162–P176, PR #382), segons el repartiment de numeració de l'equip del 28/11:
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P177 | [23.1](#231-camps-nous-de-pot) | `Pot` guanya `shared`, `isCreator`, `myContribution` (el que hi ha aportat l'usuari de la sessió, menys el que n'ha retirat) i `members`. En una guardiola normal, `false`, `true`, `null` i `null`. |
+| P178 | [23.2](#232-objecte-potmember) | `PotMember` té `user` (`UserSummary`), `status` (`member` o `pending`), `contributed`, `isCreator` i `isMe`. Ordre: qui l'ha creada, els membres per ordre d'acceptació i els pendents per ordre d'invitació (decisió del PO, 1/12). |
+| P179 | [23.3](#233-crear-una-guardiola-compartida) | `POST /api/pots` accepta `shared` i `inviteeIds` (d'1 a 4). Ordre: format → `INVALID_POT_NAME` → `INVALID_TARGET` → `TOO_MANY_MEMBERS` → `INVALID_INVITEES`. Una compartida sense convidats és un error (decisió del PO, 1/12). |
+| P180 | [23.4](#234-invitacions-a-get-apipots) | `GET /api/pots` respon `{ items, invitations }`: les compartides on l'usuari és membre van a `items`, en ordre de creació, i les invitacions pendents (`PotInvitation`), de la més recent a la més antiga (decisió del PO, 1/12). |
+| P181 | [23.5](#235-acceptar-i-rebutjar) | `POST /api/pots/{potId}/accept` → `{ pot }` i `POST /api/pots/{potId}/reject` → `{ "status": "ok" }`, sense cos. Sense invitació pendent, `INVITATION_NOT_FOUND` (`404`, «Aquesta invitació ja no existeix.») (decisió del PO, 1/12). |
+| P182 | [23.6](#236-aportar-i-retirar) | En una compartida, retirar més de `myContribution` dona `WITHDRAWAL_OVER_CONTRIBUTION` amb `details.contributed`, al lloc d'`INSUFFICIENT_POT_BALANCE`. |
+| P183 | [23.7](#237-post-apipotspotidleave) | `POST /api/pots/{potId}/leave` → `{ balance, movement }`, amb un moviment «Retirada de <nom>» per `myContribution` (`null` si és `0`). Qui l'ha creada rep `CREATOR_CANNOT_LEAVE`, també en una guardiola normal (decisió del PO, 1/12). |
+| P184 | [23.8](#238-efecte-sobre-altres-rutes) | El `totalSaved` de `GET /api/home` només compta el `myContribution` de les compartides (decisió del PO, 1/12). |
+| P185 | [23.9](#239-avisos-a-la-bústia-simulada) | Avisos `pot_invitation` (a cada convidat) i `pot_invitation_rejected` (a qui l'ha creada). Acceptar i abandonar no n'envien cap. |
+| P186 | [23.6](#236-aportar-i-retirar), [23.7](#237-post-apipotspotidleave) | XP: cada aportació dona XP a qui aporta; l'objectiu, a qui hi arriba; retirar i abandonar resten només aportacions de qui retira o abandona, i abandonar compta com una retirada. «Primera guardiola» només compta les guardioles creades (decisió del PO, 1/12). |
+| P187 | [23.6](#236-aportar-i-retirar) | Programar l'aportació automàtica d'una compartida dona `AUTO_CONTRIBUTION_NOT_ALLOWED` (`422`). |
+| P188 | [23.12](#2312-model-intern) | `PotMember` intern i `user_id` a les entrades de l'historial; a Firestore, la col·lecció `pot_members`. El seed no té cap guardiola compartida (decisió del PO, 1/12). |
 
 ---
 
@@ -1323,6 +1355,8 @@ Exemple:
 ```
 
 > Des de l'Sprint 2, `Pot` també porta `percentage` i `goalStatus`, el progrés cap a l'objectiu (US-20, [11.1](#111-progrés-de-pot)).
+>
+> Des de l'Sprint 3, també porta `shared`, `isCreator`, `myContribution` i `members`, per a les guardioles compartides (US-32, [23.1](#231-camps-nous-de-pot)).
 
 ### 9.2 `GET /api/pots`
 
@@ -3116,3 +3150,383 @@ Aquest apartat és per al backend. El frontend no en depèn.
   | `req-02` | Alicia (`usr-03`) | 25,00 € (`2500`) | El sopar de divendres | ahir, 19:30 | `pending` |
 
   Les dates són relatives a avui, com les dels moviments del seed. Una sol·licitud nova és, per tant, `req-03`.
+
+---
+
+## 23. Guardioles compartides (US-32)
+
+Crear una guardiola amb altres usuaris, acceptar o rebutjar la invitació, aportar i retirar cadascú el que és seu, i abandonar-la. Tasca: T32.1 (issue #333). Les pantalles, els textos i els mockups són a la història (`docs/us/US-32.md`); les proves d'acceptació, a [`docs/proves-estalvi.md`](proves-estalvi.md#us-32--guardiola-compartida).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T32.2 (backend) | [23.1](#231-camps-nous-de-pot) a [23.9](#239-avisos-a-la-bústia-simulada) i el model de [23.12](#2312-model-intern) |
+| T32.3 (frontend) | «Compartida» i «Convidar» a «Nova guardiola», la invitació a «Guardioles», la llista «Aportacions» del detall, el límit de «Retirar» i «Abandonar la guardiola», amb els textos de [23.10](#2310-errors) |
+
+Tot és com als apartats [9](#9-guardioles-us-17-i-us-18) i [11](#11-guardioles-retirar-i-progrés-us-19-i-us-20): rutes protegides ([8.2](#82-sessió)), imports en cèntims enters, dates ISO 8601 amb el desplaçament de Madrid i claus en camelCase. Les guardioles normals funcionen igual que abans: només guanyen els camps de [23.1](#231-camps-nous-de-pot), amb els valors d'una guardiola que no és compartida. **[PROPOSTA — pendent de validar]**
+
+**Exemple de tot l'apartat**, el de la història (US-32, casos especials). Rellotge a T0 = `2026-11-03T10:00:00+01:00`, des del seed:
+
+1. L'usuari 1 (`Usuari demo`) crea «Viatge a Lisboa», amb objectiu `120000` (1.200,00 €), i convida Izan (`usr-05`), Alicia (`usr-03`) i Martí (`usr-08`). És `pot-04`, la primera guardiola nova ([9.8](#98-model-intern-de-lestalvi)).
+2. Izan i Alicia accepten, en aquest ordre. Martí no respon.
+3. Els usuaris 3 a 8 tenen el compte a `0` ([13.9](#139-model-intern)): Izan recarrega `15000` (`mov-31`) i Alicia `10000` (`mov-32`).
+4. L'usuari 1 hi aporta `20000` (`mov-33`), Izan `15000` (`mov-34`) i Alicia `10000` (`mov-35`). Total: `45000` (450,00 €, 38 %).
+
+### 23.1 Camps nous de `Pot`
+
+L'objecte `Pot` ([9.1](#91-objecte-pot) i [11.1](#111-progrés-de-pot)) guanya quatre camps, a totes les respostes que porten una guardiola. **[PROPOSTA — pendent de validar]** (P177)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `shared` | boolean | `true` si és compartida, amb l'etiqueta «Compartida» (criteri 3). Es decideix en crear-la i no canvia mai (US-32, casos especials). |
+| `isCreator` | boolean | `true` si l'usuari de la sessió l'ha creada. En una guardiola normal, sempre `true`. Només qui no l'ha creada té «Abandonar la guardiola» (criteris 7 i 8). |
+| `myContribution` | integer \| `null` | El que hi ha aportat l'usuari de la sessió, en cèntims: les seves aportacions menys les seves retirades, mai negatiu. És el màxim que pot retirar («Pots retirar fins a 200,00 €», criteri 6) i el que recupera si l'abandona (criteri 7). `null` en una guardiola normal. |
+| `members` | `PotMember[]` \| `null` | Els membres i els convidats pendents ([23.2](#232-objecte-potmember)), per a la llista «Aportacions» del detall (criteri 4). `null` en una guardiola normal. |
+
+- `balance` és el total de la guardiola, el de tots els membres. `percentage` i `goalStatus` es calculen amb aquest total, com a [11.1](#111-progrés-de-pot): `45000` de `120000` és el 38 % (37,5, amb els mitjos cap amunt).
+- La suma dels `contributed` dels membres és sempre el `balance`.
+- Una guardiola normal surt amb `shared: false`, `isCreator: true`, `myContribution: null` i `members: null`.
+
+### 23.2 Objecte `PotMember`
+
+Una fila de la llista «Aportacions»: les inicials, el nom i el que ha aportat (criteri 4). **[PROPOSTA — pendent de validar]** (P178)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `user` | `UserSummary` | El membre o el convidat ([13.1](#131-objecte-usersummary)): `id`, `name` i `username`. Les inicials les calcula el frontend, com a la cerca. |
+| `status` | `"member"` \| `"pending"` | `"pending"` mentre el convidat no ha respost: la fila diu «Pendent» i 0,00 €. |
+| `contributed` | integer | El que hi ha aportat, en cèntims, amb les seves retirades restades. `0` als pendents. |
+| `isCreator` | boolean | `true` a qui l'ha creada. |
+| `isMe` | boolean | `true` a l'usuari de la sessió: la pantalla hi escriu «Jo» en lloc del nom (mockup `US-32-detall`). |
+
+- **Ordre:** primer qui l'ha creada, després els membres en l'ordre en què han acceptat, i al final els pendents en l'ordre en què se'ls ha convidat. A l'exemple: usuari 1, Izan, Alicia i Martí (pendent), com al mockup `US-32-detall`.
+- Qui rebutja la invitació o abandona la guardiola ja no hi surt.
+- D'un altre membre només hi surten l'`UserSummary` i el que ha aportat a aquesta guardiola, mai el saldo ni cap altra dada.
+
+### 23.3 Crear una guardiola compartida
+
+`POST /api/pots` ([9.3](#93-post-apipots)) accepta dos camps nous (criteris 1 i 2). **[PROPOSTA — pendent de validar]** (P179)
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `shared` | boolean | Opcional. `true` per crear-la compartida. Si no s'envia, o val `null`, és `false`. |
+| `inviteeIds` | string[] | Els `id` dels convidats ([13.1](#131-objecte-usersummary)), triats amb la cerca de [13.2](#132-get-apiusers). Amb `shared: true`, d'1 a 4 ids. Amb `shared: false`, no s'envia o és una llista buida. |
+
+**Resposta `201`:** la de [9.3](#93-post-apipots), el `Pot` amb els camps de [23.1](#231-camps-nous-de-pot) (amb la US-23, `{ pot, xp }`, apartat 20.8 del contracte de la T23.1). Qui la crea n'és l'únic membre, i els convidats surten com a pendents.
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format del cos → `VALIDATION_ERROR`: els casos de [9.3](#93-post-apipots), i a més `shared` no és un booleà, `inviteeIds` no és una llista de strings, o porta algun id amb `shared` a `false`.
+2. `INVALID_POT_NAME`, com a [9.3](#93-post-apipots).
+3. `INVALID_TARGET`, com a [9.3](#93-post-apipots).
+4. Amb `shared: true`, més de 4 convidats (més de 5 membres comptant qui la crea) → `TOO_MANY_MEMBERS` (`422`).
+5. Amb `shared: true`, cap convidat, un id repetit, el de l'usuari de la sessió, o un usuari que no existeix o està pendent de verificar ([8.5](#85-post-apiauthregister)) → `INVALID_INVITEES` (`422`).
+
+**Regles:**
+
+- **Com a màxim 5 membres**, comptant qui la crea (US-32, assumptes). Com que només es convida en crear-la, mai no se'n poden afegir més.
+- **Tot o res:** la guardiola, els convidats i els avisos a la bústia ([23.9](#239-avisos-a-la-bústia-simulada)) es creen junts, o no es crea res.
+- **Sense convidats no es pot crear** (P179, decisió del PO, 1/12): amb «Compartida» activada i ningú convidat, «Crear» queda desactivat i a sota surt «Convida almenys una persona.», com l'«Afegeix almenys un participant.» de la US-30. Si arriba igualment, `INVALID_INVITEES`.
+- Una guardiola normal no es pot fer compartida després de crear-la, i no hi ha cap ruta per convidar ningú més endavant (US-32, casos especials).
+
+**Petició:**
+
+```http
+POST /api/pots HTTP/1.1
+Content-Type: application/json
+
+{
+  "name": "Viatge a Lisboa",
+  "target": 120000,
+  "color": "teal",
+  "shared": true,
+  "inviteeIds": ["usr-05", "usr-03", "usr-08"]
+}
+```
+
+**Resposta `201`** (el `Pot`; amb la US-23 va dins de `{ pot, xp }`):
+
+```json
+{
+  "id": "pot-04",
+  "name": "Viatge a Lisboa",
+  "balance": 0,
+  "target": 120000,
+  "color": "teal",
+  "percentage": 0,
+  "goalStatus": "in_progress",
+  "shared": true,
+  "isCreator": true,
+  "myContribution": 0,
+  "members": [
+    {
+      "user": { "id": "usr-01", "name": "Usuari demo", "username": "demo" },
+      "status": "member",
+      "contributed": 0,
+      "isCreator": true,
+      "isMe": true
+    },
+    {
+      "user": { "id": "usr-05", "name": "Izan", "username": "izanfarreny47" },
+      "status": "pending",
+      "contributed": 0,
+      "isCreator": false,
+      "isMe": false
+    },
+    {
+      "user": { "id": "usr-03", "name": "Alicia", "username": "aliciaa415" },
+      "status": "pending",
+      "contributed": 0,
+      "isCreator": false,
+      "isMe": false
+    },
+    {
+      "user": { "id": "usr-08", "name": "Martí", "username": "sudo-itramplay" },
+      "status": "pending",
+      "contributed": 0,
+      "isCreator": false,
+      "isMe": false
+    }
+  ]
+}
+```
+
+### 23.4 Invitacions a `GET /api/pots`
+
+`GET /api/pots` ([9.2](#92-get-apipots)) guanya la clau `invitations`, per a les targetes «Invitació de <nom>» de dalt de «Guardioles» (criteri 2, mockup `US-32-invitacio`). La resposta passa a ser `{ items, invitations }`. **[PROPOSTA — pendent de validar]** (P180)
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `items` | `Pot[]` | Com abans, i a més les guardioles compartides on l'usuari és membre (criteri 3), totes en l'ordre en què es van crear. Les guardioles on només està convidat **no** hi surten. |
+| `invitations` | `PotInvitation[]` | Les invitacions que l'usuari encara no ha respost, de la més recent a la més antiga. Llista buida si no en té cap. |
+
+Objecte `PotInvitation`:
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `potId` | string | L'`id` de la guardiola, per acceptar o rebutjar ([23.5](#235-acceptar-i-rebutjar)). |
+| `name` | string | El nom de la guardiola. |
+| `target` | integer \| `null` | L'objectiu, per a «Objectiu: 1.200,00 € · Compartida». Sense objectiu, la targeta diu només «Compartida». |
+| `color` | string | El color de la guardiola ([9.1](#91-objecte-pot)). |
+| `from` | `UserSummary` | Qui l'ha creada, per a «Invitació de <nom>». |
+| `date` | string | Quan se l'ha convidat. |
+
+- Una invitació no mostra el saldo ni els membres: el convidat encara no n'és membre.
+- Un usuari sense guardioles ni invitacions rep `{ "items": [], "invitations": [] }`, i la pantalla mostra l'estat buit de la US-17.
+
+**Resposta** de `GET /api/pots` d'Izan després del pas 1 de l'exemple:
+
+```json
+{
+  "items": [],
+  "invitations": [
+    {
+      "potId": "pot-04",
+      "name": "Viatge a Lisboa",
+      "target": 120000,
+      "color": "teal",
+      "from": { "id": "usr-01", "name": "Usuari demo", "username": "demo" },
+      "date": "2026-11-03T10:00:00+01:00"
+    }
+  ]
+}
+```
+
+### 23.5 Acceptar i rebutjar
+
+Dues rutes sense cos, per als botons «Acceptar» i «Rebutjar» de la invitació (criteri 3). **[PROPOSTA — pendent de validar]** (P181)
+
+#### `POST /api/pots/{potId}/accept`
+
+**Resposta `200`:** `{ pot }`, la guardiola tal com la veu el membre nou, que ja surt a la seva llista.
+
+#### `POST /api/pots/{potId}/reject`
+
+**Resposta `200`:** `{ "status": "ok" }`, com a [14.4](#144-post-apimoney-requestsrequestidcancel). La invitació desapareix, el convidat ja no surt a `members`, i qui ha creat la guardiola rep a la bústia «Martí no s'ha afegit a «Viatge a Lisboa».» ([23.9](#239-avisos-a-la-bústia-simulada)).
+
+**Errors de totes dues:** si l'usuari de la sessió no té cap invitació pendent a aquella guardiola → `INVITATION_NOT_FOUND` (`404`). El cos és el mateix si la guardiola no existeix, si l'id té un format qualsevol, si no se l'hi ha convidat mai, o si ja ha acceptat o rebutjat la invitació.
+
+- Acceptar no envia cap avís: la història no en demana cap.
+- Dues respostes alhora a la mateixa invitació s'apliquen una darrere l'altra: la primera respon `200` i la segona, `INVITATION_NOT_FOUND`.
+- Qui rebutja no pot tornar a entrar: no hi ha cap ruta per convidar-lo de nou.
+
+### 23.6 Aportar i retirar
+
+Les rutes de sempre, `POST /api/pots/{potId}/contributions` ([9.4](#94-post-apipotspotidcontributions)) i `POST /api/pots/{potId}/withdrawals` ([11.2](#112-post-apipotspotidwithdrawals)), amb la mateixa petició i la mateixa resposta. En una guardiola compartida (criteris 5, 6 i 9): **[PROPOSTA — pendent de validar]**
+
+- **Qui hi pot entrar.** Qualsevol membre hi pot aportar, retirar i llegir l'historial ([9.5](#95-get-apipotspotidmovements)). Per a un convidat pendent, o per a qui ja ha rebutjat la invitació o ha abandonat la guardiola, la guardiola no existeix: `POT_NOT_FOUND`, amb el mateix cos que una guardiola d'un altre usuari.
+- **Aportar** (criteri 5). Del compte principal de qui aporta, amb les validacions de [9.4](#94-post-apipotspotidcontributions). L'import suma al `balance` i al `contributed` de qui aporta. El moviment, «Aportació a Viatge a Lisboa», només surt als moviments de qui aporta (criteri 9).
+- **Retirar** (criteri 6, P182). Com a màxim `myContribution`, el que ha aportat qui retira. L'ordre de les validacions és el de [11.2](#112-post-apipotspotidwithdrawals), però el pas 4 canvia: `amount` més gran que `myContribution` → `WITHDRAWAL_OVER_CONTRIBUTION` (`422`), amb `details.contributed`, el `myContribution` en cèntims. Com que la suma dels `contributed` és el `balance`, en una guardiola compartida mai no surt `INSUFFICIENT_POT_BALANCE`.
+  - Retirar exactament `myContribution` està permès, i deixa el `contributed` a `0`.
+  - Amb `myContribution` a `0`, qualsevol import positiu dona `WITHDRAWAL_OVER_CONTRIBUTION`. El frontend, a més, hi desactiva «Retirar», com a la US-19.
+- **Tot o res**, com a [9.4](#94-post-apipotspotidcontributions) i [11.2](#112-post-apipotspotidwithdrawals): el saldo del compte, el de la guardiola, el moviment i l'entrada de l'historial canvien junts, o no canvia res (criteri 9).
+- **Alhora.** Les aportacions, retirades i abandonaments de diversos membres a la mateixa guardiola s'apliquen un darrere l'altre. Cadascun es valida amb el que han deixat els anteriors.
+- **XP** (US-32, assumptes i casos especials; contracte de la T23.1, apartat 20.4). (P186)
+  - Cada aportació dona XP a qui aporta, com qualsevol aportació, i compta per al màxim diari de qui aporta.
+  - «Objectiu assolit» (+100) el guanya el membre que fa l'aportació que hi arriba, una sola vegada per guardiola.
+  - En retirar es resta l'aportació amb XP més recent **de qui retira** a aquesta guardiola, amb la regla de la P140: mai la d'un altre membre.
+- **Aportació automàtica** (P187). Una guardiola compartida no en pot tenir (US-32, casos especials). Amb la US-21, `POST /api/pots/{potId}/auto-contribution` d'una compartida respon `422 AUTO_CONTRIBUTION_NOT_ALLOWED`, i `GET` respon `{ "autoContribution": null }` (apartat 19 del contracte de la T21.1).
+
+**Exemple** (criteri 6, mockup `US-32-retirar-limit`). Després del pas 4, l'usuari 1 (`myContribution: 20000`) retira `25000` de `pot-04`:
+
+```json
+{
+  "code": "WITHDRAWAL_OVER_CONTRIBUTION",
+  "message": "Només pots retirar el que has aportat.",
+  "details": { "contributed": 20000 }
+}
+```
+
+La pantalla diu «Només pots retirar el que has aportat (200,00 €).», amb l'import de `details.contributed`.
+
+### 23.7 `POST /api/pots/{potId}/leave`
+
+Abandonar una guardiola compartida (criteris 7 i 8). Sense cos. **[PROPOSTA — pendent de validar]** (P183)
+
+**Resposta `200`:** `{ balance, movement }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `balance` | integer | Saldo **nou** del compte principal de qui abandona, en cèntims. |
+| `movement` | `Movement` \| `null` | El moviment del retorn, al compte de qui abandona. `null` si no hi havia aportat res (`myContribution` a `0`): llavors no es mou cap import. |
+
+**Ordre de les validacions:**
+
+1. La guardiola no existeix, és d'un altre usuari o l'usuari de la sessió no n'és membre (també si només hi està convidat) → `POT_NOT_FOUND`.
+2. L'usuari de la sessió l'ha creada → `CREATOR_CANNOT_LEAVE` (`422`). També en una guardiola normal, que sempre és de qui l'ha creada.
+
+**Regles:**
+
+- **Torna el que ha aportat** (criteri 7): `myContribution` passa de la guardiola al compte principal. El `balance` de la guardiola baixa aquest import, i el membre ja no surt a `members` ni a la seva llista de guardioles.
+- **Tot o res** (criteri 9): el saldo del compte, el de la guardiola, el moviment, l'entrada de l'historial i la baixa del membre, tot alhora o res.
+- **Moviment del compte principal**, com el d'una retirada ([11.2](#112-post-apipotspotidwithdrawals)): `type: "income"`, `amount` igual a `myContribution`, `concept: "Retirada de Viatge a Lisboa"`, `icon: "savings"`, `counterparty: null`, `status: "completed"`, una `reference` nova i `kind` intern `"other"`.
+- **Entrada de l'historial de la guardiola:** `concept: "Retirada"` i `type: "expense"`, com a [11.3](#113-historial-de-la-guardiola).
+- No s'envia cap avís: la història no en demana cap.
+- **XP** (P186): abandonar compta com una retirada de `myContribution` (P140, apartat 20.4 del contracte de la T23.1). Si l'última aportació amb XP de qui abandona és de fa menys de 7 dies, se li resta. Amb la US-23, la resposta porta també `xp`, com la de la retirada (apartat 20.3).
+- Qui abandona no hi pot tornar: no hi ha cap ruta per convidar-lo de nou.
+
+**Exemple** (US-32, casos especials). Després del pas 4, Izan (compte a `0`, `15000` aportats) abandona `pot-04`:
+
+```json
+{
+  "balance": 15000,
+  "movement": {
+    "id": "mov-36",
+    "amount": 15000,
+    "concept": "Retirada de Viatge a Lisboa",
+    "date": "2026-11-03T10:00:00+01:00",
+    "type": "income",
+    "icon": "savings",
+    "counterparty": null,
+    "status": "completed",
+    "reference": "EVT-000036"
+  }
+}
+```
+
+La guardiola baixa a `30000` (300,00 €, 25 %), i a `members` queden l'usuari 1 (`20000`), Alicia (`10000`) i Martí (pendent).
+
+### 23.8 Efecte sobre altres rutes
+
+- **`GET /api/home`** (P184): `totalSaved` suma el `balance` de les guardioles normals i, de les compartides, només el `myContribution` de l'usuari: el total estalviat són els seus diners, no els dels altres membres. Així `balance + totalSaved` no canvia quan l'usuari aporta, retira o abandona, i tampoc quan aporta un altre membre.
+- **`GET /api/movements`**, el detall i el justificant ([apartat 10](#10-moviments-filtres-detall-i-informe-us-10-i-us-11)): cada membre veu només els seus moviments d'aportar, retirar i abandonar (criteri 9).
+- **`GET /api/pots/{potId}/movements`**: el mateix per a tots els membres, amb les entrades de tots ([9.5](#95-get-apipotspotidmovements)). No canvia de forma.
+- **`POST /api/dev/reset`**: esborra les guardioles compartides, els membres i les invitacions.
+
+Usuari 1 amb l'exemple:
+
+| | `balance` | `totalSaved` | `balance + totalSaved` |
+|---|---|---|---|
+| Seed | `379521` | `30000` | `409521` |
+| Després del pas 4 | `359521` | `50000` (`30000` + els seus `20000`) | `409521` |
+
+### 23.9 Avisos a la bústia simulada
+
+Com a [13.7](#137-avisos-a-la-bústia-simulada): van a la bústia simulada ([8.12](#812-get-apidevoutbox)), amb el destinatari i el canal de cada usuari i els noms visibles (el `name` o `@username`), sense `code` ni `link`. **[PROPOSTA — pendent de validar]** (P185)
+
+| `type` | A qui | Quan | `text` (exemple) |
+|---|---|---|---|
+| `pot_invitation` | Cada convidat | En crear la guardiola (criteri 2) | «Usuari demo et convida a la guardiola «Viatge a Lisboa».» |
+| `pot_invitation_rejected` | Qui l'ha creada | En rebutjar una invitació (criteri 3) | «Martí no s'ha afegit a «Viatge a Lisboa».» |
+
+Acceptar i abandonar no envien cap avís.
+
+### 23.10 Errors
+
+Els codis són a la taula de l'[apartat 5](#taula-de-codis). Els missatges són orientatius: el frontend decideix a partir del `code`.
+
+| `code` | HTTP | Ruta | Quan |
+|---|---|---|---|
+| `VALIDATION_ERROR` | 422 | `POST /api/pots` | `shared` o `inviteeIds` mal formats, o convidats amb `shared` a `false` ([23.3](#233-crear-una-guardiola-compartida)) |
+| `TOO_MANY_MEMBERS` | 422 | `POST /api/pots` | Més de 4 convidats |
+| `INVALID_INVITEES` | 422 | `POST /api/pots` | Cap convidat, un de repetit, el mateix usuari, o un usuari que no existeix o està pendent de verificar |
+| `INVITATION_NOT_FOUND` | 404 | `POST /api/pots/{potId}/accept` i `/reject` | L'usuari no té cap invitació pendent a la guardiola |
+| `POT_NOT_FOUND` | 404 | `POST /api/pots/{potId}/leave` i les de [23.6](#236-aportar-i-retirar) | La guardiola no existeix o l'usuari no n'és membre |
+| `WITHDRAWAL_OVER_CONTRIBUTION` | 422 | `POST /api/pots/{potId}/withdrawals` | En una compartida, la retirada supera el que ha aportat qui retira |
+| `CREATOR_CANNOT_LEAVE` | 422 | `POST /api/pots/{potId}/leave` | Qui l'ha creada la vol abandonar |
+| `AUTO_CONTRIBUTION_NOT_ALLOWED` | 422 | `POST /api/pots/{potId}/auto-contribution` (US-21) | La guardiola és compartida |
+
+```json
+{
+  "code": "TOO_MANY_MEMBERS",
+  "message": "Una guardiola compartida pot tenir com a màxim 5 membres."
+}
+```
+
+```json
+{
+  "code": "INVITATION_NOT_FOUND",
+  "message": "Aquesta invitació ja no existeix."
+}
+```
+
+```json
+{
+  "code": "CREATOR_CANNOT_LEAVE",
+  "message": "Qui ha creat la guardiola no la pot abandonar."
+}
+```
+
+`INVALID_INVITEES` porta el missatge «Revisa els convidats.» i `AUTO_CONTRIBUTION_NOT_ALLOWED`, «Una guardiola compartida no pot tenir aportació automàtica.». `WITHDRAWAL_OVER_CONTRIBUTION` és a [23.6](#236-aportar-i-retirar).
+
+Textos de les pantalles (US-32), en vermell sota el camp o sota el botó:
+
+| `code` | Pantalla | Text |
+|---|---|---|
+| `TOO_MANY_MEMBERS` | «Nova guardiola» | «Màxim 5 membres», el mateix de la cerca (criteri 1). Amb 4 convidats la pantalla ja no en deixa triar més, així que només surt si les dades han canviat. |
+| `INVALID_INVITEES` | «Nova guardiola» | «Les dades no són vàlides. Revisa-les i torna-ho a provar.» (ja existeix) |
+| `INVITATION_NOT_FOUND` | «Guardioles» | «Aquesta invitació ja no existeix.» (nou, P181), i la pantalla torna a carregar la llista |
+| `WITHDRAWAL_OVER_CONTRIBUTION` | «Retirar de <nom>» | «Només pots retirar el que has aportat (200,00 €).», amb `details.contributed` (criteri 6) |
+| `CREATOR_CANNOT_LEAVE` | — | No té text: a qui l'ha creada no li surt «Abandonar la guardiola» (`isCreator`, criteri 8) |
+| `INTERNAL_ERROR` | Totes | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix), i cap saldo canvia (criteri 10) |
+| `NETWORK_ERROR` (només frontend) | Totes | «No hi ha connexió amb el servidor. Torna-ho a provar.» (ja existeix), i cap saldo canvia (criteri 10) |
+
+Cada convidat triat surt a «Nova guardiola» amb «Convidat» i «×» (criteri 1), el mateix text per a tothom: l'API no sap el gènere de cap usuari, i el «Convidada» del mockup `US-32-crear` no compta (decisió del PO, 1/12). Amb «Compartida» activada i cap convidat, «Crear» queda desactivat i a sota surt «Convida almenys una persona.» (P179).
+
+### 23.11 Fora de l'abast
+
+- Eliminar una guardiola compartida: queda al backlog (decisió del PO, 26/11).
+- Convidar algú després de crear-la, treure un membre, o tornar a convidar qui ha rebutjat o abandonat.
+- Fer compartida una guardiola normal (US-32, casos especials).
+- L'aportació automàtica d'una guardiola compartida (US-32, casos especials).
+- Que qui l'ha creada l'abandoni o la passi a un altre membre.
+
+### 23.12 Model intern
+
+Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pendent de validar]** (P188)
+
+- **`Pot`** guanya `shared`, `False` per defecte. `user_id` continua sent qui l'ha creada.
+- **`PotMember`** (nou): `pot_id`, `user_id`, `status` (`pending` o `member`), `invited_at`, `joined_at` (`None` mentre és pendent) i `seq`, per a l'ordre de [23.2](#232-objecte-potmember). Qui crea una compartida hi és com a `member` des del principi. Rebutjar i abandonar esborren la fila.
+- **Historial.** Les entrades guanyen `user_id`, qui ha aportat o retirat. Les d'abans, i les del seed, són de qui va crear la guardiola, així que les guardioles normals no canvien.
+- `contributed` i `myContribution` es calculen, no es desen: són la suma amb signe de les entrades d'aquell usuari a l'historial de la guardiola. Com que abandonar escriu una retirada de tot el que s'havia aportat, les entrades de qui ha abandonat sumen `0`.
+- **Invariants:**
+  - el saldo d'una guardiola és la suma amb signe del seu historial (ja ho era) i, en una compartida, també la suma dels `contributed` dels membres;
+  - cap `contributed` és negatiu;
+  - una compartida té com a màxim 5 files de `PotMember`, i sempre la de qui l'ha creada.
+- **Un sol lloc per a cada regla.** El càlcul de `contributed` i el límit de retirada són en un sol mòdul, que fan servir la retirada, l'abandonament i les respostes (skill `middle-services`).
+- **Panys i transaccions.** Crear, acceptar, rebutjar, aportar, retirar i abandonar van dins del pany de l'aportació en memòria (`_CONTRIBUTION_LOCK`, [11.6](#116-model-intern)) i d'una transacció amb Firestore. Es valida tot abans d'escriure; si una escriptura falla a mig camí, es desfan les anteriors.
+- **Amb Firestore:**
+  - col·lecció `pot_members`, un document per guardiola i usuari amb l'id `<potId>_<userId>`, perquè dues acceptacions alhora no en facin dos;
+  - `GET /api/pots` llegeix les guardioles creades per l'usuari i les de `pot_members` on és `member`; les invitacions són les files `pending`;
+  - una entrada de `pot_movements` d'abans, sense `user_id`, es llegeix amb el de la guardiola, i un document de `pots` sense `shared`, amb `False`.
+- **XP** (P186). «Primera guardiola» (apartat 20.4 del contracte de la T23.1) només compta les guardioles que l'usuari ha creat, compartides incloses: ser membre d'una altra no la treu.
+- **Seed.** No hi ha cap guardiola compartida. Afegir-n'hi una canviaria els ids `pot-04` i `pmov-04` dels tests i dels exemples, i el `totalSaved` de l'usuari 1. Les proves creen la de l'exemple per l'API.
