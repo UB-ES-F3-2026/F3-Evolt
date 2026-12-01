@@ -205,6 +205,11 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Pressupostos (T35.1, docs/api.md §18.12): per (user_id, categoria), l'import de cada
+    # mes en què s'ha posat, canviat o tret (`None`). El seed no en té cap (P120).
+    budgets: dict[tuple[int, str], dict[str, int | None]] = field(default_factory=dict)
+    # Avisos de pressupost ja enviats, per (user_id, mes, categoria) (§18.8).
+    budget_notices: dict[tuple[int, str, str], frozenset[str]] = field(default_factory=dict)
 
 
 def _days_ago_at(now: datetime, days_ago: int, hhmm: str) -> datetime:
