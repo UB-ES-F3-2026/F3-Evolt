@@ -1,12 +1,20 @@
-"""Endpoints dels enviaments (T14.1 · US-14, docs/api.md §13.4 i §13.5)."""
+"""Endpoints dels enviaments (T14.1 · US-14, docs/api.md §13.4 i §13.5) i dels pagaments
+en divisa (T28.2 · US-28, §21.2 i §21.3)."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
+from pydantic.alias_generators import to_camel
 
-from app.models import now_madrid
-from app.repositories import AccountRepository, MovementRepository, OutboxRepository, UserRepository
+from app.models import MAIN_CURRENCY, now_madrid
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    OutboxRepository,
+    SubaccountRepository,
+    UserRepository,
+)
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
@@ -14,13 +22,19 @@ from app.routers.dependencies import (
     atomic,
     movement_repository,
     outbox_repository,
+    subaccount_repository,
     user_repository,
 )
 from app.routers.schemas import MovementResponse
+from app.routers.subaccounts import SubaccountResponse
 from app.routers.users import UserSummaryResponse
+from app.services.errors import VALIDATION_ERROR, ApiError
 from app.services.transfer_service import (
     MAX_DAILY_TRANSFER,
+    SOURCE_MAIN,
+    TransferQuote,
     TransferResult,
+    quote_transfer,
     remaining_today,
     send_money,
 )
@@ -32,30 +46,86 @@ MAX_CONCEPT_LENGTH = 140
 
 
 class TransferRequest(BaseModel):
-    """Cos de la petició: `{ toUserId, amount, concept? }`.
+    """Cos de la petició: `{ toUserId, amount, concept?, currency?, source?, expectedCharge? }`.
 
     `StrictInt` i `StrictStr` (P5): `"2000"`, `20.0` o `toUserId: 2` no es converteixen,
-    sinó que fallen i el handler respon `422 VALIDATION_ERROR`.
+    sinó que fallen i el handler respon `422 VALIDATION_ERROR`. Els tres últims camps són
+    dels pagaments en divisa (§21.3, pas 1).
     """
 
     to_user_id: StrictStr = Field(alias="toUserId")
     amount: StrictInt
     concept: StrictStr | None = Field(default=None, max_length=MAX_CONCEPT_LENGTH)
+    currency: StrictStr | None = None
+    source: Literal["subaccount", "main"] | None = None
+    expected_charge: StrictInt | None = Field(default=None, alias="expectedCharge")
+
+    @model_validator(mode="after")
+    def _currency_fields(self) -> "TransferRequest":
+        """Les regles de format de §21.3 (pas 1). Un ValueError aquí és VALIDATION_ERROR."""
+        in_euros = self.currency is None or self.currency == MAIN_CURRENCY
+        if in_euros:
+            if {"source", "expected_charge"} & self.model_fields_set:
+                raise ValueError("source i expectedCharge només van amb una divisa que no és EUR")
+            return self
+        if self.source is None:
+            raise ValueError("un pagament en divisa necessita source")
+        if self.source == SOURCE_MAIN and self.expected_charge is None:
+            raise ValueError("source main necessita expectedCharge")
+        return self
+
+    @property
+    def payment_currency(self) -> str:
+        return self.currency or MAIN_CURRENCY
 
 
 class TransferResponse(BaseModel):
-    """Cos de la resposta `201`: `{ balance, movement, recipient }`."""
+    """Cos de la resposta `201`: `{ balance, movement, recipient, from }` (§13.4 i §21.3)."""
+
+    model_config = ConfigDict(populate_by_name=True)
 
     balance: int
-    movement: MovementResponse
+    movement: MovementResponse | None
     recipient: UserSummaryResponse
+    from_account: SubaccountResponse = Field(alias="from")
 
     @classmethod
     def from_result(cls, result: TransferResult) -> "TransferResponse":
         return cls(
             balance=result.balance,
-            movement=MovementResponse.from_movement(result.movement),
+            movement=MovementResponse.from_movement(result.movement) if result.movement is not None else None,
             recipient=UserSummaryResponse.from_summary(result.recipient),
+            from_account=SubaccountResponse.from_account(result.from_account),
+        )
+
+
+class TransferQuoteResponse(BaseModel):
+    """Cos de `GET /api/transfers/quote` (§21.2), amb les claus en camelCase."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    currency: str
+    amount: int
+    rate_bps: int
+    eur_amount: int
+    source: str | None
+    subaccount_balance: int
+    commission: int
+    charge: int
+    premium: None
+
+    @classmethod
+    def from_quote(cls, quote: TransferQuote) -> "TransferQuoteResponse":
+        return cls(
+            currency=quote.currency,
+            amount=quote.amount,
+            rate_bps=quote.rate_bps,
+            eur_amount=quote.eur_amount,
+            source=quote.source,
+            subaccount_balance=quote.subaccount_balance,
+            commission=quote.commission,
+            charge=quote.charge,
+            premium=quote.premium,
         )
 
 
@@ -66,7 +136,7 @@ class TransferLimitResponse(BaseModel):
     remainingToday: int
 
 
-@router.post("/transfers", status_code=status.HTTP_201_CREATED)
+@router.post("/transfers", status_code=status.HTTP_201_CREATED, response_model_by_alias=True)
 def create_transfer(
     body: TransferRequest,
     user_id: Annotated[int, Depends(current_user_id)],
@@ -74,13 +144,41 @@ def create_transfer(
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> TransferResponse:
-    # Tot o res: les validacions i les sis escriptures (§13.9).
+    # Tot o res: les validacions i les escriptures (§13.9 i §21.3).
     result = run.run(
-        lambda: send_money(user_id, body.to_user_id, body.amount, body.concept, users, accounts, movements, outbox)
+        lambda: send_money(
+            user_id,
+            body.to_user_id,
+            body.amount,
+            body.concept,
+            users,
+            accounts,
+            movements,
+            outbox,
+            subaccounts,
+            currency=body.payment_currency,
+            source=body.source if body.currency not in (None, MAIN_CURRENCY) else None,
+        )
     )
     return TransferResponse.from_result(result)
+
+
+@router.get("/transfers/quote")
+def get_transfer_quote(
+    currency: str,
+    amount: int,
+    user_id: Annotated[int, Depends(current_user_id)],
+    accounts: Annotated[AccountRepository, Depends(account_repository)],
+    subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
+) -> TransferQuoteResponse:
+    # Sense `currency` o `amount`, o amb un `amount` que no és enter, FastAPI ja respon
+    # VALIDATION_ERROR. L'EUR no té quote: és un enviament de §13.4 (§21.2).
+    if currency == MAIN_CURRENCY:
+        raise ApiError(VALIDATION_ERROR)
+    return TransferQuoteResponse.from_quote(quote_transfer(user_id, currency, amount, accounts, subaccounts))
 
 
 @router.get("/transfers/limit")
@@ -88,6 +186,7 @@ def get_transfer_limit(
     user_id: Annotated[int, Depends(current_user_id)],
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
+    subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
 ) -> TransferLimitResponse:
-    left = remaining_today(user_id, accounts, movements, now_madrid())
+    left = remaining_today(user_id, accounts, movements, subaccounts, now_madrid())
     return TransferLimitResponse(dailyLimit=MAX_DAILY_TRANSFER, remainingToday=left)
