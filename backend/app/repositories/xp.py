@@ -75,3 +75,11 @@ class XpRepository:
                 entry.reversed = reversed_
                 return
         raise KeyError(entry_id)
+
+    def set_notified(self, entry_id: str, notified: bool) -> None:
+        """Marca (o desmarca, per desfer) una entrada `budget_month` com a avisada (T24.1, P141)."""
+        for entry in self._seed.xp_entries:
+            if entry.id == entry_id:
+                entry.notified = notified
+                return
+        raise KeyError(entry_id)
