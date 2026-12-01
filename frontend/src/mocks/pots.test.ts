@@ -54,7 +54,7 @@ describe('mockCreatePot (docs/api.md §9.3)', () => {
   })
 
   it('creates the pot with balance 0, the trimmed name and the default colour, using the next id', () => {
-    const pot = mockCreatePot({ name: '  Viatge  ', target: 30000 })
+    const { pot } = mockCreatePot({ name: '  Viatge  ', target: 30000 })
 
     // The errors above did not use any id (P-15).
     expect(pot).toEqual({
@@ -70,7 +70,7 @@ describe('mockCreatePot (docs/api.md §9.3)', () => {
   })
 
   it('creates a pot without target, with the chosen colour', () => {
-    const pot = mockCreatePot({ name: 'Fons', color: 'teal' })
+    const { pot } = mockCreatePot({ name: 'Fons', color: 'teal' })
 
     expect(pot).toMatchObject({ id: 'pot-05', target: null, color: 'teal', percentage: null, goalStatus: null })
   })
@@ -160,7 +160,7 @@ describe('mockContribute (docs/api.md §9.4)', () => {
   })
 
   it('caps below the target at 99 %: 7999 of 8000 is 99 and in_progress (docs/api.md §11.1, US-20)', () => {
-    const pot = mockCreatePot({ name: 'Just sota', target: 8000 })
+    const { pot } = mockCreatePot({ name: 'Just sota', target: 8000 })
     const result = mockContribute(pot.id, { amount: 7999 })
 
     // 7999 of 8000 is 99.98 %, but a bar that says 100 % would also say the goal is reached.
@@ -168,7 +168,7 @@ describe('mockContribute (docs/api.md §9.4)', () => {
   })
 
   it('keeps the real value above the target: 125 and achieved (docs/api.md §11.1, US-20)', () => {
-    const pot = mockCreatePot({ name: 'De sobres', target: 8000 })
+    const { pot } = mockCreatePot({ name: 'De sobres', target: 8000 })
     const result = mockContribute(pot.id, { amount: 10000 })
 
     expect(result.pot).toMatchObject({ balance: 10000, percentage: 125, goalStatus: 'achieved' })

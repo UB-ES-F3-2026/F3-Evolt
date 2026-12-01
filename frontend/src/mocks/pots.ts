@@ -12,6 +12,7 @@ import {
   type ContributionJson,
   type GoalStatus,
   type PotColor,
+  type PotCreatedJson,
   type PotJson,
   type PotMovementJson,
   type PotMovementsJson,
@@ -102,7 +103,7 @@ export function mockTotalSaved(): number {
  * body format → INVALID_POT_NAME → INVALID_TARGET. An error creates nothing and
  * uses no id.
  */
-export function mockCreatePot(body: { name?: unknown; target?: unknown; color?: unknown }): PotJson {
+export function mockCreatePot(body: { name?: unknown; target?: unknown; color?: unknown }): PotCreatedJson {
   const { name, target = null, color = null } = body
 
   if (typeof name !== 'string' || !isTargetFormat(target) || !isColorFormat(color)) {
@@ -123,7 +124,9 @@ export function mockCreatePot(body: { name?: unknown; target?: unknown; color?: 
     color: color ?? DEFAULT_POT_COLOR,
   }
   pots.push(pot)
-  return withProgress(pot)
+  // Since T23.2 the backend answers `{ pot, xp }` (docs/api.md §20.8). The `xp` key and
+  // its mock come with the XP notices (T23.3); nothing reads it yet.
+  return { pot: withProgress(pot) }
 }
 
 /** A strict JSON integer, or nothing: `"300"` and `300.5` are format errors (P5). */

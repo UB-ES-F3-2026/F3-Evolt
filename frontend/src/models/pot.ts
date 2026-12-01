@@ -66,6 +66,14 @@ export interface PotsJson {
   items: PotJson[]
 }
 
+/**
+ * POST /api/pots answer since T23.2 (docs/api.md §20.8, P136): `{ pot, xp }` instead of
+ * the pot alone. Only `pot` is read for now; the XP notices and their `xp` type are T23.3.
+ */
+export interface PotCreatedJson {
+  pot: PotJson
+}
+
 /** POST /api/pots body (docs/api.md §9.3). `target` in cents, null for a pot without one. */
 export interface CreatePotRequest {
   name: string
