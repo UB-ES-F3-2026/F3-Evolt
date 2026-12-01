@@ -38,6 +38,7 @@ from app.models import (
     TYPE_EXPENSE,
     TYPE_INCOME,
     Account,
+    AutoContribution,
     MoneyRequest,
     Movement,
     MovementReport,
@@ -205,6 +206,9 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
+    # té cap.
+    auto_contributions: list[AutoContribution] = field(default_factory=list)
 
 
 def _days_ago_at(now: datetime, days_ago: int, hhmm: str) -> datetime:

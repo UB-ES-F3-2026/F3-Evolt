@@ -53,6 +53,8 @@ SELF_REQUEST = "SELF_REQUEST"
 INVALID_CONCEPT = "INVALID_CONCEPT"
 REQUEST_NOT_FOUND = "REQUEST_NOT_FOUND"
 REQUEST_NOT_PENDING = "REQUEST_NOT_PENDING"
+# Aportació automàtica (docs/api.md §5 i §19.9).
+AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -93,6 +95,7 @@ ERROR_STATUS: dict[str, int] = {
     INVALID_CONCEPT: 422,
     REQUEST_NOT_FOUND: 404,
     REQUEST_NOT_PENDING: 422,
+    AUTO_CONTRIBUTION_EXISTS: 409,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -143,6 +146,7 @@ ERROR_MESSAGES: dict[str, str] = {
     INVALID_CONCEPT: "El concepte ha de tenir entre 1 i 140 caràcters.",
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",
     REQUEST_NOT_PENDING: "Només es poden cancel·lar les sol·licituds pendents.",
+    AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
 }
 
 

@@ -20,6 +20,7 @@ from google.cloud import firestore
 from app.data.seed import SeedData, build_seed
 from app.repositories.firestore import _tx
 from app.repositories.firestore.account import ACCOUNTS, account_to_dict
+from app.repositories.firestore.auto_contribution import AUTO_CONTRIBUTIONS
 from app.repositories.firestore.money_request import MONEY_REQUEST_COUNTER, MONEY_REQUESTS, money_request_to_dict
 from app.repositories.firestore.movement import MOVEMENTS, NUMBER_COUNTER, SEQ_COUNTER, movement_to_dict
 from app.repositories.firestore.movement_report import MOVEMENT_REPORTS, REPORT_COUNTER
@@ -68,6 +69,7 @@ COLLECTIONS = (
     PASSWORD_RESET_TOKENS,
     SUBACCOUNTS,
     SUBACCOUNT_MOVEMENTS,
+    AUTO_CONTRIBUTIONS,
     _tx.COUNTERS,
 )
 
