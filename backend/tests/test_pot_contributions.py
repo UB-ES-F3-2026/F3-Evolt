@@ -16,7 +16,14 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.main import create_app
 from app.models import KIND_OTHER, MADRID_TZ, TYPE_INCOME, PotMovement
-from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.repositories import (
+    AccountRepository,
+    AutoContributionRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+)
 from app.services.errors import INSUFFICIENT_BALANCE, ApiError
 from app.services.pot_service import contribute
 
@@ -38,6 +45,11 @@ def _balance(client: TestClient, user_id: int = DEMO_USER_ID) -> int:
 
 def _pot_balance(client: TestClient, pot_id: str) -> int:
     return next(pot.balance for pot in _seed(client).pots if pot.id == pot_id)
+
+
+def _more(seed: SeedData) -> tuple:
+    """Els repositoris que l'aportació fa servir per pausar l'automàtica (T21.2, §19.7)."""
+    return UserRepository(seed), AutoContributionRepository(seed), OutboxRepository(seed)
 
 
 def _contribute(client: TestClient, pot_id: str, amount, headers: dict[str, str] | None = None):
@@ -112,6 +124,9 @@ def test_contribution_uses_the_given_moment() -> None:
         AccountRepository(seed),
         pots,
         MovementRepository(seed),
+        UserRepository(seed),
+        AutoContributionRepository(seed),
+        OutboxRepository(seed),
         now=NOW,
     )
 
@@ -122,7 +137,7 @@ def test_contribution_uses_the_given_moment() -> None:
 def test_response_keeps_the_balance_of_this_contribution() -> None:
     # La guardiola del resultat és una còpia: una altra aportació no la canvia.
     seed = build_seed(now=NOW)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed), *_more(seed))
 
     first = contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
@@ -263,7 +278,7 @@ def test_entries_with_the_same_date_show_the_latest_first() -> None:
     # Desempat de la P4: dues aportacions al mateix segon.
     seed = build_seed(now=NOW)
     pots = PotRepository(seed)
-    repositories = (AccountRepository(seed), pots, MovementRepository(seed))
+    repositories = (AccountRepository(seed), pots, MovementRepository(seed), *_more(seed))
 
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 200, *repositories, now=NOW)
@@ -471,6 +486,9 @@ def test_two_contributions_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPat
                 AccountRepository(seed),
                 PotRepository(seed),
                 MovementRepository(seed),
+                UserRepository(seed),
+                AutoContributionRepository(seed),
+                OutboxRepository(seed),
                 now=NOW,
             )
             outcomes.append("ok")

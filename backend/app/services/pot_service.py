@@ -28,6 +28,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from app.models import (
+    AUTO_ACTIVE,
     DEFAULT_POT_COLOR,
     KIND_OTHER,
     POT_CONTRIBUTION_CONCEPT,
@@ -40,7 +41,15 @@ from app.models import (
     PotMovement,
     now_madrid,
 )
-from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.repositories import (
+    AccountRepository,
+    AutoContributionRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+)
+from app.services.auto_schedule import pause_for_goal, reaches_goal
 from app.services.errors import (
     INSUFFICIENT_BALANCE,
     INSUFFICIENT_POT_BALANCE,
@@ -67,6 +76,25 @@ class ContributionResult:
     balance: int
     pot: Pot
     movement: Movement
+
+
+@dataclass(frozen=True)
+class ContributionWrite:
+    """Una aportació a punt d'escriure, amb els saldos d'abans de començar.
+
+    La fan servir l'aportació manual (§9.4) i l'automàtica (§19.6), que només canvien el
+    concepte i la data.
+    """
+
+    user_id: int
+    account_id: int
+    previous_balance: int
+    pot_id: str
+    previous_pot_balance: int
+    amount: int
+    date: datetime
+    movement_concept: str
+    entry_concept: str
 
 
 @dataclass(frozen=True)
@@ -120,11 +148,15 @@ def contribute(
     accounts: AccountRepository,
     pots: PotRepository,
     movements: MovementRepository,
+    users: UserRepository,
+    autos: AutoContributionRepository,
+    outbox: OutboxRepository,
     now: datetime | None = None,
 ) -> ContributionResult:
     """Passa `amount` cèntims del compte principal a una guardiola (§9.4).
 
-    `now` permet fixar el moment als tests. Aportar no dona XP en aquest sprint.
+    Si arriba a l'objectiu i la guardiola té una aportació automàtica activa, aquesta es
+    pausa, dins de la mateixa operació (§19.7). `now` permet fixar el moment als tests.
     """
     with _POT_MONEY_LOCK:
         pot = pots.get_by_user(user_id, pot_id)
@@ -144,32 +176,29 @@ def contribute(
         previous_balance = account.balance
         previous_pot_balance = pot.balance
         date = now or now_madrid()
+        # Es decideix abans d'escriure: en memòria, `pot` és l'objecte viu.
+        auto = autos.get(pot.id)
+        pause = auto is not None and auto.status == AUTO_ACTIVE and reaches_goal(pot, previous_pot_balance + amount)
+        user = users.get(user_id) if pause else None
+        write = ContributionWrite(
+            user_id=user_id,
+            account_id=account.id,
+            previous_balance=previous_balance,
+            pot_id=pot.id,
+            previous_pot_balance=previous_pot_balance,
+            amount=amount,
+            date=date,
+            movement_concept=f"{POT_CONTRIBUTION_CONCEPT} a {pot.name}",
+            entry_concept=POT_CONTRIBUTION_CONCEPT,
+        )
 
         # Cada escriptura feta deixa aquí com es desfà. Si una falla, es desfan les
         # anteriors, de l'última a la primera, abans de deixar sortir l'error.
         undo: list[Callable[[], None]] = []
         try:
-            movement = movements.add(
-                account_id=account.id,
-                amount=amount,
-                concept=f"{POT_CONTRIBUTION_CONCEPT} a {pot.name}",
-                date=date,
-                type=TYPE_EXPENSE,
-                icon=SAVINGS_ICON,
-                kind=KIND_OTHER,
-            )
-            undo.append(lambda: movements.remove(movement))
-            entry = pots.add_movement(
-                pot_id=pot.id,
-                amount=amount,
-                concept=POT_CONTRIBUTION_CONCEPT,
-                date=date,
-                type=TYPE_INCOME,
-            )
-            undo.append(lambda: pots.remove_movement(entry))
-            accounts.set_balance(user_id, previous_balance - amount)
-            undo.append(lambda: accounts.set_balance(user_id, previous_balance))
-            pots.set_balance(pot.id, previous_pot_balance + amount)
+            movement = write_contribution(write, accounts, pots, movements, undo)
+            if pause and auto is not None and user is not None:
+                pause_for_goal(auto, user, pot.name, date, autos, outbox, undo)
         except Exception:
             for undo_write in reversed(undo):
                 undo_write()
@@ -183,6 +212,50 @@ def contribute(
             pot=replace(pot, balance=previous_pot_balance + amount),
             movement=movement,
         )
+
+
+def write_contribution(
+    write: ContributionWrite,
+    accounts: AccountRepository,
+    pots: PotRepository,
+    movements: MovementRepository,
+    undo: list[Callable[[], None]],
+) -> Movement:
+    """Les quatre escriptures d'una aportació (§9.4): el moviment, l'entrada de l'historial i
+    els dos saldos.
+
+    Cada escriptura deixa a `undo` com es desfà: qui crida les desfà totes si després en
+    falla una, també una de les seves. Qui crida té el pany i ja ho ha validat tot.
+    """
+    movement = movements.add(
+        account_id=write.account_id,
+        amount=write.amount,
+        concept=write.movement_concept,
+        date=write.date,
+        type=TYPE_EXPENSE,
+        icon=SAVINGS_ICON,
+        kind=KIND_OTHER,
+    )
+    undo.append(lambda: movements.remove(movement))
+    entry = pots.add_movement(
+        pot_id=write.pot_id,
+        amount=write.amount,
+        concept=write.entry_concept,
+        date=write.date,
+        type=TYPE_INCOME,
+    )
+    undo.append(lambda: pots.remove_movement(entry))
+    accounts.set_balance(write.user_id, write.previous_balance - write.amount)
+    undo.append(lambda: accounts.set_balance(write.user_id, write.previous_balance))
+    pots.set_balance(write.pot_id, write.previous_pot_balance + write.amount)
+    undo.append(lambda: pots.set_balance(write.pot_id, write.previous_pot_balance))
+    return movement
+
+
+def money_lock() -> threading.Lock:
+    """El pany de les operacions que mouen diners d'una guardiola, per a l'aportació
+    automàtica (§19.11): s'aplica una darrere l'altra amb les manuals i les retirades."""
+    return _POT_MONEY_LOCK
 
 
 def withdraw(

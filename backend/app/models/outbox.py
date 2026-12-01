@@ -17,6 +17,8 @@ MESSAGE_TRANSFER_SENT = "transfer_sent"  # T14.2, §13.7
 MESSAGE_TRANSFER_RECEIVED = "transfer_received"  # T14.2, §13.7
 MESSAGE_MONEY_REQUEST = "money_request"  # T15.2
 MESSAGE_INCOMING_TRANSFER = "incoming_transfer"  # T12.2, §16.4
+MESSAGE_AUTO_CONTRIBUTION_FAILED = "auto_contribution_failed"  # T21.2, §19.8
+MESSAGE_AUTO_CONTRIBUTION_PAUSED = "auto_contribution_paused"  # T21.2, §19.8
 MESSAGE_TYPES = frozenset(
     {
         MESSAGE_VERIFICATION_CODE,
@@ -26,6 +28,8 @@ MESSAGE_TYPES = frozenset(
         MESSAGE_TRANSFER_RECEIVED,
         MESSAGE_MONEY_REQUEST,
         MESSAGE_INCOMING_TRANSFER,
+        MESSAGE_AUTO_CONTRIBUTION_FAILED,
+        MESSAGE_AUTO_CONTRIBUTION_PAUSED,
     }
 )
 
