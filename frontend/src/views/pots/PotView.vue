@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { PiggyBank } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
+import AutoContributionCard from '@/components/AutoContributionCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
@@ -13,7 +14,8 @@ import { usePotViewModel } from '@/viewmodels/pots/usePotViewModel'
 
 const props = defineProps<{ potId: string }>()
 
-const { pot, history, title, hasHistory, canWithdraw, isLoading, error, load } = usePotViewModel(props.potId)
+const { pot, history, autoContribution, title, hasHistory, canWithdraw, isLoading, error, load } =
+  usePotViewModel(props.potId)
 const { isHidden } = useBalanceVisibility()
 
 // Every visit reloads, so a contribution or a withdrawal shows up when coming back.
@@ -57,6 +59,9 @@ onMounted(load)
           <button v-else type="button" class="action withdraw" disabled>Retirar</button>
         </div>
       </section>
+
+      <!-- Its own card under the actions, as the US-21 mockups draw it. -->
+      <AutoContributionCard :pot-id="pot.id" :auto-contribution="autoContribution" />
 
       <section class="card">
         <h2 class="label">Historial</h2>
