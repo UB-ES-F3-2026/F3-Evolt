@@ -22,6 +22,7 @@ Contracte compartit entre el backend (FastAPI) i el frontend per a les històrie
 12. [Multidivisa: subcomptes i canvi (US-25, US-26 i US-27)](#12-multidivisa-subcomptes-i-canvi-us-25-us-26-i-us-27)
 13. [Pagaments: cercar usuaris i enviar diners (US-13 i US-14)](#13-pagaments-cercar-usuaris-i-enviar-diners-us-13-i-us-14)
 14. [Sol·licituds de diners (US-15)](#14-sol·licituds-de-diners-us-15)
+21. [Pagaments en divisa i client premium (US-28, US-42 i US-29)](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29)
 
 ---
 
@@ -183,6 +184,9 @@ Exemple:
 | `POST /api/money-requests` | `201` | US-15 · [14.2](#142-post-apimoney-requests) |
 | `GET /api/money-requests` | `200` | US-15 · [14.3](#143-get-apimoney-requests) |
 | `POST /api/money-requests/{requestId}/cancel` | `200` | US-15 · [14.4](#144-post-apimoney-requestsrequestidcancel) |
+| `GET /api/transfers/quote` | `200` | US-28 i US-42 · [21.2](#212-get-apitransfersquote) |
+| `POST /api/transfers` amb `currency` | `201` | US-28 i US-42 · [21.3](#213-post-apitransfers-amb-divisa) |
+| `GET /api/exchanges/quote` | `200` | US-29 · [21.8](#218-get-apiexchangesquote) |
 
 A partir de la T03.1, `GET /api/home`, `GET /api/movements` i `POST /api/topups` són **rutes protegides**: necessiten una sessió ([apartat 8.2](#82-sessió)).
 
@@ -618,6 +622,15 @@ Codis de les sol·licituds (Sprint 2, [apartat 14](#14-sol·licituds-de-diners-u
 
 `RECIPIENT_NOT_FOUND`, `INVALID_AMOUNT` i `AMOUNT_OVER_LIMIT` (amb el límit d'1.000.000,00 €) també surten a `POST /api/money-requests`.
 
+Codis dels pagaments en divisa (Sprint 3, [apartat 21](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29)):
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `INSUFFICIENT_SUBACCOUNT_BALANCE` | 422 | Un pagament des del subcompte supera el seu saldo ([21.3](#213-post-apitransfers-amb-divisa)) | `{ currency }` |
+| `QUOTE_CHANGED` | 409 | El càrrec d'un pagament des dels euros ja no és el que es va confirmar ([21.3](#213-post-apitransfers-amb-divisa)) | `{ quote }` |
+
+`VALIDATION_ERROR`, `SUBACCOUNT_NOT_FOUND`, `INVALID_AMOUNT`, `INSUFFICIENT_BALANCE` i `TRANSFER_LIMIT_EXCEEDED` també surten als pagaments en divisa.
+
 ### Exemples
 
 `INVALID_AMOUNT`:
@@ -691,7 +704,7 @@ Aquest apartat és per al backend. El frontend no en depèn.
 
 ## 7. Propostes del contracte
 
-Totes les propostes d'aquesta llista estan acceptades: es van validar en aprovar-se la PR que les proposava. Les noves continuen a partir de la P86 i porten la marca fins que s'aproven.
+Totes les propostes d'aquesta llista estan acceptades: es van validar en aprovar-se la PR que les proposava. Les noves continuen a partir de la P162 i porten la marca fins que s'aproven.
 
 Propostes de l'Sprint 0 (PR #29):
 
@@ -817,6 +830,26 @@ Propostes de les sol·licituds (T15.1, US-15, PR #238):
 | P81 | [14.5](#145-caducitat) | La caducitat es compta per dies naturals de Madrid: `expiresAt` són les 00:00 del setè dia després del de creació, i `expired` es calcula en llegir. |
 | P82 | [14.6](#146-avís-a-la-bústia-simulada) | L'avís al destinatari és un missatge `money_request` a la bústia simulada. |
 | P83 | [14.8](#148-model-intern) | Seed: l'usuari 1 té una sol·licitud caducada a Huabin i una de pendent a Alicia. |
+
+Propostes dels pagaments en divisa i el client premium (T28.1, US-28, US-42 i US-29). Comencen a la P147, segons el repartiment de numeració de l'equip del 28/11 (P86–P106 de les sol·licituds rebudes, les dades del compte i les despeses dividides; P107–P120, categories; P121–P132, aportació automàtica; P133–P146, XP):
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P147 | [21](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29) | Els pagaments en divisa fan servir la taula fixa de 12.1 (`USD` `9123`), no l'«1 € = 1,10 $» dels exemples de la US-28 i la US-42: 20,00 $ → 18,25 € i 150,00 $ → 138,90 €. |
+| P148 | [21.1](#211-origen-dun-pagament-en-divisa) | L'import en euros d'un pagament en divisa és `arrodonir(amount × rateBps / 10000)`, i la comissió des dels euros, `max(arrodonir(eurAmount × 150 / 10000), 50)`. |
+| P149 | [21.1](#211-origen-dun-pagament-en-divisa) | La pantalla tria l'origen (`subaccount` o `main`) i l'envia; el servidor mai no canvia d'origen pel seu compte. |
+| P150 | [21.2](#212-get-apitransfersquote) | `GET /api/transfers/quote?currency&amount` → `{ currency, amount, rateBps, eurAmount, source, subaccountBalance, commission, charge, premium }`. |
+| P151 | [21.3](#213-post-apitransfers-amb-divisa) | `POST /api/transfers` accepta `currency`, `source` i `expectedCharge`, i la resposta guanya `from` (el compte d'origen); `movement` és `null` si es paga des del subcompte. |
+| P152 | [21.3](#213-post-apitransfers-amb-divisa) | Ordre de les validacions: format → `RECIPIENT_NOT_FOUND` → `SELF_TRANSFER` → `SUBACCOUNT_NOT_FOUND` → `INVALID_AMOUNT` → saldo de l'origen → `TRANSFER_LIMIT_EXCEEDED` → `QUOTE_CHANGED`. |
+| P153 | [21.4](#214-qui-rep-i-moviments) | Les entrades de l'historial d'un subcompte guanyen `counterparty` (`null` als canvis). |
+| P154 | [21.4](#214-qui-rep-i-moviments) | `Movement` guanya `fx` (`{ currency, amount, rateBps }`) i `commission`, `null` als moviments d'abans; les entrades d'historial de l'origen d'un canvi guanyen `commission`. |
+| P155 | [21.5](#215-límit-diari-en-euros) | El límit diari d'enviament suma l'`eurAmount` dels pagaments en divisa, sense la comissió. |
+| P156 | [21.6](#216-avisos-a-la-bústia-simulada) | Els avisos `transfer_sent` i `transfer_received` porten l'import en la divisa del pagament, també si qui rep el rep en euros. |
+| P157 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | El límit premium compta l'import en euros sencer de cada canvi i pagament des dels euros; la comissió de la part que el passa té el mínim de l'origen. |
+| P158 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | L'objecte `premium` és `{ monthlyLimit, remainingThisMonth, overLimit }`, amb el que queda després de l'operació (mai menys de `0`). |
+| P159 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | Seed: usuari 9 «Client premium» (`premium@evolt.test`, `@premium`) amb 10.000,00 €; els usuaris 1 a 8 són estàndard. `User` guanya `plan`. |
+| P160 | [21.8](#218-get-apiexchangesquote) | `GET /api/exchanges/quote` dona el resum del canvi amb la comissió del premium; `POST /api/exchanges` aplica el que toca sense error i la resposta guanya `premium`. |
+| P161 | [21.9](#219-errors) | Codis nous `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, amb `details.currency`) i `QUOTE_CHANGED` (`409`, amb `details.quote`). |
 
 ---
 
@@ -2541,7 +2574,7 @@ Exemple amb el canvi de la US-27:
 ### 12.9 Fora de l'abast
 
 - **Aportar a un subcompte:** aquest sprint no hi ha botó «Aportar» (decisió del PO a la US-26). Un subcompte només s'omple i es buida amb un canvi, i no hi ha cap ruta `POST /api/subaccounts/{subaccountId}/topups`.
-- Els pagaments en divisa (US-28) i el canvi sense comissió (US-29).
+- Els pagaments en divisa (US-28 i US-42) i el canvi sense comissió (US-29): són a l'[apartat 21](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29).
 - Tipus de canvi variables o d'una API externa.
 
 ### 12.10 Errors
@@ -3116,3 +3149,286 @@ Aquest apartat és per al backend. El frontend no en depèn.
   | `req-02` | Alicia (`usr-03`) | 25,00 € (`2500`) | El sopar de divendres | ahir, 19:30 | `pending` |
 
   Les dates són relatives a avui, com les dels moviments del seed. Una sol·licitud nova és, per tant, `req-03`.
+
+---
+
+## 21. Pagaments en divisa i client premium (US-28, US-42 i US-29)
+
+Enviar diners a un altre usuari en una divisa, des del subcompte d'aquella divisa (US-28) o des dels euros (US-42), i el límit mensual sense comissió del client premium (US-29). Tasca: T28.1 (issue #310). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-28.md`, `US-42.md` i `US-29.md`); les proves d'acceptació, a [`docs/proves-multidivisa.md`](proves-multidivisa.md#us-28--pagar-en-divisa-des-del-subcompte).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T28.2 (backend) | [21.2](#212-get-apitransfersquote) sense el premium, [21.3](#213-post-apitransfers-amb-divisa) amb `source: "subaccount"`, la recepció de [21.4](#214-qui-rep-i-moviments), el límit de [21.5](#215-límit-diari-en-euros) i els avisos de [21.6](#216-avisos-a-la-bústia-simulada) |
+| T42.1 (backend) | [21.3](#213-post-apitransfers-amb-divisa) amb `source: "main"`: la comissió, `QUOTE_CHANGED` i el camp `fx` del moviment ([21.4](#214-qui-rep-i-moviments)) |
+| T29.1 (backend) | El client premium del seed, el límit mensual de [21.7](#217-límit-mensual-sense-comissió-del-client-premium), [21.8](#218-get-apiexchangesquote) i la comissió als moviments dels canvis ([21.4](#214-qui-rep-i-moviments)) |
+| T28.3, T42.2 i T29.2 (frontend) | El selector «Divisa» d'«Enviar», els dos «Confirmar» i el resum del canvi, que criden [21.2](#212-get-apitransfersquote), [21.3](#213-post-apitransfers-amb-divisa) i [21.8](#218-get-apiexchangesquote) |
+
+Tot és com a l'[apartat 12](#12-multidivisa-subcomptes-i-canvi-us-25-us-26-i-us-27) i a l'[apartat 13](#13-pagaments-cercar-usuaris-i-enviar-diners-us-13-i-us-14): rutes protegides ([8.2](#82-sessió)), imports enters en la unitat menor de cada divisa, els tipus fixos de [12.1](#121-divises-i-tipus-de-canvi) i el càlcul amb enters (`arrodonir(n / d)`, la meitat cap amunt).
+
+Els exemples parteixen de l'usuari 1 després del canvi de la US-27 (CV-01): el compte principal amb `369371` (3.693,71 €) i el subcompte en dòlars `sub-01` amb `10961` (109,61 $), el saldo que surt al criteri 1 de la US-28. El destinatari és l'Izan (`usr-05`), que no té cap subcompte. Les dates d'exemple són del 28/11/2026 (`+01:00`).
+
+> **Tipus de canvi dels exemples de les històries.** La US-28 i la US-42 calculen amb «1 € = 1,10 $» (20,00 $ → 18,18 €; 150,00 $ → 136,36 € + 2,05 € = 138,41 €). La taula fixa de [12.1](#121-divises-i-tipus-de-canvi), la que ja fan servir el backend i el frontend de la US-25 i la US-27, diu `USD` `9123` (1 $ = 0,9123 €, és a dir, 1 € ≈ 1,0961 $). Aquest apartat fa servir la taula de 12.1 i dona les xifres que en surten: 20,00 $ → 18,25 € i 150,00 $ → 136,85 € + 2,05 € = 138,90 €. La pantalla pot continuar escrivint «1 € = 1,10 $», arrodonit a dos decimals, com ja fa al resum del canvi (CVP-05). Canviar el tipus de l'USD a 1,10 exacte trencaria els exemples i els tests de la US-25 i la US-27 (109,61 $, 1.540,20 €…). El PO ho va confirmar a la PR #381: es manté la taula fixa. **[PROPOSTA — pendent de validar]** (P147)
+
+### 21.1 Origen d'un pagament en divisa
+
+Un pagament en divisa és un enviament de la US-14 amb una divisa triada (US-28). Sempre es cobra d'**un sol origen**, mai dels dos alhora (US-28 i US-42):
+
+| `source` | Història | D'on surten els diners | Comissió | Compta per al límit premium |
+|---|---|---|---|---|
+| `"subaccount"` | US-28 | El subcompte de la divisa, l'import exacte | Cap | No (US-29) |
+| `"main"` | US-42 | El compte en euros: l'import convertit més la comissió | La de la US-27, o la de [21.7](#217-límit-mensual-sense-comissió-del-client-premium) per al premium | Sí |
+
+- **Import en euros** (`eurAmount`) d'un import `amount` en la divisa `D`: `arrodonir(amount × rateBps[D] / 10000)`, la mateixa conversió que el total de [12.1](#121-divises-i-tipus-de-canvi). 20,00 $ → `1825`; 150,00 $ → `13685`. **[PROPOSTA — pendent de validar]** (P148)
+- **Comissió** d'un pagament des dels euros, en cèntims d'euro: `max(arrodonir(eurAmount × 150 / 10000), 50)`, la regla de [12.7](#127-post-apiexchanges) amb l'EUR com a origen. 150,00 $ → `205` (2,05 €), i el càrrec és `13685 + 205 = 13890` («Se't descomptaran 138,90 €»).
+- La pantalla tria l'origen amb la resposta de [21.2](#212-get-apitransfersquote) i l'envia a [21.3](#213-post-apitransfers-amb-divisa). El servidor no canvia mai d'origen pel seu compte: si l'origen triat ja no en té prou, respon l'error i no envia res (US-28, criteri 9). **[PROPOSTA — pendent de validar]** (P149)
+- Amb `source: "main"`, el servidor no comprova si el subcompte en tenia prou: només que l'origen triat en té prou.
+- Amb `currency: "EUR"` (o sense `currency`), l'enviament és el de [13.4](#134-post-apitransfers), sense cap canvi.
+
+### 21.2 `GET /api/transfers/quote`
+
+Les xifres de «Enviar» i «Confirmar» d'un pagament en divisa, calculades pel servidor (US-42, criteri 7). No canvia res. **[PROPOSTA — pendent de validar]** (P150)
+
+**Paràmetres de consulta:** `currency` (codi de [12.1](#121-divises-i-tipus-de-canvi), diferent d'`EUR`) i `amount` (enter `> 0`, en la unitat menor de la divisa).
+
+**Resposta `200`:** `{ currency, amount, rateBps, eurAmount, source, subaccountBalance, commission, charge, premium }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `currency` | string | La divisa. |
+| `amount` | integer | L'import, en la unitat menor de la divisa. |
+| `rateBps` | integer | El tipus de la divisa ([12.1](#121-divises-i-tipus-de-canvi)). La pantalla el fa servir per a «1 € = … $». |
+| `eurAmount` | integer | L'import en euros ([21.1](#211-origen-dun-pagament-en-divisa)), en cèntims. És el que compta per al límit diari ([21.5](#215-límit-diari-en-euros)). |
+| `source` | `"subaccount"` \| `"main"` \| `null` | L'origen que toca: `"subaccount"` si el subcompte en té prou; si no, `"main"` si el compte en euros té prou per al `charge`; si no, `null` («No tens prou saldo.», US-42 criteri 2). |
+| `subaccountBalance` | integer | El saldo del subcompte de la divisa, per a «Saldo en USD: 109,61 $» (US-28, criteri 2). |
+| `commission` | integer | La comissió si es paga des dels euros, en cèntims. `0` si el premium no passa el límit. |
+| `charge` | integer | `eurAmount + commission`: el «Se't descomptaran» de la US-42. |
+| `premium` | objecte \| `null` | `null` per al client estàndard. Per al premium, `{ monthlyLimit, remainingThisMonth, overLimit }` de [21.7](#217-límit-mensual-sense-comissió-del-client-premium), calculat com si es pagués des dels euros. |
+
+- La pantalla de la US-28 (sense la US-42) mostra «No tens prou saldo en USD.» sempre que `source` no sigui `"subaccount"`. Amb la US-42, només quan és `null` mostra «No tens prou saldo.».
+- **Errors:** `currency` o `amount` falten o estan mal formats, o `currency` és `EUR` → `VALIDATION_ERROR`; l'usuari no té cap subcompte en aquesta divisa → `SUBACCOUNT_NOT_FOUND` (el selector només mostra els seus subcomptes, US-28 criteri 1); `amount ≤ 0` → `INVALID_AMOUNT`. Sense sessió, `401`.
+
+**Petició i resposta** (150,00 $, el subcompte només té 109,61 $):
+
+```http
+GET /api/transfers/quote?currency=USD&amount=15000 HTTP/1.1
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "currency": "USD",
+  "amount": 15000,
+  "rateBps": 9123,
+  "eurAmount": 13685,
+  "source": "main",
+  "subaccountBalance": 10961,
+  "commission": 205,
+  "charge": 13890,
+  "premium": null
+}
+```
+
+### 21.3 `POST /api/transfers` amb divisa
+
+La mateixa ruta de [13.4](#134-post-apitransfers), amb tres camps nous opcionals. **[PROPOSTA — pendent de validar]** (P151, P152)
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `currency` | string | Opcional. La divisa del pagament. Sense, o amb `"EUR"`, és un enviament en euros de [13.4](#134-post-apitransfers) i els altres dos camps no s'accepten. |
+| `source` | `"subaccount"` \| `"main"` | Obligatori si `currency` no és `EUR`. L'origen que mostrava «Confirmar» ([21.1](#211-origen-dun-pagament-en-divisa)). |
+| `expectedCharge` | integer | Obligatori si `source` és `"main"`. El `charge` que mostrava «Confirmar» ([21.2](#212-get-apitransfersquote)), en cèntims. |
+
+`amount` és en la unitat menor de `currency`. `toUserId` i `concept` són com a [13.4](#134-post-apitransfers).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format del cos (el de 13.4, més: `currency` no és un string; falta `source` o no és cap dels dos valors; falta `expectedCharge` o no és un enter; o n'hi ha algun amb `currency` `EUR`) → `VALIDATION_ERROR`.
+2. `RECIPIENT_NOT_FOUND`, com a 13.4.
+3. `SELF_TRANSFER`, com a 13.4.
+4. Qui envia no té cap subcompte en `currency`, també si el codi no és a la llista → `SUBACCOUNT_NOT_FOUND`.
+5. `amount ≤ 0` → `INVALID_AMOUNT`.
+6. Saldo de l'origen:
+   - `source: "subaccount"` i `amount` més gran que el saldo del subcompte → `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, «No tens prou saldo en USD.», US-28 criteri 4), amb `details.currency`.
+   - `source: "main"` i el `charge` calculat ara més gran que el saldo en euros → `INSUFFICIENT_BALANCE` («No tens prou saldo.», US-42 criteri 2).
+7. Enviat avui + `eurAmount` supera el límit diari ([21.5](#215-límit-diari-en-euros)) → `TRANSFER_LIMIT_EXCEEDED`, com a 13.5.
+8. `source: "main"` i el `charge` calculat ara és diferent d'`expectedCharge` → `QUOTE_CHANGED` (`409`, «El tipus de canvi ha canviat. Revisa l'import.», US-42 criteri 7), amb `details.quote`: la resposta de [21.2](#212-get-apitransfersquote) amb les xifres noves. La pantalla les pinta i no s'envia res fins que es torna a confirmar.
+
+Si qualsevol validació falla, no es mou res. (P152)
+
+- Amb els tipus fixos de [12.1](#121-divises-i-tipus-de-canvi), el `charge` només canvia si canvia el que li queda al premium aquest mes (un canvi o un altre pagament entremig). Els tests de `QUOTE_CHANGED` ho simulen així, o canviant la taula de tipus al test.
+
+**Regles:**
+
+- **Tot o res**, com a [13.4](#134-post-apitransfers): el saldo de l'origen, el del compte de qui rep, el moviment o l'entrada d'historial de cadascú i els dos avisos.
+- Dos pagaments alhora des del mateix origen s'apliquen un darrere l'altre, com a 13.4.
+
+**Resposta `201`:** `{ balance, movement, recipient, from }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `balance` | integer | Saldo nou del compte en euros de qui envia. Amb `source: "subaccount"` no canvia. |
+| `movement` | `Movement` \| `null` | El moviment del compte en euros de qui envia ([21.4](#214-qui-rep-i-moviments)). `null` amb `source: "subaccount"`: el pagament surt a l'historial del subcompte. |
+| `recipient` | `UserSummary` | Com a 13.4. |
+| `from` | `Subaccount` | El compte d'origen amb el saldo nou ([12.2](#122-objecte-subaccount)): el subcompte, o `main`. La pantalla en treu el saldo del tic verd (US-28 criteri 6, US-42 criteri 4). |
+
+Els enviaments en euros de 13.4 també porten `from` (el `main`), perquè la resposta tingui sempre la mateixa forma.
+
+**Petició** (US-28, 20,00 $ des del subcompte):
+
+```json
+{ "toUserId": "usr-05", "amount": 2000, "concept": "Entrades del concert", "currency": "USD", "source": "subaccount" }
+```
+
+**Resposta `201`:**
+
+```json
+{
+  "balance": 369371,
+  "movement": null,
+  "recipient": { "id": "usr-05", "name": "Izan", "username": "izanfarreny47" },
+  "from": { "id": "sub-01", "currency": "USD", "balance": 8961, "isMain": false, "rateBps": 9123 }
+}
+```
+
+**Petició** (US-42, 150,00 $ des dels euros):
+
+```json
+{ "toUserId": "usr-05", "amount": 15000, "currency": "USD", "source": "main", "expectedCharge": 13890 }
+```
+
+**Resposta `201`:**
+
+```json
+{
+  "balance": 355481,
+  "movement": {
+    "id": "mov-32",
+    "amount": 13890,
+    "concept": "Transferència enviada",
+    "date": "2026-11-28T18:00:00+01:00",
+    "type": "expense",
+    "icon": "transfer",
+    "counterparty": "Izan",
+    "status": "completed",
+    "reference": "EVT-000032",
+    "fx": { "currency": "USD", "amount": 15000, "rateBps": 9123 },
+    "commission": 205
+  },
+  "recipient": { "id": "usr-05", "name": "Izan", "username": "izanfarreny47" },
+  "from": { "id": "main", "currency": "EUR", "balance": 355481, "isMain": true, "rateBps": 10000 }
+}
+```
+
+### 21.4 Qui rep i moviments
+
+**Qui rep** (US-28, criteri 7; US-42, criteri 6):
+
+- Si té un subcompte en la divisa, el rep allà, l'import exacte («+20,00 $»).
+- Si no, el rep al compte en euros, l'`eurAmount` sense comissió: 20,00 $ → `1825` («+18,25 €»).
+- Mai no se li crea cap subcompte.
+
+**Moviments i entrades d'historial:**
+
+| Compte | On surt | `type` | `amount` |
+|---|---|---|---|
+| Subcompte de qui envia (`source: "subaccount"`) | Historial del subcompte ([12.6](#126-get-apisubaccountssubaccountidmovements)) | `expense` | L'import en la divisa |
+| Compte en euros de qui envia (`source: "main"`) | `GET /api/home` i `GET /api/movements` | `expense` | `charge`: l'import en euros més la comissió («−138,90 €», US-42 criteri 5) |
+| Subcompte de qui rep | Historial del seu subcompte | `income` | L'import en la divisa |
+| Compte en euros de qui rep | `GET /api/home` i `GET /api/movements` | `income` | `eurAmount` |
+
+- El concepte i el `counterparty` són els de [13.4](#134-post-apitransfers): el concepte de la petició o «Transferència enviada» / «Transferència rebuda», i el nom visible de l'altra persona.
+- **Entrades de l'historial d'un subcompte** ([12.6](#126-get-apisubaccountssubaccountidmovements)): guanyen el camp `counterparty` (string \| `null`), el nom visible de l'altra persona, perquè l'historial mostri «−20,00 $» amb el nom i el concepte (US-28, criteri 8). Les entrades dels canvis el tenen a `null`. **[PROPOSTA — pendent de validar]** (P153)
+- **`Movement`** ([apartat 3](#3-objecte-movement)) guanya dos camps opcionals, `null` a tots els moviments d'abans. **[PROPOSTA — pendent de validar]** (P154)
+
+  | Camp | Tipus | Notes |
+  |---|---|---|
+  | `fx` | `{ currency, amount, rateBps }` \| `null` | La divisa, l'import en la divisa i el tipus d'un moviment en euros que ve d'una altra divisa: un pagament des dels euros, un pagament rebut en euros o un canvi amb el compte en euros. La pantalla en fa «150,00 $ · 1 € = … $» (US-42, criteri 5). |
+  | `commission` | integer \| `null` | La comissió en cèntims d'euro inclosa a l'`amount`. `0` si el premium no n'ha pagat; `null` si no n'hi ha cap a aplicar. La pantalla només mostra «Comissió: 2,05 €» si és més gran que 0 (US-42 criteri 5, US-29 criteri 6). |
+
+- Els moviments d'un canvi ([12.8](#128-moviments-dun-canvi-i-efecte-sobre-altres-rutes)) al compte en euros també porten `fx` (la divisa de l'altre compte i el seu import). Si l'EUR n'és l'origen, porten `commission`; si n'és el destí, `commission: null`, perquè la comissió es paga en la divisa d'origen.
+- Les entrades de l'historial d'un subcompte que és l'origen d'un canvi guanyen també `commission` (en la unitat menor de la divisa), perquè la US-29 (criteri 6) demana veure-la «als moviments». **[PROPOSTA — pendent de validar]** (P154)
+
+### 21.5 Límit diari en euros
+
+- El límit d'enviament de [13.5](#135-límit-diari-denviament) (1.000,00 € al dia) suma l'**`eurAmount`** de cada pagament en divisa, sense la comissió, i l'import dels enviaments en euros (US-28, criteri 5). 20,00 $ compten `1825`. **[PROPOSTA — pendent de validar]** (P155)
+- `GET /api/transfers/limit` no canvia de forma: el `remainingToday` ja descompta els pagaments en divisa. Després dels 20,00 $ de l'exemple, `98175`.
+- La pantalla compara el `eurAmount` de [21.2](#212-get-apitransfersquote) amb el `remainingToday` per mostrar «Has superat el límit diari de 1.000,00 €.» abans de confirmar.
+
+### 21.6 Avisos a la bústia simulada
+
+Els mateixos missatges de [13.7](#137-avisos-a-la-bústia-simulada), amb l'import en la divisa del pagament i el format de la pantalla (el símbol al final, i el ien sense decimals):
+
+| `type` | A qui | `text` (exemple de 21.3) |
+|---|---|---|
+| `transfer_sent` | Qui envia | «Has enviat 20,00 $ a Izan.» |
+| `transfer_received` | Qui rep | «Usuari demo t'ha enviat 20,00 $: Entrades del concert.» |
+
+- Qui rep veu l'import en la divisa del pagament encara que el rebi en euros (US-28, criteri 7). **[PROPOSTA — pendent de validar]** (P156)
+
+### 21.7 Límit mensual sense comissió del client premium
+
+| Límit | Valor | Equivalent |
+|---|---|---|
+| Import en euros sense comissió per mes natural de Madrid | `500000` | 5.000,00 € |
+
+- **Què hi compta** (US-29): l'import en euros de cada canvi ([12.7](#127-post-apiexchanges)) i de cada pagament des dels euros ([21.3](#213-post-apitransfers-amb-divisa)) del client premium. L'import en euros d'un canvi és `amount` si l'origen és l'EUR, i `arrodonir(amount × rateBps[origen] / 10000)` si no. Els pagaments des d'un subcompte no hi compten. Compta l'import sencer, també la part que passa el límit.
+- **El mes** comença el dia 1 a les 00:00 de `Europe/Madrid` ([apartat 1](#què-vol-dir-avui)).
+- **Comissió** d'una operació amb import en euros `E`, quan al mes li queden `R` sense comissió:
+  - `E ≤ R`: `0`.
+  - `R = 0`: la comissió normal ([12.7](#127-post-apiexchanges) o [21.1](#211-origen-dun-pagament-en-divisa)).
+  - Si no, la part que passa el límit és `E − R` (en euros), i la comissió és l'1,5 % d'aquesta part amb el mínim de l'origen: `max(arrodonir(base × 150 / 10000), mínim[origen])`, on `base` és `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` en la unitat menor de l'origen si no.
+  - Exemple de la US-29: ha canviat 4.900 € aquest mes i ara en canvia 300 € → `R = 10000`, la part que passa és `20000` i la comissió, `300` (3,00 €).
+  - **[PROPOSTA — pendent de validar]** (P157)
+- **L'objecte `premium`** de [21.2](#212-get-apitransfersquote) i [21.8](#218-get-apiexchangesquote): `{ monthlyLimit, remainingThisMonth, overLimit }`, tots en cèntims d'euro. `monthlyLimit` és `500000`; `remainingThisMonth`, el que li quedarà **després** de l'operació, ja calculat perquè la pantalla no faci el càlcul (`R − E`, mai menys de `0`); `overLimit`, la part de l'operació que passa el límit (`0` si no en passa). Amb aquests valors la pantalla escriu «Et queden X € sense comissió aquest mes» si `overLimit` és `0` i, si no, només «Passes el límit en X €: només pagues comissió d'aquesta part» (US-29, criteris 3 i 4). Exemple del PO a la PR #381: ha canviat 4.000 € aquest mes i ara en canvia 300 € → «Et queden 700,00 € sense comissió aquest mes» (`remainingThisMonth: 70000`). **[PROPOSTA — pendent de validar]** (P158)
+- El client estàndard no té límit: sempre paga la comissió normal i el seu `premium` és `null` (US-29, criteri 7).
+- **Model intern:** `User` guanya el camp `plan` (`"standard"` o `"premium"`, per defecte `"standard"`). Cada canvi i cada pagament des dels euros desa el seu import en euros, i el límit suma els del mes de l'usuari, com el límit diari suma els `transfer_out` d'avui ([13.9](#139-model-intern)). El càlcul de la comissió amb el límit va al mòdul de divises de [12.11](#1211-model-intern-de-multidivisa).
+- **Seed:** un usuari nou, l'usuari 9 (`usr-09`), «Client premium», `premium@evolt.test`, `@premium`, telèfon `+34611223309`, `plan: "premium"`, el compte principal amb `1000000` (10.000,00 €), sense subcomptes, sense moviments i sense res gastat del límit. Surt a la cerca i a la llista inicial de [13.2](#132-get-apiusers), després d'Alicia. Els usuaris 1 a 8 són `"standard"`, i per això els exemples i els tests de la US-27 no canvien. **[PROPOSTA — pendent de validar]** (P159)
+
+### 21.8 `GET /api/exchanges/quote`
+
+El resum del canvi (US-27) calculat pel servidor, perquè la comissió del premium depèn del que ja ha canviat aquest mes (US-29, criteri 8). No canvia res. **[PROPOSTA — pendent de validar]** (P160)
+
+**Paràmetres de consulta:** `fromCurrency`, `toCurrency` i `amount`, els de [12.7](#127-post-apiexchanges).
+
+**Resposta `200`:** `{ amount, commission, charge, received, premium }`: `charge` és `amount + commission`, en la unitat menor de l'origen; `premium`, l'objecte de [21.7](#217-límit-mensual-sense-comissió-del-client-premium) o `null`.
+
+- Els errors són els de [12.7](#127-post-apiexchanges) fins al pas 5 (`VALIDATION_ERROR`, `SAME_CURRENCY`, `SUBACCOUNT_NOT_FOUND`, `INVALID_AMOUNT` i `AMOUNT_TOO_SMALL`). El saldo no es comprova: la pantalla ja el té.
+- `POST /api/exchanges` torna a calcular-ho tot. Si el límit ha canviat entremig, aplica el que toca, sense cap error, i la resposta porta la `commission` cobrada (US-29, criteri 8). La resposta de 12.7 guanya també el camp `premium`.
+
+```json
+{
+  "amount": 30000,
+  "commission": 300,
+  "charge": 30300,
+  "received": 32884,
+  "premium": { "monthlyLimit": 500000, "remainingThisMonth": 0, "overLimit": 20000 }
+}
+```
+
+L'exemple és el del client premium de la US-29: 300 € a dòlars després d'haver-ne canviat 4.900 €.
+
+### 21.9 Errors
+
+Els codis són a la taula de l'[apartat 5](#taula-de-codis). El frontend decideix a partir del `code`.
+
+| `code` | HTTP | Ruta | Quan |
+|---|---|---|---|
+| `VALIDATION_ERROR` | 422 | `GET /api/transfers/quote`, `POST /api/transfers`, `GET /api/exchanges/quote` | Paràmetres o cos mal formats |
+| `SUBACCOUNT_NOT_FOUND` | 404 | `GET /api/transfers/quote`, `POST /api/transfers` | Qui envia no té cap subcompte en la divisa |
+| `INVALID_AMOUNT` | 422 | `GET /api/transfers/quote`, `POST /api/transfers` | `amount ≤ 0` |
+| `INSUFFICIENT_SUBACCOUNT_BALANCE` | 422 | `POST /api/transfers` | Amb `source: "subaccount"`, l'import supera el saldo del subcompte. `details: { currency }` |
+| `INSUFFICIENT_BALANCE` | 422 | `POST /api/transfers` | Amb `source: "main"`, el càrrec supera el saldo en euros |
+| `TRANSFER_LIMIT_EXCEEDED` | 422 | `POST /api/transfers` | Enviat avui + `eurAmount` > `100000` |
+| `QUOTE_CHANGED` | 409 | `POST /api/transfers` | Amb `source: "main"`, el càrrec ja no és l'`expectedCharge`. `details: { quote }` |
+
+Textos de les pantalles, en vermell:
+
+| `code` | Text |
+|---|---|
+| `INSUFFICIENT_SUBACCOUNT_BALANCE` | «No tens prou saldo en USD.», amb el codi de `details.currency` (US-28) |
+| `INSUFFICIENT_BALANCE` | «No tens prou saldo.» (P85, US-42) |
+| `TRANSFER_LIMIT_EXCEEDED` | «Has superat el límit diari de 1.000,00 €.» (US-14, US-28) |
+| `QUOTE_CHANGED` | «El tipus de canvi ha canviat. Revisa l'import.» (US-42) |
+| Error del servidor o de xarxa | Els de la US-28 i la US-42, criteri 10 i 8 (ja existeixen) |
+
+- `INSUFFICIENT_SUBACCOUNT_BALANCE` és un codi nou i no `INSUFFICIENT_BALANCE`, perquè la US-28 en demana un text diferent i el text únic de la P85 continua valent per a tota la resta. **[PROPOSTA — pendent de validar]** (P161)

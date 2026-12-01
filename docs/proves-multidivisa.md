@@ -1,4 +1,4 @@
-# Proves d'acceptació · Multidivisa (US-25, US-26 i US-27)
+# Proves d'acceptació · Multidivisa (US-25, US-26, US-27, US-28, US-42 i US-29)
 
 Proves d'acceptació de les històries de multidivisa, escrites a partir de `docs/us/US-25.md`, `US-26.md` i `US-27.md`, dels criteris de les issues #186, #187 i #188, i del contracte de l'[apartat 12 de `docs/api.md`](api.md#12-multidivisa-subcomptes-i-canvi-us-25-us-26-i-us-27). Tasca: T25.1 (issue #166).
 
@@ -10,6 +10,11 @@ Proves d'acceptació de les històries de multidivisa, escrites a partir de `doc
 4. [US-26 · Eliminar subcompte en divisa](#us-26--eliminar-subcompte-en-divisa)
 5. [US-27 · Canviar entre divises](#us-27--canviar-entre-divises)
 6. [Criteris d'acceptació i proves](#criteris-dacceptació-i-proves)
+7. [Pagaments en divisa i client premium: dades de partida](#pagaments-en-divisa-i-client-premium-dades-de-partida)
+8. [US-28 · Pagar en divisa des del subcompte](#us-28--pagar-en-divisa-des-del-subcompte)
+9. [US-42 · Pagar en divisa des dels euros](#us-42--pagar-en-divisa-des-dels-euros)
+10. [US-29 · Canvi sense comissió per al client premium](#us-29--canvi-sense-comissió-per-al-client-premium)
+11. [Criteris d'acceptació i proves (US-28, US-42 i US-29)](#criteris-dacceptació-i-proves-us-28-us-42-i-us-29)
 
 ---
 
@@ -184,3 +189,152 @@ Una divisa fora de la llista no es pot triar des de la pantalla: només la prova
 | US-27 · Tot o res: o canvien els dos saldos i els dos moviments, o no en canvia cap | CV-12, CV-19, CV-20 |
 
 Proves que no surten d'un criteri, sinó del contracte: DV-09 i DV-10 (format del cos i ids), DV-14 (ids únics i comptes de cada usuari), DV-15, EL-09 i CV-23 (sense sessió), DV-16 (reinici de dades), EL-05, EL-06, EL-08 i EL-11 (subcomptes inexistents, d'altres usuaris o ja eliminats), EL-10 (l'historial del compte en euros), CV-09 i CV-17 (import i format), CV-21 (límit de recàrrega) i CV-22 (canvi sense l'EUR).
+
+---
+
+## Pagaments en divisa i client premium: dades de partida
+
+Proves de la T28.1 (issue #310), escrites a partir de `docs/us/US-28.md`, `US-42.md` i `US-29.md` i del contracte de l'[apartat 21 de `docs/api.md`](api.md#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29). **[PROPOSTA — pendent de validar]**
+
+- **Tipus de l'USD:** `9123`, el de la taula fixa (P50, P147). Per això les xifres no són les dels exemples de les històries, que calculen amb 1 € = 1,10 $: 20,00 $ són `1825` (18,25 €) i no 18,18 €, i 150,00 $ són `13685` + `205` = `13890` (138,90 €) i no 138,41 €.
+- **«CV-01 fet»:** l'usuari 1 té el compte principal amb `369371` (3.693,71 €) i el subcompte `sub-01` amb `10961` (109,61 $). El seu últim moviment és `mov-31` i la seva entrada d'historial, `smov-01`.
+- **Izan:** l'usuari 5 (`usr-05`, `izan@evolt.test`), amb el compte principal a `0` i cap subcompte. Inicia sessió amb la contrasenya del seed.
+- **Client premium:** l'usuari 9 (`usr-09`, `premium@evolt.test`) amb `1000000` (10.000,00 €), sense subcomptes i sense res gastat del límit (P159).
+- Rellotge fixat a **T1 = `2026-11-28T18:00:00+01:00`** a les proves que miren la data, el límit diari o el mes.
+
+---
+
+## US-28 · Pagar en divisa des del subcompte
+
+### API (T28.2)
+
+| Id | Situació inicial | Acció | Resultat esperat |
+|---|---|---|---|
+| **PD-01** | CV-01 fet | `GET /api/transfers/quote?currency=USD&amount=2000` | `200` `{ currency: "USD", amount: 2000, rateBps: 9123, eurAmount: 1825, source: "subaccount", subaccountBalance: 10961, commission: 50, charge: 1875, premium: null }`. |
+| **PD-02** | CV-01 fet | `POST /api/transfers` amb `{ toUserId: "usr-05", amount: 2000, concept: "Entrades del concert", currency: "USD", source: "subaccount" }` | `201` `{ balance: 369371, movement: null, recipient: { id: "usr-05", name: "Izan", username: "izanfarreny47" }, from: { id: "sub-01", currency: "USD", balance: 8961, isMain: false, rateBps: 9123 } }`. El compte principal no canvia. |
+| **PD-03** | PD-02 fet | `GET /api/subaccounts/sub-01/movements` | Dues entrades. La primera: `amount: 2000`, «Entrades del concert», `type: "expense"`, `counterparty: "Izan"`. La segona, `smov-01`, és la del canvi, amb `counterparty: null`. |
+| **PD-04** | PD-02 fet | Com a Izan, `GET /api/home` | `balance: 1825`. El primer moviment: `income`, `1825`, «Entrades del concert», `counterparty: "Usuari demo"`, `fx: { currency: "USD", amount: 2000, rateBps: 9123 }`, `commission: null`. |
+| **PD-05** | CV-01 fet i Izan amb un subcompte en dòlars (`sub-02`, a 0) | El pagament de PD-02 | Izan rep `2000` al `sub-02`, amb una entrada `income` de `2000` i `counterparty: "Usuari demo"`. El seu compte principal continua a `0`. |
+| **PD-06** | PD-02 fet | `GET /api/transfers/limit` | `{ dailyLimit: 100000, remainingToday: 98175 }`: els 20,00 $ compten `1825`. |
+| **PD-07** | CV-01 fet | El pagament de PD-02 amb `amount: 10962` (109,62 $) | `422 INSUFFICIENT_SUBACCOUNT_BALANCE`, `details: { currency: "USD" }`. No canvia cap saldo ni cap historial. |
+| **PD-08** | CV-01 fet | El pagament de PD-02 amb `amount: 10961`, tot el saldo | `201`, `from.balance: 0`. |
+| **PD-09** | CV-01 fet i un enviament en euros de `98000` avui | Pagament des del subcompte de `2500` (25,00 $), i després de `2192` (21,92 $) | El primer: `422 TRANSFER_LIMIT_EXCEEDED`, `details: { remainingToday: 2000 }` (25,00 $ són `2281`). El segon: `201`, perquè són exactament `2000`. |
+| **PD-10** | Seed (sense USD) | `GET /api/transfers/quote?currency=USD&amount=2000`, i `POST /api/transfers` amb `currency: "USD"` i amb `currency: "BTC"` | `404 SUBACCOUNT_NOT_FOUND` en tots tres casos. |
+| **PD-11** | CV-01 fet | `POST /api/transfers` amb `currency: "USD"` sense `source`; amb `source: "altre"`; amb `currency: "EUR"` i `source: "main"`; amb `source: "main"` sense `expectedCharge`; i `GET /api/transfers/quote?currency=EUR&amount=100` | `422 VALIDATION_ERROR` en tots els casos. |
+| **PD-12** | CV-01 fet | Pagament des del subcompte amb `amount: 0`, i el quote amb `amount=0` | `422 INVALID_AMOUNT` en tots dos casos. |
+| **PD-13** | Seed | `POST /api/transfers` a `usr-01` (un mateix) amb `currency: "BTC"` i `source: "subaccount"` | `422 SELF_TRANSFER`: es comprova abans que el subcompte. |
+| **PD-14** | CV-01 fet | Dos pagaments de `6000` (60,00 $) des del subcompte alhora | Un `201` i un `422 INSUFFICIENT_SUBACCOUNT_BALANCE`. El subcompte queda a `4961` i mai és negatiu. |
+| **PD-15** | CV-01 fet | El pagament de PD-02, fent fallar una escriptura a mig camí | L'error surt i no canvia cap saldo, cap moviment, cap historial ni cap avís. |
+| **PD-16** | PD-02 fet | `GET /api/dev/outbox` | Un missatge `transfer_sent` a l'usuari 1, «Has enviat 20,00 $ a Izan.», i un `transfer_received` a Izan, «Usuari demo t'ha enviat 20,00 $: Entrades del concert.». |
+| **PD-17** | Seed | `POST /api/transfers` de `2000` en euros a `usr-02`, com a 13.4 | `201` amb el mateix de 13.4 i, a més, `from: { id: "main", currency: "EUR", balance: 377521, isMain: true, rateBps: 10000 }`. |
+| **PD-18** | Sense sessió | `GET /api/transfers/quote?currency=USD&amount=2000` | `401 UNAUTHENTICATED`. |
+
+### Pantalla (T28.3)
+
+| Id | Què fas | Què ha de sortir |
+|---|---|---|
+| **PDP-01** | Sense subcomptes, obre «Enviar» i tria un destinatari. | No hi ha selector «Divisa»: «Enviar» és com a la US-14. |
+| **PDP-02** | Amb CV-01 fet, obre «Enviar» i tria Izan. | Sota el destinatari, el selector «Divisa» amb EUR (per defecte) i «USD · Dòlar nord-americà · 109,61 $». |
+| **PDP-03** | Tria USD i escriu `20`. | «20,00 $» i, a sota en gris, «Saldo en USD: 109,61 $». Amb l'import a 0, «Continuar» està desactivat. |
+| **PDP-04** | Toca «Continuar». | «Confirmar» mostra Izan, «20,00 $», «Es cobra de: Subcompte USD» i el saldo que hi quedarà, 89,61 $. No hi ha comissió. |
+| **PDP-05** | Toca «Confirmar enviament». | El tic verd «Has enviat 20,00 $ a Izan» amb el saldo del subcompte; 1,5 s després, Inici. |
+| **PDP-06** | Abans de la US-42, escriu `109,62`. | «No tens prou saldo en USD.» en vermell, i «Continuar» desactivat. |
+| **PDP-07** | Amb el límit diari gairebé gastat (PD-09), escriu `25`. | «Has superat el límit diari de 1.000,00 €.», i «Continuar» desactivat. |
+| **PDP-08** | Al detall del subcompte en dòlars, mira l'historial. | «−20,00 $» en vermell, amb «Izan» i «Entrades del concert». |
+| **PDP-09** | Inicia sessió com a Izan. | A Inici, «+18,25 €» en verd. |
+| **PDP-10** | Atura el backend i confirma un pagament. | «No hi ha connexió amb el servidor. Torna-ho a provar.» sota el botó. No canvia cap saldo. |
+
+---
+
+## US-42 · Pagar en divisa des dels euros
+
+### API (T42.1)
+
+| Id | Situació inicial | Acció | Resultat esperat |
+|---|---|---|---|
+| **PE-01** | CV-01 fet | `GET /api/transfers/quote?currency=USD&amount=15000` | `200` `{ currency: "USD", amount: 15000, rateBps: 9123, eurAmount: 13685, source: "main", subaccountBalance: 10961, commission: 205, charge: 13890, premium: null }`. |
+| **PE-02** | CV-01 fet | `POST /api/transfers` amb `{ toUserId: "usr-05", amount: 15000, currency: "USD", source: "main", expectedCharge: 13890 }` | `201`: `balance: 355481`; `movement`: `mov-32`, `expense`, `13890`, «Transferència enviada», `counterparty: "Izan"`, `fx: { currency: "USD", amount: 15000, rateBps: 9123 }`, `commission: 205`; `from`: `main` amb `355481`. El subcompte continua a `10961`. |
+| **PE-03** | PE-02 fet | Com a Izan, `GET /api/home` | `balance: 13685`. El primer moviment: `income`, `13685`, «Transferència rebuda», `fx: { currency: "USD", amount: 15000, rateBps: 9123 }`, `commission: null`. |
+| **PE-04** | PE-02 fet | `GET /api/transfers/limit` | `remainingToday: 86315`: compten els `13685`, sense la comissió. |
+| **PE-05** | CV-01 fet | El pagament de PE-02 amb `expectedCharge: 13841` | `409 QUOTE_CHANGED`, «El tipus de canvi ha canviat. Revisa l'import.», amb `details.quote` igual a la resposta de PE-01. No canvia res. |
+| **PE-06** | CV-01 fet | El quote de `400000` (4.000,00 $), i el pagament des dels euros amb `expectedCharge: 370394` | El quote: `eurAmount: 364920`, `commission: 5474`, `charge: 370394` i `source: null`. El pagament: `422 INSUFFICIENT_BALANCE`, abans que el límit diari. |
+| **PE-07** | CV-01 fet | Pagament des dels euros de `110000` (1.100,00 $) amb `expectedCharge: 101858` | `422 TRANSFER_LIMIT_EXCEEDED`, `details: { remainingToday: 100000 }`: compten `100353`. |
+| **PE-08** | CV-01 fet | Pagament des dels euros de `1000` (10,00 $) amb `expectedCharge: 962` | `201`, `commission: 50`, el mínim (l'1,5 % de `912` serien `14`). El servidor no mira que el subcompte en tenia prou (P149). |
+| **PE-09** | PE-02 fet | `GET /api/movements` | `mov-32` amb `fx` i `commission: 205`. Els 30 moviments del seed tenen `fx: null` i `commission: null`. |
+| **PE-10** | PE-02 fet | `GET /api/dev/outbox` | «Has enviat 150,00 $ a Izan.» i «Usuari demo t'ha enviat 150,00 $.». |
+
+### Pantalla (T42.2)
+
+| Id | Què fas | Què ha de sortir |
+|---|---|---|
+| **PEP-01** | Amb CV-01 fet, tria USD, escriu `150` i toca «Continuar». | Ja no surt «No tens prou saldo en USD.». «Confirmar» mostra «Es cobra de: Compte en euros», «1 € = 1,10 $», «Comissió: 2,05 €» en vermell i «Se't descomptaran 138,90 €». |
+| **PEP-02** | Toca «Confirmar enviament». | El tic verd «Has enviat 150,00 $ a Izan» amb el saldo en euros, 3.554,81 €; 1,5 s després, Inici. |
+| **PEP-03** | A Inici i a Moviments, mira el primer moviment. | «−138,90 €» en vermell i, a sota en gris, «150,00 $ · 1 € = 1,10 $» i «Comissió: 2,05 €». |
+| **PEP-04** | Escriu `4000` en dòlars. | «No tens prou saldo.» en vermell, i «Continuar» desactivat. |
+| **PEP-05** | Com a client premium amb un subcompte en dòlars a 0, paga 150,00 $. | «Confirmar» diu «Sense comissió» en verd i «Se't descomptaran 136,85 €». |
+| **PEP-06** | Amb el quote de PEP-01 a la pantalla, fes que el servidor respongui `QUOTE_CHANGED` i toca «Confirmar enviament». | «El tipus de canvi ha canviat. Revisa l'import.» amb les xifres noves. No s'envia res fins que es torna a confirmar. |
+
+---
+
+## US-29 · Canvi sense comissió per al client premium
+
+### API (T29.1)
+
+| Id | Situació inicial | Acció | Resultat esperat |
+|---|---|---|---|
+| **PM-01** | Seed | Com a usuari 1, `GET /api/users`; com a client premium, `GET /api/home` | La llista inicial: Alicia, Client premium, Huabin, Izan, Jiajun, Junhao, Martí i Usuari nou. El client premium té `balance: 1000000`. |
+| **PM-02** | Client premium amb el subcompte `sub-01` en dòlars | `GET /api/exchanges/quote?fromCurrency=EUR&toCurrency=USD&amount=490000` | `200` `{ amount: 490000, commission: 0, charge: 490000, received: 537104, premium: { monthlyLimit: 500000, remainingThisMonth: 10000, overLimit: 0 } }`: el que queda després del canvi (P158). |
+| **PM-03** | PM-02 | `POST /api/exchanges` amb aquest canvi | `201`, `commission: 0`. El compte principal queda a `510000`. |
+| **PM-04** | PM-03 fet | `GET /api/exchanges/quote?fromCurrency=EUR&toCurrency=USD&amount=30000` | `{ amount: 30000, commission: 300, charge: 30300, received: 32884, premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 20000 } }`: l'exemple de 4.900 € + 300 € de la US-29. |
+| **PM-05** | PM-03 fet | `POST /api/exchanges` amb el canvi de PM-04 | `201`, `commission: 300`. El compte principal queda a `479700`. |
+| **PM-06** | PM-05 fet | El quote d'EUR a USD amb `amount=10000` | `commission: 150`, la normal, i `premium.remainingThisMonth: 0`, `overLimit: 10000`. |
+| **PM-07** | PM-05 fet, amb el rellotge a `2026-12-01T00:00:00+01:00` | El quote d'EUR a USD amb `amount=10000` | `commission: 0` i `remainingThisMonth: 490000`: el límit torna a començar el dia 1 a les 00:00 de Madrid. A `2026-11-30T23:59:59+01:00` encara era `0`. |
+| **PM-08** | CV-01 fet (usuari 1, estàndard) | El quote d'EUR a USD amb `amount=10000` | `commission: 150` i `premium: null`. CV-01 a CV-23 donen el mateix que abans. |
+| **PM-09** | Client premium amb `sub-01` en dòlars a 0 | El quote de pagament de 150,00 $ (`15000`), i el pagament des dels euros amb `expectedCharge: 13685` | El quote: `commission: 0`, `charge: 13685`, `premium: { monthlyLimit: 500000, remainingThisMonth: 486315, overLimit: 0 }`. El pagament: `201`, el compte principal a `986315`, i el límit del mes queda a `486315`. |
+| **PM-10** | Client premium amb `sub-01` i un canvi de `10000` € a USD | Pagament de `2000` (20,00 $) des del subcompte, i després el quote d'un canvi | El quote d'un canvi de `10000` € a USD dona `remainingThisMonth: 480000` abans i després del pagament: els pagaments des del subcompte no compten. |
+| **PM-11** | PM-03 fet i un quote de pagament de 150,00 $ fet abans de PM-03 (`charge: 13685`) | El pagament des dels euros amb `expectedCharge: 13685` | `409 QUOTE_CHANGED`: ara passa el límit en `3685` i la comissió és `55`, així que `details.quote` porta `charge: 13740` i `premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 3685 }`. No canvia res. |
+| **PM-12** | PM-03 fet | `POST /api/exchanges` d'USD a EUR amb `amount: 20000` (200,00 $) | `201`: l'import en euros és `18246`, en passa `8246`, la base en dòlars és `9039` i la comissió, `136` (1,36 $). `received: 18246`. |
+| **PM-13** | PM-05 fet | `GET /api/movements` del client premium | El moviment del canvi de PM-05: `expense`, `30300`, `fx: { currency: "USD", amount: 32884, rateBps: 9123 }`, `commission: 300`. El de PM-03: `490000`, `commission: 0`. |
+| **PM-14** | Sense sessió | `GET /api/exchanges/quote?fromCurrency=EUR&toCurrency=USD&amount=100` | `401 UNAUTHENTICATED`. |
+| **PM-15** | CV-01 fet | El quote d'EUR a EUR, d'EUR a `BTC`, amb `amount=0` i d'USD a EUR amb `amount=1` | `422 SAME_CURRENCY`, `404 SUBACCOUNT_NOT_FOUND`, `422 INVALID_AMOUNT` i `422 AMOUNT_TOO_SMALL`. |
+
+### Pantalla (T29.2)
+
+| Id | Què fas | Què ha de sortir |
+|---|---|---|
+| **PMP-01** | Com a client premium, canvia 100,00 € a dòlars. | El resum diu «Sense comissió» en verd i, a sota en gris, «Et queden 4.900,00 € sense comissió aquest mes» (el que queda després d'aquest canvi, P158). «Se't descomptaran 100,00 €». |
+| **PMP-02** | Després de PM-03, canvia 300,00 €. | «Comissió: 3,00 €» en vermell i, a sota, «Passes el límit en 200,00 €: només pagues comissió d'aquesta part». |
+| **PMP-03** | A Moviments, mira els dos canvis. | El de 300,00 € mostra «Comissió: 3,00 €» en gris sota l'import; el de 4.900,00 €, no. |
+| **PMP-04** | Com a usuari 1, canvia 100,00 € a dòlars. | «Comissió: 1,50 €», com a CVP-05. Mai «Sense comissió». |
+
+---
+
+## Criteris d'acceptació i proves (US-28, US-42 i US-29)
+
+| Criteri d'acceptació | Proves |
+|---|---|
+| US-28 · Selector «Divisa» amb EUR i els subcomptes amb el saldo; sense subcomptes no surt | PD-10, PDP-01, PDP-02 |
+| US-28 · L'import en la divisa i «Saldo en USD»; amb 0, «Continuar» desactivat | PD-01, PD-12, PDP-03 |
+| US-28 · «Confirmar» des del subcompte, sense comissió | PD-01, PD-02, PDP-04 |
+| US-28 · «No tens prou saldo en USD.» | PD-07, PD-08, PD-14, PDP-06 |
+| US-28 · El límit diari compta l'equivalent en euros | PD-06, PD-09, PDP-07 |
+| US-28 · Tic verd amb el saldo del subcompte | PD-02, PDP-05 |
+| US-28 · Qui rep: al subcompte o en euros sense comissió, i l'avís | PD-04, PD-05, PD-16, PDP-09 |
+| US-28 · L'historial del subcompte mostra «−20,00 $» amb el nom i el concepte | PD-03, PDP-08 |
+| US-28 · Si el saldo o el límit canvien abans de confirmar, el mateix missatge i no s'envia res | PD-07, PD-09, PD-14, PD-15 |
+| US-28 · Error del servidor o de xarxa | PD-15, PDP-10 |
+| US-42 · «Confirmar» des dels euros amb el tipus, la comissió i «Se't descomptaran» | PE-01, PE-02, PE-08, PEP-01 |
+| US-42 · «No tens prou saldo.» si tampoc hi ha prou euros | PE-06, PEP-04 |
+| US-42 · El premium compta per al límit mensual | PM-09, PM-11, PEP-05 |
+| US-42 · Tic verd amb el saldo en euros | PE-02, PEP-02 |
+| US-42 · Moviment en euros amb la divisa, el tipus i la comissió | PE-02, PE-09, PEP-03 |
+| US-42 · Qui rep, igual que a la US-28 | PE-03, PE-10 |
+| US-42 · El tipus o la comissió canvien entre «Continuar» i «Confirmar» | PE-05, PM-11, PEP-06 |
+| US-29 · Usuari premium al seed; fins a 5.000,00 € al mes sense comissió | PM-01, PM-02, PM-03 |
+| US-29 · Els pagaments des dels euros compten; els del subcompte, no | PM-09, PM-10 |
+| US-29 · «Sense comissió» i «Et queden X €» | PM-02, PMP-01 |
+| US-29 · Comissió només de la part que passa el límit | PM-04, PM-05, PM-12, PMP-02 |
+| US-29 · Després del límit, la comissió normal fins al dia 1 a les 00:00 de Madrid | PM-06, PM-07 |
+| US-29 · Als moviments, la comissió en gris només si n'hi ha | PM-13, PMP-03 |
+| US-29 · El client estàndard no canvia | PM-08, PMP-04 |
+| US-29 · El servidor calcula; si el límit canvia, s'aplica el que toca | PM-05, PM-11 |
