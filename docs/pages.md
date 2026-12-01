@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 26 routes):
+Full page map (all 27 routes):
 
 ## Home
 
@@ -46,6 +46,7 @@ Full page map (all 26 routes):
 | `/pots/:potId/contribute` | `contribute` | `views/pots/ContributeView.vue` | `viewmodels/pots/useContributeViewModel.ts` |
 | `/pots/:potId/withdraw` | `withdraw` | `views/pots/WithdrawView.vue` | `viewmodels/pots/useWithdrawViewModel.ts` |
 | `/pots/:potId/withdraw/cancelled` | `withdraw-cancelled` | `views/pots/WithdrawCancelledView.vue` | `viewmodels/pots/useWithdrawCancelledViewModel.ts` |
+| `/pots/:potId/auto-contribution` | `auto-contribution` | `views/pots/AutoContributionView.vue` | `viewmodels/pots/useAutoContributionViewModel.ts` |
 
 ## Payments
 
