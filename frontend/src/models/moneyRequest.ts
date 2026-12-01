@@ -8,6 +8,7 @@
  */
 
 import { formatCents } from './money'
+import { fromApiMovement, type Movement, type MovementJson } from './movement'
 import { fromApiUser, type UserSummary, type UserSummaryJson } from './user'
 
 export const MONEY_REQUEST_STATUSES = ['pending', 'paid', 'rejected', 'expired'] as const
@@ -127,3 +128,31 @@ export function fromApiReceivedMoneyRequests(jsonList: ReceivedMoneyRequestJson[
 
 /** «L'import màxim és d'1.000.000,00 €.», the text of «Demanar diners» for AMOUNT_OVER_LIMIT (§14.7). */
 export const REQUEST_AMOUNT_OVER_LIMIT_MESSAGE = `L'import màxim és d'${formatCents(MAX_REQUEST_CENTS)}.`
+
+/**
+ * On «Sol·licituds rebudes», a request that is no longer pending and one that is gone read the same,
+ * and the list is loaded again (docs/api.md §15.7, P91).
+ */
+export const RECEIVED_REQUEST_NOT_PENDING_MESSAGE = 'Aquesta sol·licitud ja no està pendent.'
+
+/** POST /api/money-requests/{requestId}/pay answer (§15.3): the payer's new balance, their movement and the request, now paid. */
+export interface PaidMoneyRequestJson {
+  balance: number
+  movement: MovementJson
+  request: ReceivedMoneyRequestJson
+}
+
+export interface PaidMoneyRequest {
+  balance: number
+  movement: Movement
+  request: ReceivedMoneyRequest
+}
+
+export function fromApiPaidMoneyRequest(json: PaidMoneyRequestJson): PaidMoneyRequest {
+  return {
+    balance: json.balance,
+    movement: fromApiMovement(json.movement),
+    request: fromApiReceivedMoneyRequest(json.request),
+  }
+}
+
