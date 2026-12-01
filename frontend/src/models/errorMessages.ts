@@ -53,12 +53,19 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Currency exchange (US-27, docs/api.md §12.7).
   AMOUNT_TOO_SMALL: "L'import és massa petit per canviar.",
   SAME_CURRENCY: 'Origen i destí no poden ser el mateix subcompte.',
+  // Payment in currency (US-28, docs/api.md §21.9): the subaccount's currency comes in `details`.
+  INSUFFICIENT_SUBACCOUNT_BALANCE: 'No tens prou saldo en aquesta divisa.',
+  QUOTE_CHANGED: "El tipus de canvi ha canviat. Revisa l'import.",
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
   const remainingToday = details?.remainingToday
   if (code === 'DAILY_LIMIT_EXCEEDED' && remainingToday !== undefined) {
     return `${MESSAGES.DAILY_LIMIT_EXCEEDED} Avui encara pots recarregar ${formatCents(remainingToday)}.`
+  }
+  const currency = details?.currency
+  if (code === 'INSUFFICIENT_SUBACCOUNT_BALANCE' && currency !== undefined) {
+    return `No tens prou saldo en ${currency}.`
   }
   return MESSAGES[code]
 }

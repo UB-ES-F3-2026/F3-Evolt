@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
-import type { Transfer } from '@/models/transfer'
+import type { Transfer, TransferQuote, TransferQuoteJson } from '@/models/transfer'
 import type { UserSummary } from '@/models/user'
 import {
   useConfirmPaymentViewModel,
@@ -10,6 +10,7 @@ import {
 } from './useConfirmPaymentViewModel'
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
+const izan: UserSummary = { id: 'usr-05', name: 'Izan', username: 'izanfarreny47' }
 const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
 const sent: Transfer = {
   balance: 377521,
@@ -22,13 +23,42 @@ const sent: Transfer = {
     type: 'expense',
     icon: 'transfer',
   },
+  // Every 201 carries the origin account (docs/api.md §21.3); the euro one is `main`.
+  from: { id: 'main', code: 'EUR', balance: 377521 },
+}
+/** A payment in a currency paid from the sub-account: no euro movement, the sub-account's balance moves. */
+const sentUsd: Transfer = {
+  balance: 379521,
+  movement: null,
+  recipient: izan,
+  from: { id: 'sub-01', code: 'USD', balance: 8961 },
+}
+/** docs/api.md §21.2 for 20,00 $ with the sub-account's 109,61 $ of the US-28 example. */
+const quote: TransferQuote = {
+  currency: 'USD',
+  amount: 2000,
+  rateBps: 9123,
+  eurAmount: 1825,
+  source: 'subaccount',
+  subaccountBalance: 10961,
+  commission: 0,
+  charge: 1825,
+  premium: null,
 }
 const draft: ConfirmPaymentQuery = { to: 'usr-02', amount: '2000', concept: 'El sopar de divendres' }
+const usdDraft: ConfirmPaymentQuery = {
+  to: 'usr-05',
+  amount: '2000',
+  concept: 'Entrades del concert',
+  currency: 'USD',
+  source: 'subaccount',
+}
 
 function setUp(overrides: Partial<ConfirmPaymentDependencies> = {}, query: ConfirmPaymentQuery = draft) {
   const dependencies = {
     getUser: vi.fn((_id: string) => Promise.resolve(usuariNou)),
     getHome: vi.fn(() => Promise.resolve(home)),
+    getTransferQuote: vi.fn(() => Promise.resolve(quote)),
     getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 100000 })),
     sendTransfer: vi.fn(() => Promise.resolve(sent)),
     goHome: vi.fn(() => Promise.resolve()),
@@ -129,4 +159,143 @@ describe('useConfirmPaymentViewModel', () => {
       expect(dependencies.getUser).not.toHaveBeenCalled()
     },
   )
+
+  it('PDP-04 (US-28 criteri 3): a USD draft paints the amount, «Es cobra de: Subcompte USD» and the balance it keeps', async () => {
+    const { viewModel, dependencies } = setUp({}, usdDraft)
+
+    await viewModel.load()
+
+    expect(viewModel.currency.value).toBe('USD')
+    // The figures are the server's (docs/api.md §21.2), asked for exactly this draft.
+    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 2000)
+    // The euros play no role: no euro balance is read.
+    expect(dependencies.getHome).not.toHaveBeenCalled()
+    expect(viewModel.balance.value).toBeNull()
+    expect(viewModel.canConfirm.value).toBe(true)
+    // The mockup's rows (US-28-confirmar-subcompte), with the remaining balance of the AC:
+    // 109,61 $ − 20,00 $ → 89,61 $.
+    expect(viewModel.amountText.value).toMatch(/^20,00\s\$$/)
+    expect(viewModel.chargeLabel.value).toBe('Es cobra de')
+    expect(viewModel.chargeText.value).toBe('Subcompte USD')
+    expect(viewModel.originLabel.value).toBe('Saldo en USD')
+    expect(viewModel.originText.value).toMatch(/^89,61\s\$$/)
+    // «Sense canvi ni comissió»: no commission, no rate and no euro figure on screen.
+    const painted = [viewModel.amountText.value, viewModel.chargeText.value, viewModel.originText.value].join(' ')
+    expect(painted).not.toMatch(/comissió|tipus de canvi|€/i)
+  })
+
+  it('PDP-05 (US-28 criteri 6): a USD send ticks «Has enviat 20,00 $ a Izan» with the sub-account balance and returns to Inici after 1,5 s', async () => {
+    const { viewModel, dependencies } = setUp(
+      { getUser: vi.fn(() => Promise.resolve(izan)), sendTransfer: vi.fn(() => Promise.resolve(sentUsd)) },
+      usdDraft,
+    )
+    await viewModel.load()
+
+    const done = await viewModel.confirm()
+
+    expect(done).toBe(true)
+    // Only the sub-account pays, and only the exact amount: `expectedCharge` is the euro origin's.
+    expect(dependencies.sendTransfer).toHaveBeenCalledWith({
+      toUserId: 'usr-05',
+      amount: 2000,
+      concept: 'Entrades del concert',
+      currency: 'USD',
+      source: 'subaccount',
+    })
+    expect(viewModel.confirmation.value).toMatch(/^Has enviat 20,00\s\$ a Izan$/)
+    expect(viewModel.originBalanceLabel.value).toBe('Saldo en USD')
+    expect(viewModel.originBalanceText.value).toMatch(/^89,61\s\$$/)
+    expect(dependencies.pause).toHaveBeenCalledWith(1500)
+    expect(dependencies.goHome).toHaveBeenCalledOnce()
+  })
+
+  it('US-28 criteri 4: a sub-account without enough says «No tens prou saldo en USD.» and sends nothing', async () => {
+    const { viewModel, dependencies } = setUp(
+      {
+        getUser: vi.fn(() => Promise.resolve(izan)),
+        sendTransfer: rejectWith('INSUFFICIENT_SUBACCOUNT_BALANCE', { currency: 'USD' }),
+      },
+      usdDraft,
+    )
+    await viewModel.load()
+
+    const done = await viewModel.confirm()
+
+    expect(done).toBe(false)
+    expect(viewModel.submitError.value).toBe('No tens prou saldo en USD.')
+    expect(viewModel.confirmation.value).toBeNull()
+    expect(dependencies.sendTransfer).toHaveBeenCalledOnce()
+    expect(dependencies.goHome).not.toHaveBeenCalled()
+  })
+
+  it('US-28 criteri 9 (§21.3 step 8): a stale quote shows its message, repaints the new figures and sends nothing', async () => {
+    // The fresh figures the server sends with `details.quote`: 30,00 $ out of 109,61 $.
+    const freshQuote: TransferQuoteJson = {
+      currency: 'USD',
+      amount: 3000,
+      rateBps: 9123,
+      eurAmount: 2737,
+      source: 'main',
+      subaccountBalance: 10961,
+      commission: 91,
+      charge: 2828,
+      premium: null,
+    }
+    const { viewModel, dependencies } = setUp(
+      {
+        getUser: vi.fn(() => Promise.resolve(izan)),
+        sendTransfer: rejectWith('QUOTE_CHANGED', { quote: freshQuote }),
+      },
+      usdDraft,
+    )
+    await viewModel.load()
+
+    const done = await viewModel.confirm()
+
+    expect(done).toBe(false)
+    expect(viewModel.submitError.value).toBe("El tipus de canvi ha canviat. Revisa l'import.")
+    expect(viewModel.confirmation.value).toBeNull()
+    expect(dependencies.goHome).not.toHaveBeenCalled()
+    // The screen paints the server's new numbers, and the person confirms again.
+    expect(viewModel.amountText.value).toMatch(/^30,00\s\$$/)
+    expect(viewModel.originText.value).toMatch(/^79,61\s\$$/)
+    expect(viewModel.canConfirm.value).toBe(true)
+  })
+
+  it.each<[string, ConfirmPaymentQuery]>([
+    ['source=main is US-42', { to: 'usr-05', amount: '2000', currency: 'USD', source: 'main' }],
+    ['an unknown currency', { to: 'usr-05', amount: '2000', currency: 'XYZ', source: 'subaccount' }],
+    ['a currency draft with no source', { to: 'usr-05', amount: '2000', currency: 'USD' }],
+    ['a euro draft that carries a source', { to: 'usr-05', amount: '2000', currency: 'EUR', source: 'subaccount' }],
+  ])('a draft that is not one of ours (%s) cannot be confirmed', async (_case, query) => {
+    const { viewModel, dependencies } = setUp({}, query)
+
+    await viewModel.load()
+
+    expect(viewModel.loadError.value).toBe(messageForCode('VALIDATION_ERROR'))
+    expect(dependencies.getUser).not.toHaveBeenCalled()
+    expect(dependencies.getTransferQuote).not.toHaveBeenCalled()
+  })
+
+  it('a euro draft that names EUR is still the euro send: no quote is asked', async () => {
+    const { viewModel, dependencies } = setUp({}, { ...draft, currency: 'EUR' })
+
+    await viewModel.load()
+
+    expect(dependencies.getTransferQuote).not.toHaveBeenCalled()
+    expect(viewModel.currency.value).toBeNull()
+    expect(viewModel.amountText.value).toBeNull()
+    expect(viewModel.balance.value).toBe(379521)
+  })
+
+  it('a quote that fails reads as its own message and leaves nothing to confirm', async () => {
+    const { viewModel, dependencies } = setUp({ getTransferQuote: rejectWith('SUBACCOUNT_NOT_FOUND') }, usdDraft)
+
+    await viewModel.load()
+
+    expect(viewModel.loadError.value).toBe(messageForCode('SUBACCOUNT_NOT_FOUND'))
+    expect(viewModel.recipient.value).toBeNull()
+    expect(viewModel.canConfirm.value).toBe(false)
+    expect(dependencies.sendTransfer).not.toHaveBeenCalled()
+  })
 })

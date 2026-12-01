@@ -1,9 +1,43 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { mockBalance, mockHome } from './index'
-import { mockSendTransfer, mockTransferLimit } from './transfers'
+import {
+  mockAddSubaccount,
+  mockSetSubaccountBalance,
+  mockSubaccountMovements,
+  mockSubaccounts,
+} from './currencies'
+import { setMockCurrentUser } from './mockUser'
+import { mockSendTransfer, mockTransferLimit, mockTransferQuote } from './transfers'
 
 // Logged in as the user 1 of the seed. The mock keeps its state for the whole file, in order.
 const DEMO = 'demo@evolt.test'
+
+/**
+ * Puts every mock back to the seed of the demo user: 3.795,21 €, no foreign sub-account
+ * and nothing sent today. Going through another account runs the mocks' start-up again,
+ * exactly like a logout and a login do in `npm run dev`.
+ */
+function resetMocks(): void {
+  setMockCurrentUser('buit@evolt.test')
+  setMockCurrentUser(null)
+}
+
+/** Opens the USD sub-account of the story and writes its balance (docs/proves-multidivisa.md, CV-01). */
+function seedUsd(balanceMinor: number): void {
+  mockAddSubaccount({ currency: 'USD' })
+  mockSetSubaccountBalance('USD', balanceMinor)
+}
+
+/** Runs a rejected send and asserts the two invariants of «tot o res»: the code and nothing changed. */
+function expectRejected(body: Parameters<typeof mockSendTransfer>[0], code: string): void {
+  const before = { home: mockHome(), subaccounts: mockSubaccounts().items }
+
+  expect(() => mockSendTransfer(body, DEMO)).toThrow(expect.objectContaining({ code }) as Error)
+
+  expect(mockHome()).toEqual(before.home)
+  expect(mockSubaccounts().items).toEqual(before.subaccounts)
+}
 
 describe('mockSendTransfer (docs/api.md §13.4)', () => {
   it.each([
@@ -22,7 +56,7 @@ describe('mockSendTransfer (docs/api.md §13.4)', () => {
     expect(mockHome()).toEqual(before)
   })
 
-  it('EN-01, EN-02: sends 20,00 €, with the movement first in Inici', () => {
+  it('EN-01, EN-02, PD-17: sends 20,00 €, with the movement first in Inici and the origin account', () => {
     const result = mockSendTransfer({ toUserId: 'usr-02', amount: 2000, concept: 'El sopar de divendres' }, DEMO)
 
     expect(result.balance).toBe(377521)
@@ -33,13 +67,15 @@ describe('mockSendTransfer (docs/api.md §13.4)', () => {
       type: 'expense',
       icon: 'transfer',
     })
+    // §21.3: every answer carries `from`, also the euro send, so the response always has the same shape.
+    expect(result.from).toEqual({ id: 'main', currency: 'EUR', balance: 377521, isMain: true, rateBps: 10000 })
     expect(mockHome().lastMovements[0].concept).toBe('El sopar de divendres')
   })
 
   it('EN-04: without a concept the movement says «Transferència enviada»', () => {
-    expect(mockSendTransfer({ toUserId: 'usr-02', amount: 1000, concept: '   ' }, DEMO).movement.concept).toBe(
-      'Transferència enviada',
-    )
+    expect(mockSendTransfer({ toUserId: 'usr-02', amount: 1000, concept: '   ' }, DEMO).movement).toMatchObject({
+      concept: 'Transferència enviada',
+    })
   })
 
   it('EN-12, EN-14, GET /api/transfers/limit: what was sent today counts for the limit', () => {
@@ -49,5 +85,236 @@ describe('mockSendTransfer (docs/api.md §13.4)', () => {
     )
     expect(mockSendTransfer({ toUserId: 'usr-03', amount: 97000 }, DEMO).balance).toBe(mockBalance())
     expect(mockTransferLimit().remainingToday).toBe(0)
+  })
+})
+
+describe('mockTransferQuote (§21.2)', () => {
+  it('PD-01, PE-01: 150,00 $ the sub-account cannot pay, with the euros and the commission', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    expect(mockTransferQuote({ currency: 'USD', amount: 15000 })).toEqual({
+      currency: 'USD',
+      amount: 15000,
+      rateBps: 9123,
+      eurAmount: 13685,
+      source: 'main',
+      subaccountBalance: 10961,
+      commission: 205,
+      charge: 13890,
+      premium: null,
+    })
+  })
+
+  it('PD-01: 20,00 $ the sub-account pays, without commission', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // The PD-01 row of docs/proves-multidivisa.md shows `commission: 50` for this quote, which
+    // contradicts §21.1 («Comissió: Cap» from a sub-account). Like the backend, this follows
+    // §21.1; the doc row is a known PO fix.
+    expect(mockTransferQuote({ currency: 'USD', amount: 2000 })).toEqual({
+      currency: 'USD',
+      amount: 2000,
+      rateBps: 9123,
+      eurAmount: 1825,
+      source: 'subaccount',
+      subaccountBalance: 10961,
+      commission: 0,
+      charge: 1825,
+      premium: null,
+    })
+  })
+
+  it('PE-06: 4.000,00 $ the sub-account cannot pay, so the euros do', () => {
+    resetMocks()
+    // The main account of the mocks holds 3.795,21 €, so 4.000,00 $ (3.649,20 € + 54,74 €) does not fit.
+    seedUsd(10961)
+
+    const quote = mockTransferQuote({ currency: 'USD', amount: 400000 })
+
+    expect(quote.eurAmount).toBe(364920)
+    expect(quote.commission).toBe(5474)
+    expect(quote.charge).toBe(370394)
+    expect(quote.source).toBe('main')
+  })
+
+  it('a payment no account can pay at all → source null', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    const quote = mockTransferQuote({ currency: 'USD', amount: 500000 })
+
+    expect(quote.eurAmount).toBe(456150)
+    expect(quote.commission).toBe(6842)
+    expect(quote.charge).toBe(462992)
+    expect(quote.source).toBeNull()
+  })
+
+  it('PD-10: without a sub-account in that currency the quote is not found', () => {
+    resetMocks()
+
+    expect(() => mockTransferQuote({ currency: 'USD', amount: 2000 })).toThrow(
+      expect.objectContaining({ code: 'SUBACCOUNT_NOT_FOUND' }) as Error,
+    )
+  })
+
+  it('§21.2: EUR, an unknown code, a missing code, a missing or a fractional amount are rejected', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    for (const params of [
+      { currency: 'EUR', amount: 100 },
+      { currency: 'BTC', amount: 100 },
+      { amount: 100 },
+      { currency: 'USD' },
+      { currency: 'USD', amount: 10.5 },
+      { currency: 'USD', amount: '100' },
+    ]) {
+      expect(() => mockTransferQuote(params)).toThrow(expect.objectContaining({ code: 'VALIDATION_ERROR' }) as Error)
+    }
+    // A whole zero passes the format and fails the amount (PD-12).
+    expect(() => mockTransferQuote({ currency: 'USD', amount: 0 })).toThrow(
+      expect.objectContaining({ code: 'INVALID_AMOUNT' }) as Error,
+    )
+  })
+})
+
+describe('mockSendTransfer with a currency (§21.3)', () => {
+  it('PD-02: sends 20,00 $ from the sub-account, the euros untouched, and records its history entry', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    const result = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 2000, concept: 'Entrades del concert', currency: 'USD', source: 'subaccount' },
+      DEMO,
+    )
+
+    expect(result.balance).toBe(mockBalance())
+    expect(result.movement).toBeNull()
+    expect(result.recipient).toEqual({ id: 'usr-05', name: 'Izan', username: 'izanfarreny47' })
+    expect(result.from).toEqual({ id: 'sub-01', currency: 'USD', balance: 8961, isMain: false, rateBps: 9123 })
+    // PD-03: the entry says who it went to, so the history shows «−20,00 $» with the name.
+    expect(mockSubaccountMovements('sub-01').items[0]).toMatchObject({
+      amount: 2000,
+      concept: 'Entrades del concert',
+      type: 'expense',
+      counterparty: 'Izan',
+    })
+  })
+
+  it('PD-07: 109,62 $ is more than the sub-account has and changes nothing', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    expect(() =>
+      mockSendTransfer(
+        { toUserId: 'usr-05', amount: 10962, currency: 'USD', source: 'subaccount' },
+        DEMO,
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'INSUFFICIENT_SUBACCOUNT_BALANCE',
+        details: { currency: 'USD' },
+      }) as Error,
+    )
+    expect(mockBalance()).toBe(379521)
+    expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
+    expect(mockSubaccountMovements('sub-01').items).toEqual([])
+  })
+
+  it('PD-09, §21.5: the daily limit counts the euros the payment is worth', () => {
+    resetMocks()
+    seedUsd(10961)
+    mockSendTransfer({ toUserId: 'usr-05', amount: 98000 }, DEMO)
+
+    // 25,00 $ are 22,81 €, so they do not fit in the 20,00 € left today.
+    expect(() =>
+      mockSendTransfer({ toUserId: 'usr-05', amount: 2500, currency: 'USD', source: 'subaccount' }, DEMO),
+    ).toThrow(
+      expect.objectContaining({ code: 'TRANSFER_LIMIT_EXCEEDED', details: { remainingToday: 2000 } }) as Error,
+    )
+    // 21,92 $ are exactly 20,00 €: they fit, and the limit is spent.
+    const exact = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 2192, currency: 'USD', source: 'subaccount' },
+      DEMO,
+    )
+    expect(exact.from?.balance).toBe(8769)
+    expect(mockTransferLimit().remainingToday).toBe(0)
+  })
+
+  it('PD-11: the new fields are checked with the body format', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // Without `source` there is no origin; `EUR` accepts neither new field; `main` needs the charge.
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 'USD' }, 'VALIDATION_ERROR')
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'altre' }, 'VALIDATION_ERROR')
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 'EUR', source: 'main' }, 'VALIDATION_ERROR')
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'main' }, 'VALIDATION_ERROR')
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 978, source: 'subaccount' }, 'VALIDATION_ERROR')
+    // A charge is whole cents whichever the origin, so a malformed one is refused too (§21.3-1).
+    expectRejected(
+      { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'subaccount', expectedCharge: 18.25 },
+      'VALIDATION_ERROR',
+    )
+    expectRejected(
+      { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'main', expectedCharge: '1825' },
+      'VALIDATION_ERROR',
+    )
+  })
+
+  it('PD-10, PD-13: an unknown or unowned currency is not found, and the self-transfer comes first', () => {
+    resetMocks()
+
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'subaccount' }, 'SUBACCOUNT_NOT_FOUND')
+    expectRejected({ toUserId: 'usr-05', amount: 2000, currency: 'BTC', source: 'subaccount' }, 'SUBACCOUNT_NOT_FOUND')
+    expectRejected({ toUserId: 'usr-01', amount: 2000, currency: 'BTC', source: 'subaccount' }, 'SELF_TRANSFER')
+  })
+
+  it('PD-12: zero from the sub-account is an invalid amount', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    expectRejected({ toUserId: 'usr-05', amount: 0, currency: 'USD', source: 'subaccount' }, 'INVALID_AMOUNT')
+  })
+
+  it('PE-05: a charge that is no longer the confirmed one answers the fresh quote', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    expect(() =>
+      mockSendTransfer(
+        { toUserId: 'usr-05', amount: 15000, currency: 'USD', source: 'main', expectedCharge: 13841 },
+        DEMO,
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'QUOTE_CHANGED',
+        message: "El tipus de canvi ha canviat. Revisa l'import.",
+        details: { quote: mockTransferQuote({ currency: 'USD', amount: 15000 }) },
+      }) as Error,
+    )
+    expect(mockBalance()).toBe(379521)
+    expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
+  })
+
+  it('PE-08: from the euros it takes the charge and answers the main account', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // 10,00 $ are 9,12 €, so the commission is the 0,50 € floor and the charge 9,62 €.
+    const result = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 1000, currency: 'USD', source: 'main', expectedCharge: 962 },
+      DEMO,
+    )
+
+    expect(result.balance).toBe(379521 - 962)
+    expect(result.movement).toMatchObject({ amount: 962, type: 'expense', icon: 'transfer' })
+    expect(result.from).toEqual({ id: 'main', currency: 'EUR', balance: 378559, isMain: true, rateBps: 10000 })
+    // The sub-account was not touched: the server never switches the origin (P149).
+    expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
+    // §21.5: only the 9,12 € count for the daily limit, without the commission.
+    expect(mockTransferLimit().remainingToday).toBe(100000 - 912)
   })
 })

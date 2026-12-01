@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
+import SubaccountPicker from '@/components/SubaccountPicker.vue'
 import UserRow from '@/components/UserRow.vue'
 import { useSendPaymentViewModel } from '@/viewmodels/payments/useSendPaymentViewModel'
 
@@ -18,13 +19,23 @@ const {
   maxConceptLength,
   amountError,
   canContinue,
+  currency,
+  currencyOptions,
+  hasCurrencySelector,
+  currencyBalanceText,
+  decimals,
   load,
   pressKey,
   continueToConfirm,
 } = useSendPaymentViewModel(() => props.to)
 
 // The keypad of the mockup (US-14-import-teclat): digits, the decimal comma and backspace.
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫']
+// A currency without decimals (the yen, US-28 criteri 2) has no comma to type.
+const KEYS = computed(() =>
+  decimals.value === 0
+    ? ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '⌫']
+    : ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'],
+)
 
 // The recipient, the balance and the limit are asked on every visit, so a reload keeps them.
 onMounted(load)
@@ -53,9 +64,20 @@ watch(
         </ul>
       </section>
 
+      <!-- US-28 criteri 1: without a foreign sub-account this line does not exist. -->
+      <SubaccountPicker
+        v-if="hasCurrencySelector"
+        id="send-currency"
+        v-model="currency"
+        label="Divisa"
+        :options="currencyOptions"
+        balance-separator="·"
+      />
+
       <section class="card amount-card">
         <h2 class="label">Import</h2>
         <p class="amount" aria-live="polite">{{ amountText }}</p>
+        <p v-if="currencyBalanceText" class="balance">Saldo en {{ currency }}: {{ currencyBalanceText }}</p>
         <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>
       </section>
 
@@ -124,6 +146,13 @@ watch(
   margin: 0.5rem 0 0;
   font-weight: 600;
   color: var(--color-error);
+}
+
+/* The grey balance of the selected currency (US-28 criteri 2). */
+.balance {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--color-muted);
 }
 
 .keypad {

@@ -1,20 +1,42 @@
+import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import type { Subaccount } from '@/models/currency'
 import { messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
-import type { TransferLimit } from '@/models/transfer'
+import type { TransferLimit, TransferQuote } from '@/models/transfer'
 import type { UserSummary } from '@/models/user'
-import { useSendPaymentViewModel, type SendPaymentDependencies } from './useSendPaymentViewModel'
+import { useSendPaymentViewModel, type PaymentDraft, type SendPaymentDependencies } from './useSendPaymentViewModel'
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
 const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
 const fullLimit: TransferLimit = { dailyLimit: 100000, remainingToday: 100000 }
 
+const USD_SUBACCOUNT: Subaccount = { id: 'sub-01', code: 'USD', balance: 10961 }
+const JPY_SUBACCOUNT: Subaccount = { id: 'sub-02', code: 'JPY', balance: 1200 }
+
+/** A quote of §21.2 that the USD sub-account can pay, with no commission. */
+function usdQuote(overrides: Partial<TransferQuote> = {}): TransferQuote {
+  return {
+    currency: 'USD',
+    amount: 2000,
+    rateBps: 9123,
+    eurAmount: 1825,
+    source: 'subaccount',
+    subaccountBalance: 10961,
+    commission: 0,
+    charge: 1825,
+    premium: null,
+    ...overrides,
+  }
+}
+
 function setUp(overrides: Partial<SendPaymentDependencies> = {}, to: string | undefined = 'usr-02') {
-  const dependencies = {
+  const dependencies: SendPaymentDependencies = {
     getUser: vi.fn((_id: string) => Promise.resolve(usuariNou)),
     getHome: vi.fn(() => Promise.resolve(home)),
     getTransferLimit: vi.fn(() => Promise.resolve(fullLimit)),
+    getSubaccounts: vi.fn(() => Promise.resolve([])),
+    getTransferQuote: vi.fn(() => Promise.resolve(usdQuote())),
     goToConfirm: vi.fn(() => Promise.resolve()),
     ...overrides,
   }
@@ -23,6 +45,18 @@ function setUp(overrides: Partial<SendPaymentDependencies> = {}, to: string | un
 
 function typeOnKeypad(viewModel: ReturnType<typeof useSendPaymentViewModel>, keys: string): void {
   for (const key of keys) viewModel.pressKey(key)
+}
+
+/** The watcher asks the quote on the next flush; the answer lands on the microtask after it. */
+async function flushQuote(): Promise<void> {
+  await nextTick()
+  await Promise.resolve()
+  await Promise.resolve()
+}
+
+/** Non-breaking spaces normalised, so the literals of the mockups can be compared as written. */
+function plain(text: string): string {
+  return text.replace(/[\u00a0\u202f]/g, ' ')
 }
 
 describe('useSendPaymentViewModel', () => {
@@ -144,6 +178,8 @@ describe('useSendPaymentViewModel', () => {
       getUser,
       getHome: () => Promise.resolve(home),
       getTransferLimit: () => Promise.resolve(fullLimit),
+      getSubaccounts: () => Promise.resolve([]),
+      getTransferQuote: () => Promise.resolve(usdQuote()),
       goToConfirm: () => Promise.resolve(),
     })
     await viewModel.load()
@@ -153,5 +189,226 @@ describe('useSendPaymentViewModel', () => {
 
     expect(getUser).toHaveBeenLastCalledWith('usr-04')
     expect(viewModel.recipient.value).toEqual(huabin)
+  })
+
+  it('PDP-01: with no currency sub-account there is no selector and «Enviar» is the US-14 screen', async () => {
+    const drafts: PaymentDraft[] = []
+    const goToConfirm = vi.fn((draft: PaymentDraft) => {
+      drafts.push(draft)
+      return Promise.resolve()
+    })
+    const { viewModel } = setUp({ goToConfirm })
+
+    await viewModel.load()
+
+    expect(viewModel.hasCurrencySelector.value).toBe(false)
+    expect(viewModel.currency.value).toBe('EUR')
+    typeOnKeypad(viewModel, '20')
+    expect(plain(viewModel.amountText.value)).toBe('20,00 €')
+    expect(viewModel.currencyBalanceText.value).toBeNull()
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+    await viewModel.continueToConfirm()
+    // No currency, no source: the euro draft is exactly the US-14 one.
+    expect(goToConfirm).toHaveBeenCalledWith({ to: 'usr-02', amount: 2000, concept: null })
+    expect(Object.keys(drafts[0])).toEqual(['to', 'amount', 'concept'])
+  })
+
+  it('PDP-02: the selector offers EUR with the live balance first, then every currency sub-account', async () => {
+    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT, JPY_SUBACCOUNT])) })
+
+    await viewModel.load()
+
+    expect(viewModel.hasCurrencySelector.value).toBe(true)
+    expect(viewModel.currencyOptions.value).toEqual([
+      { code: 'EUR', name: 'Euro', balanceMinor: 379521 },
+      { code: 'USD', name: 'Dòlar nord-americà', balanceMinor: 10961 },
+      { code: 'JPY', name: 'Ien japonès', balanceMinor: 1200 },
+    ])
+    // EUR is the default of the mockup (US-28 criteri 1).
+    expect(viewModel.currency.value).toBe('EUR')
+  })
+
+  it('PDP-03: with USD chosen the amount is written in dollars and the grey subaccount balance sits under it', async () => {
+    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])) })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+
+    // Nothing typed yet: «Continuar» is disabled and the balance line is already there.
+    expect(plain(viewModel.amountText.value)).toBe('0,00 $')
+    expect(plain(viewModel.currencyBalanceText.value ?? '')).toBe('109,61 $')
+    expect(viewModel.canContinue.value).toBe(false)
+
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    expect(plain(viewModel.amountText.value)).toBe('20,00 $')
+    expect(plain(viewModel.currencyBalanceText.value ?? '')).toBe('109,61 $')
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('PDP-03: an amount of 0 keeps «Continuar» disabled and asks no quote', async () => {
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])) })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '0')
+    await flushQuote()
+
+    expect(viewModel.canContinue.value).toBe(false)
+    expect(viewModel.quote.value).toBeNull()
+    expect(dependencies.getTransferQuote).not.toHaveBeenCalled()
+  })
+
+  it('PDP-06 (US-28 criteri 4): a quote no amount of the subaccount can pay says «No tens prou saldo en USD.»', async () => {
+    for (const source of ['main', null] as const) {
+      const { viewModel } = setUp({
+        getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+        getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ amount: 10962, source, commission: 167, charge: 1993 }))),
+      })
+      await viewModel.load()
+
+      viewModel.currency.value = 'USD'
+      await flushQuote()
+      typeOnKeypad(viewModel, '10962')
+      await flushQuote()
+
+      expect(viewModel.amountError.value).toBe('No tens prou saldo en USD.')
+      expect(viewModel.canContinue.value).toBe(false)
+    }
+  })
+
+  it('PDP-07 (US-28 criteri 5): the daily limit counts the euros of the quote and blocks above it', async () => {
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 1000 })),
+      getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ eurAmount: 1825, charge: 1825 }))),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    expect(viewModel.amountError.value).toMatch(/^Has superat el límit diari de 1\.000,00\s€\.$/)
+    expect(viewModel.canContinue.value).toBe(false)
+  })
+
+  it('PDP-07: a subaccount with enough balance and within the limit goes on with no message', async () => {
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 5000 })),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('with the yen the amount has no decimals, the comma is not a key and the quote asks whole yen', async () => {
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([JPY_SUBACCOUNT])) })
+    await viewModel.load()
+
+    viewModel.currency.value = 'JPY'
+    await flushQuote()
+    typeOnKeypad(viewModel, '5700,')
+    await flushQuote()
+
+    // The comma of `pressAmountKey` never lands on a currency without decimals.
+    expect(viewModel.amount.value).toBe('5700')
+    expect(plain(viewModel.amountText.value)).toBe('5.700 ¥')
+    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('JPY', 5700)
+  })
+
+  it('only the answer of the last amount asked lands in the quote', async () => {
+    const answers: ((quote: TransferQuote) => void)[] = []
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getTransferQuote: vi.fn(() => new Promise<TransferQuote>((resolve) => answers.push(resolve))),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '2')
+    await flushQuote()
+    typeOnKeypad(viewModel, '0')
+    await flushQuote()
+    expect(answers).toHaveLength(2)
+
+    // The latest amount answers first; the stale answer of «2,00 $» arrives later and is dropped.
+    answers[1](usdQuote({ amount: 2000, eurAmount: 1825 }))
+    await flushQuote()
+    answers[0](usdQuote({ amount: 200, eurAmount: 183, source: 'main' }))
+    await flushQuote()
+
+    expect(viewModel.quote.value?.amount).toBe(2000)
+    expect(viewModel.quote.value?.eurAmount).toBe(1825)
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('a quote that cannot be asked shows the message of its code and disables «Continuar»', async () => {
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getTransferQuote: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'lookup failed' })),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    // Read from `code`, never from the server's `message`.
+    expect(viewModel.amountError.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.canContinue.value).toBe(false)
+  })
+
+  it('PDP-04: a payment in a currency travels to «Confirmar» with its currency and its source', async () => {
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])) })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    expect(await viewModel.continueToConfirm()).toBe(true)
+    expect(dependencies.goToConfirm).toHaveBeenCalledWith({
+      to: 'usr-02',
+      amount: 2000,
+      concept: null,
+      currency: 'USD',
+      source: 'subaccount',
+    })
+  })
+
+  it('a reload that no longer owns the chosen currency goes back to the euros', async () => {
+    const getSubaccounts = vi
+      .fn()
+      .mockResolvedValueOnce([USD_SUBACCOUNT])
+      .mockResolvedValueOnce([])
+    const { viewModel } = setUp({ getSubaccounts })
+    await viewModel.load()
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+
+    await viewModel.load()
+    await flushQuote()
+
+    expect(viewModel.hasCurrencySelector.value).toBe(false)
+    expect(viewModel.currency.value).toBe('EUR')
+    expect(viewModel.quote.value).toBeNull()
   })
 })

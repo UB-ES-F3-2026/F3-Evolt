@@ -50,6 +50,24 @@ describe('SubaccountPicker', () => {
     wrapper.unmount()
   })
 
+  it('separates name and balance with the given separator', () => {
+    const wrapper = mount(SubaccountPicker, {
+      props: {
+        id: 'origin',
+        label: "Subcompte d'origen",
+        modelValue: 'USD',
+        options: [
+          { code: 'EUR', name: 'Euro', balanceMinor: 379521 },
+          { code: 'USD', name: 'Dòlar nord-americà', balanceMinor: 10961 },
+        ],
+        balanceSeparator: '·',
+      },
+    })
+
+    expect(wrapper.findAll('option')[1]?.text()).toMatch(/^USD · Dòlar nord-americà · 109,61\s\$$/)
+    wrapper.unmount()
+  })
+
   it('marks the other side of the exchange and keeps it unselected', () => {
     const wrapper = mountPicker({ disabledCode: 'EUR' })
 
