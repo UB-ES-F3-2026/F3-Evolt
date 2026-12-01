@@ -54,8 +54,10 @@ describe('mockCreatePot (docs/api.md §9.3)', () => {
   })
 
   it('creates the pot with balance 0, the trimmed name and the default colour, using the next id', () => {
-    const { pot } = mockCreatePot({ name: '  Viatge  ', target: 30000 })
+    const { pot, xp } = mockCreatePot({ name: '  Viatge  ', target: 30000 })
 
+    // The demo user already has pots, so there is no «Primera guardiola» XP (§20.4).
+    expect(xp).toEqual({ changes: [], total: 120 })
     // The errors above did not use any id (P-15).
     expect(pot).toEqual({
       id: 'pot-04',
@@ -131,6 +133,11 @@ describe('mockContribute (docs/api.md §9.4)', () => {
       type: 'expense',
       icon: 'savings',
     })
+    // XPP-02: the demo user's 120 XP plus the contribution (docs/api.md §20.3).
+    expect(result.xp.total).toBe(130)
+    expect(result.xp.changes).toEqual([
+      expect.objectContaining({ id: 'xp-09', amount: 10, type: 'gain', reason: 'contribution', concept: 'Aportació a Vacances' }),
+    ])
   })
 
   it('keeps balance + total saved the same, and shows the movement first in home and in the list (A-02, A-03)', () => {
@@ -157,6 +164,12 @@ describe('mockContribute (docs/api.md §9.4)', () => {
     const result = mockContribute('pot-03', { amount: 3000 })
 
     expect(result.pot).toMatchObject({ id: 'pot-03', balance: 8000, percentage: 100, goalStatus: 'achieved' })
+    // XPP-03: the contribution first, then the goal (docs/api.md §20.3, example 1).
+    expect(result.xp.changes.map((change) => [change.reason, change.amount])).toEqual([
+      ['contribution', 10],
+      ['goal_achieved', 100],
+    ])
+    expect(result.xp.total).toBe(240)
   })
 
   it('caps below the target at 99 %: 7999 of 8000 is 99 and in_progress (docs/api.md §11.1, US-20)', () => {
@@ -165,6 +178,8 @@ describe('mockContribute (docs/api.md §9.4)', () => {
 
     // 7999 of 8000 is 99.98 %, but a bar that says 100 % would also say the goal is reached.
     expect(result.pot).toMatchObject({ balance: 7999, percentage: 99, goalStatus: 'in_progress' })
+    // The third contribution of the day still gives XP, but the goal is not reached.
+    expect(result.xp.changes.map((change) => change.reason)).toEqual(['contribution'])
   })
 
   it('keeps the real value above the target: 125 and achieved (docs/api.md §11.1, US-20)', () => {
@@ -172,12 +187,16 @@ describe('mockContribute (docs/api.md §9.4)', () => {
     const result = mockContribute(pot.id, { amount: 10000 })
 
     expect(result.pot).toMatchObject({ balance: 10000, percentage: 125, goalStatus: 'achieved' })
+    // XPP-04: the fourth contribution of the day gives no +10, but the goal XP is independent of the cap.
+    expect(result.xp.changes.map((change) => change.reason)).toEqual(['goal_achieved'])
   })
 
   it('allows moving exactly the whole main balance (A-06)', () => {
     const result = mockContribute('pot-02', { amount: mockHome().balance })
 
     expect(result.balance).toBe(0)
+    // XPP-04: a fourth contribution is made, with empty changes.
+    expect(result.xp.changes).toEqual([])
   })
 })
 
@@ -219,7 +238,13 @@ describe('mockWithdraw (docs/api.md §11.2)', () => {
     const after = mockHome()
     expect(after.balance + after.totalSaved).toBe(before.balance + before.totalSaved)
     expect(after.lastMovements[0].concept).toBe('Retirada de Vacances')
+    // XPP-05: takes back the +10 of the contribution to Vacances (350 XP before).
+    expect(result.xp.total).toBe(340)
+    expect(result.xp.changes).toEqual([
+      expect.objectContaining({ amount: 10, type: 'loss', reason: 'withdrawal', concept: 'Retirada de Vacances' }),
+    ])
   })
+
 
   it('RE-04: adds «Retirada» as expense to the top of the pot history', () => {
     const items = mockPotMovements('pot-01').items
@@ -232,8 +257,17 @@ describe('mockWithdraw (docs/api.md §11.2)', () => {
     const result = mockWithdraw('pot-03', { amount: 8000 })
 
     expect(result.pot.balance).toBe(0)
+    // The +10 of its contribution (the +100 of the goal is never taken back).
+    expect(result.xp.changes).toEqual([expect.objectContaining({ amount: 10, concept: "Retirada de Regal d'aniversari" })])
     expect(() => mockWithdraw('pot-03', { amount: 1 })).toThrow(
       expect.objectContaining({ code: 'INSUFFICIENT_POT_BALANCE' }) as Error,
     )
+  })
+
+  it('XPP-05: a second withdrawal from Vacances takes back nothing, the contribution was already taken back', () => {
+    const result = mockWithdraw('pot-01', { amount: 1 })
+
+    // 350 − 10 (Vacances) − 10 (Regal d'aniversari) = 330.
+    expect(result.xp).toEqual({ changes: [], total: 330 })
   })
 })
