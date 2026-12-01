@@ -17,11 +17,11 @@ describe('mockPayMoneyRequest (docs/api.md §15.3)', () => {
     expect(mockReceivedMoneyRequests().items.find((request) => request.id === 'req-06')?.status).toBe('paid')
   })
 
-  it('PG-02: it counts for the daily limit like a transfer', () => {
+  it('PG-05: it counts for the daily limit like a transfer', () => {
     expect(mockTransferLimit().remainingToday).toBe(97500)
   })
 
-  it('PG-05: paying it again is REQUEST_NOT_PENDING, and so is an expired one; nothing moves', () => {
+  it('PG-06, PG-07: paying it again is REQUEST_NOT_PENDING, and so is an expired one; nothing moves', () => {
     const before = mockBalance()
 
     expect(() => mockPayMoneyRequest('req-06')).toThrow(expect.objectContaining({ code: 'REQUEST_NOT_PENDING' }) as Error)
@@ -29,7 +29,7 @@ describe('mockPayMoneyRequest (docs/api.md §15.3)', () => {
     expect(mockBalance()).toBe(before)
   })
 
-  it('PG-04: an unknown request, or one I sent, is REQUEST_NOT_FOUND', () => {
+  it('PG-08: an unknown request, or one I sent, is REQUEST_NOT_FOUND', () => {
     expect(() => mockPayMoneyRequest('req-99')).toThrow(expect.objectContaining({ code: 'REQUEST_NOT_FOUND' }) as Error)
     expect(() => mockPayMoneyRequest('req-02')).toThrow(expect.objectContaining({ code: 'REQUEST_NOT_FOUND' }) as Error)
   })

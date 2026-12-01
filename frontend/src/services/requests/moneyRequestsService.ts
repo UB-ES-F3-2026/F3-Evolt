@@ -59,4 +59,3 @@ export async function payMoneyRequest(requestId: string): Promise<PaidMoneyReque
       await apiPost<PaidMoneyRequestJson>(`/api/money-requests/${encodeURIComponent(requestId)}/pay`, undefined)
   return fromApiPaidMoneyRequest(json)
 }
-

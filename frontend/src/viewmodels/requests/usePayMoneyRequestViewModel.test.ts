@@ -46,7 +46,7 @@ describe('usePayMoneyRequestViewModel', () => {
     expect(viewModel.canConfirm.value).toBe(true)
   })
 
-  it('PGP-02: without enough money, «No tens prou saldo.», «Afegir diners» opens the top-up and nothing can be confirmed', async () => {
+  it('PGP-05: without enough money, «No tens prou saldo.», «Afegir diners» opens the top-up and nothing can be confirmed', async () => {
     const { viewModel, dependencies } = setUp({ getHome: vi.fn(() => Promise.resolve(home(1240))) })
     await viewModel.load()
 
@@ -57,7 +57,7 @@ describe('usePayMoneyRequestViewModel', () => {
     expect(dependencies.goToTopUp).toHaveBeenCalled()
   })
 
-  it('PGP-03: over the daily limit, «Has superat el límit diari de 1.000,00 €.» and nothing can be confirmed', async () => {
+  it('PGP-06: over the daily limit, «Has superat el límit diari de 1.000,00 €.» and nothing can be confirmed', async () => {
     const { viewModel } = setUp({ getTransferLimit: vi.fn(() => Promise.resolve(limit(2000))) })
     await viewModel.load()
 
@@ -66,7 +66,7 @@ describe('usePayMoneyRequestViewModel', () => {
     expect(viewModel.canConfirm.value).toBe(false)
   })
 
-  it('PGP-04: confirming pays it, shows «Has pagat 25,00 € a Alicia» with the new balance and goes back after 1,5 s', async () => {
+  it('PGP-03: confirming pays it, shows «Has pagat 25,00 € a Alicia» with the new balance and goes back after 1,5 s', async () => {
     const { viewModel, dependencies } = setUp()
     await viewModel.load()
 
@@ -93,7 +93,26 @@ describe('usePayMoneyRequestViewModel', () => {
     },
   )
 
-  it('PGP-02: if the money ran out meanwhile, the server says so and «Afegir diners» shows', async () => {
+  it('PGP-07: a second tap while «Aquesta sol·licitud ja no està pendent.» is on screen sends nothing more', async () => {
+    let endPause: () => void = () => {}
+    const { viewModel, dependencies } = setUp({
+      payMoneyRequest: vi.fn(() => Promise.reject({ code: 'REQUEST_NOT_PENDING', message: 'x' })),
+      pause: vi.fn(() => new Promise<void>((resolve) => (endPause = resolve))),
+    })
+    await viewModel.load()
+
+    const first = viewModel.confirm()
+    await vi.waitFor(() => expect(dependencies.pause).toHaveBeenCalled())
+    expect(viewModel.canConfirm.value).toBe(false)
+    expect(await viewModel.confirm()).toBe(false)
+    endPause()
+    await first
+
+    expect(dependencies.payMoneyRequest).toHaveBeenCalledTimes(1)
+    expect(dependencies.goToReceived).toHaveBeenCalledTimes(1)
+  })
+
+  it('PGP-05: if the money ran out meanwhile, the server says so and «Afegir diners» shows', async () => {
     const { viewModel } = setUp({
       payMoneyRequest: vi.fn(() => Promise.reject({ code: 'INSUFFICIENT_BALANCE', message: 'x' })),
     })
@@ -118,7 +137,7 @@ describe('usePayMoneyRequestViewModel', () => {
     expect(dependencies.goToReceived).not.toHaveBeenCalled()
   })
 
-  it('a request that is no longer pending, or gone, when the screen opens: the message and the way back, no retry', async () => {
+  it('PGP-07: a request that is no longer pending, or gone, when the screen opens: the message and no retry', async () => {
     const { viewModel } = setUp({}, 'req-03')
 
     await viewModel.load()

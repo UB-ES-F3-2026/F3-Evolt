@@ -29,10 +29,17 @@ beforeEach(() => {
   vi.mocked(getTransferLimit).mockResolvedValue({ dailyLimit: 100000, remainingToday: 100000 })
 })
 
+// Only the header's back link, which is what «← Rebudes» needs (US-39, PGP-02).
+const appShell = {
+  props: ['backTo', 'backLabel'],
+  components: { RouterLink: RouterLinkStub },
+  template: '<div><RouterLink class="back" :to="backTo">{{ backLabel }}</RouterLink><slot /></div>',
+}
+
 async function mountView() {
   const wrapper = mount(PayMoneyRequestView, {
     props: { requestId: 'req-06' },
-    global: { stubs: { AppShell: { template: '<div><slot /></div>' }, RouterLink: RouterLinkStub } },
+    global: { stubs: { AppShell: appShell, RouterLink: RouterLinkStub } },
   })
   await flushPromises()
   return wrapper
@@ -51,7 +58,16 @@ describe('PayMoneyRequestView', () => {
     expect(wrapper.find('.button').text()).toBe('Confirmar enviament')
   })
 
-  it('PGP-02: without enough money, «No tens prou saldo.» in red and «Afegir diners» instead', async () => {
+  it('PGP-02: «← Rebudes» goes back to the list without paying', async () => {
+    const wrapper = await mountView()
+
+    const back = wrapper.findComponent(RouterLinkStub)
+    expect(back.text()).toBe('← Rebudes')
+    expect(back.props('to')).toBe('/requests/received')
+    expect(payMoneyRequest).not.toHaveBeenCalled()
+  })
+
+  it('PGP-05: without enough money, «No tens prou saldo.» in red and «Afegir diners» instead', async () => {
     vi.mocked(getHome).mockResolvedValue({ balance: 1240, totalSaved: 0, lastMovements: [] })
 
     const wrapper = await mountView()
@@ -61,7 +77,7 @@ describe('PayMoneyRequestView', () => {
     expect(wrapper.text()).not.toContain('Confirmar enviament')
   })
 
-  it('PGP-04: after confirming, the green tick with «Has pagat 25,00 € a Alicia» and the new balance', async () => {
+  it('PGP-03: after confirming, the green tick with «Has pagat 25,00 € a Alicia» and the new balance', async () => {
     vi.mocked(payMoneyRequest).mockResolvedValue({
       balance: 377021,
       movement: { id: 'mov-31', amount: 2500, concept: 'El sopar de divendres', type: 'expense', date: '', icon: 'transfer' } as never,

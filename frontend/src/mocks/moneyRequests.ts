@@ -194,4 +194,3 @@ export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): 
   request.savedStatus = 'paid'
   return { balance, movement, request: toReceivedJson(request, now) }
 }
-

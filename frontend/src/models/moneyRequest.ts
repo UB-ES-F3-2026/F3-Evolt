@@ -155,4 +155,3 @@ export function fromApiPaidMoneyRequest(json: PaidMoneyRequestJson): PaidMoneyRe
     request: fromApiReceivedMoneyRequest(json.request),
   }
 }
-

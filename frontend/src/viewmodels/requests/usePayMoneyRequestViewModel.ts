@@ -65,7 +65,8 @@ export function usePayMoneyRequestViewModel(
 
   const blockerMessage = computed(() => {
     if (blocker.value === 'balance') return messageForCode('INSUFFICIENT_BALANCE')
-    if (blocker.value === 'limit') return transferLimitMessage(limit.value?.dailyLimit ?? 100000)
+    // The limit is read with the request, so it is there whenever the screen can be blocked.
+    if (blocker.value === 'limit' && limit.value !== null) return transferLimitMessage(limit.value.dailyLimit)
     return null
   })
 
@@ -113,7 +114,6 @@ export function usePayMoneyRequestViewModel(
       request.value = paid.request
       confirmation.value = `Has pagat ${formatCents(paid.request.amount)} a ${displayName(paid.request.from)}`
     } catch (failure) {
-      isSubmitting.value = false
       return handleFailure(failure)
     }
 
@@ -127,11 +127,14 @@ export function usePayMoneyRequestViewModel(
     const code = isApiError(failure) ? failure.code : null
     if (code === 'REQUEST_NOT_PENDING' || code === 'REQUEST_NOT_FOUND') {
       // Nothing was paid; after the message, back to the list, which reads itself again (US-39, criterion 7).
+      // Still submitting until then, so a second tap cannot send it again or go back twice.
       submitError.value = RECEIVED_REQUEST_NOT_PENDING_MESSAGE
       await dependencies.pause(CONFIRMATION_MS)
       await dependencies.goToReceived()
+      isSubmitting.value = false
       return false
     }
+    isSubmitting.value = false
     if (code === 'INSUFFICIENT_BALANCE') {
       serverBlocker.value = 'balance'
       return false

@@ -39,9 +39,6 @@ onMounted(load)
 
     <section v-else-if="loadError" class="card">
       <ErrorState :message="loadError" :retryable="!isNotPending" @retry="load" />
-      <router-link v-if="isNotPending" :to="{ name: 'received-money-requests' }" class="back-to-list">
-        Torna a les sol·licituds rebudes
-      </router-link>
     </section>
 
     <!-- The success is a state of this screen, as in US-14 (mockup US-39-pagament-fet). -->
@@ -168,13 +165,6 @@ onMounted(load)
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-error);
-}
-
-.back-to-list {
-  display: block;
-  margin: 0.75rem auto 1rem;
-  text-align: center;
-  font-weight: 600;
 }
 
 .success {
