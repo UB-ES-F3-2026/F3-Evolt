@@ -7,6 +7,7 @@ enters, mai amb decimals.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 # La divisa del compte principal (`Account`): no es desa com a subcompte (§12.11).
 MAIN_CURRENCY = "EUR"
@@ -19,6 +20,9 @@ EURO_RATE_BPS = 10000
 COMMISSION_BPS = 150
 BASIS_POINTS = 10000
 MIN_COMMISSION_EURO_CENTS = 50
+# Límit mensual sense comissió del client premium (US-29, §21.7): 5.000,00 € per mes
+# natural de Madrid, en cèntims d'euro.
+PREMIUM_MONTHLY_LIMIT = 500000
 
 
 @dataclass(frozen=True)
@@ -109,3 +113,63 @@ def commission(amount: int, code: str) -> int:
     `1000` € → `50`, el mínim.
     """
     return max(round_half_up(amount * COMMISSION_BPS, BASIS_POINTS), minimum_commission(code))
+
+
+def euro_amount(amount: int, code: str) -> int:
+    """L'import en euros d'una operació que surt de `code`, per al límit premium (§21.7).
+
+    `amount` si l'origen és l'EUR; si no, `arrodonir(amount × rateBps[origen] / 10000)`.
+    """
+    if code == MAIN_CURRENCY:
+        return amount
+    return to_euro_cents(amount, code)
+
+
+def month_start(moment: datetime) -> datetime:
+    """El dia 1 a les 00:00 del mes de `moment`, que ha de ser a `Europe/Madrid` (§21.7)."""
+    return moment.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+@dataclass(frozen=True)
+class PremiumQuote:
+    """La comissió d'una operació del client premium i l'objecte `premium` (§21.7).
+
+    - commission: en la unitat menor de l'origen.
+    - remaining_this_month: el que li queda sense comissió **després** de l'operació (mai < 0).
+    - over_limit: la part de l'operació que passa el límit, en cèntims d'euro (0 si no en passa).
+    """
+
+    commission: int
+    monthly_limit: int
+    remaining_this_month: int
+    over_limit: int
+
+
+def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
+    """La comissió del client premium que ja ha gastat `used_this_month` del límit (§21.7, P157).
+
+    Amb `E` l'import en euros i `R` el que queda sense comissió:
+    - `E ≤ R`: `0`.
+    - `R = 0`: la comissió normal.
+    - Si no, l'1,5 % de la part que passa el límit amb el mínim de l'origen. La part és
+      `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` si no.
+
+    Exemple de la US-29: ha canviat 4.900 € i ara en canvia 300 € → `R = 10000`, la part
+    que passa és `20000` i la comissió, `300`.
+    """
+    eur = euro_amount(amount, code)
+    remaining = max(PREMIUM_MONTHLY_LIMIT - used_this_month, 0)
+    over = max(eur - remaining, 0)
+    if over == 0:
+        fee = 0
+    elif remaining == 0:
+        fee = commission(amount, code)
+    else:
+        base = over if code == MAIN_CURRENCY else round_half_up(amount * over, eur)
+        fee = max(round_half_up(base * COMMISSION_BPS, BASIS_POINTS), minimum_commission(code))
+    return PremiumQuote(
+        commission=fee,
+        monthly_limit=PREMIUM_MONTHLY_LIMIT,
+        remaining_this_month=max(remaining - eur, 0),
+        over_limit=over,
+    )

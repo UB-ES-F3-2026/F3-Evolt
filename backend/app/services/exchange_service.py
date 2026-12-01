@@ -16,6 +16,12 @@ saldo que ha deixat el primer.
 
 El tipus de canvi i la comissió surten de `app.models.currency` (D2): aquí no hi
 ha cap xifra.
+
+Client premium (US-29, §21.7): fins a 5.000 € al mes no paga comissió, i el canvi
+que passa el límit la paga només de la part que el passa. Cada canvi desa el seu
+import en euros (`PremiumUsageRepository`), i el límit suma els del mes de Madrid.
+El resum de la pantalla (`GET /api/exchanges/quote`, §21.8) fa els passos 2 a 5 i
+el mateix càlcul, sense escriure res.
 """
 
 from collections.abc import Callable
@@ -29,13 +35,23 @@ from app.models import (
     TYPE_EXPENSE,
     TYPE_INCOME,
     Account,
+    PremiumQuote,
     commission,
     convert,
+    euro_amount,
+    month_start,
     now_madrid,
+    premium_quote,
     rate_bps,
     reaches_one_unit,
 )
-from app.repositories import AccountRepository, MovementRepository, SubaccountRepository
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    PremiumUsageRepository,
+    SubaccountRepository,
+    UserRepository,
+)
 from app.services.errors import (
     AMOUNT_TOO_SMALL,
     INSUFFICIENT_BALANCE,
@@ -59,6 +75,18 @@ class ExchangeResult:
     amount: int
     commission: int
     received: int
+    premium: PremiumQuote | None
+
+
+@dataclass(frozen=True)
+class ExchangeQuote:
+    """Resum del canvi abans de confirmar (§21.8). `charge` és `amount + commission`."""
+
+    amount: int
+    commission: int
+    charge: int
+    received: int
+    premium: PremiumQuote | None
 
 
 def exchange_concept(from_currency: str, to_currency: str) -> str:
@@ -74,21 +102,20 @@ def exchange(
     accounts: AccountRepository,
     subaccounts: SubaccountRepository,
     movements: MovementRepository,
+    *,
+    users: UserRepository,
+    usage: PremiumUsageRepository,
     now: datetime | None = None,
 ) -> ExchangeResult:
     """Passa `amount` (unitat menor de l'origen) d'un compte de l'usuari a un altre (§12.7).
 
+    Amb el client premium, la comissió és la del límit mensual (§21.7): si el límit ha
+    canviat des del resum, s'aplica el que toca, sense cap error (§21.8).
     `now` permet fixar el moment als tests.
     """
-    if from_currency == to_currency:
-        raise ApiError(SAME_CURRENCY)
-    origin = _account_in(user_id, from_currency, accounts, subaccounts)
-    destination = _account_in(user_id, to_currency, accounts, subaccounts)
-    if amount <= 0:
-        raise ApiError(INVALID_AMOUNT)
-    if not reaches_one_unit(amount, from_currency, to_currency):
-        raise ApiError(AMOUNT_TOO_SMALL)
-    fee = commission(amount, from_currency)
+    date = now or now_madrid()
+    origin, destination = _validate(user_id, from_currency, to_currency, amount, accounts, subaccounts)
+    fee, premium = _commission(user_id, amount, from_currency, date, users, usage)
     charge = amount + fee
     if charge > origin.balance:
         raise ApiError(INSUFFICIENT_BALANCE)
@@ -98,7 +125,6 @@ def exchange(
     main_account_id = _main_account(user_id, accounts).id if MAIN_CURRENCY in (from_currency, to_currency) else None
 
     concept = exchange_concept(from_currency, to_currency)
-    date = now or now_madrid()
     new_origin_balance = origin.balance - charge
     new_destination_balance = destination.balance + received
 
@@ -113,6 +139,10 @@ def exchange(
         )
         _set_balance(user_id, origin, new_origin_balance, accounts, subaccounts, undo)
         _set_balance(user_id, destination, new_destination_balance, accounts, subaccounts, undo)
+        # L'import en euros, per al límit del mes (§21.7): es desa sempre, també per a
+        # l'estàndard, com el límit diari compta tots els enviaments.
+        used = usage.add(user_id=user_id, eur_amount=euro_amount(amount, from_currency), date=date)
+        undo.append(lambda: usage.remove(used))
     except Exception:
         for undo_write in reversed(undo):
             undo_write()
@@ -126,7 +156,71 @@ def exchange(
         amount=amount,
         commission=fee,
         received=received,
+        premium=premium,
     )
+
+
+def quote_exchange(
+    user_id: int,
+    from_currency: str,
+    to_currency: str,
+    amount: int,
+    accounts: AccountRepository,
+    subaccounts: SubaccountRepository,
+    *,
+    users: UserRepository,
+    usage: PremiumUsageRepository,
+    now: datetime | None = None,
+) -> ExchangeQuote:
+    """El resum del canvi calculat pel servidor (§21.8). No escriu res.
+
+    Els errors són els de §12.7 fins al pas 5; el saldo no es comprova.
+    """
+    _validate(user_id, from_currency, to_currency, amount, accounts, subaccounts)
+    fee, premium = _commission(user_id, amount, from_currency, now or now_madrid(), users, usage)
+    return ExchangeQuote(
+        amount=amount,
+        commission=fee,
+        charge=amount + fee,
+        received=convert(amount, from_currency, to_currency),
+        premium=premium,
+    )
+
+
+def _validate(
+    user_id: int,
+    from_currency: str,
+    to_currency: str,
+    amount: int,
+    accounts: AccountRepository,
+    subaccounts: SubaccountRepository,
+) -> tuple[AccountInCurrency, AccountInCurrency]:
+    """Passos 2 a 5 de §12.7. Retorna l'origen i el destí."""
+    if from_currency == to_currency:
+        raise ApiError(SAME_CURRENCY)
+    origin = _account_in(user_id, from_currency, accounts, subaccounts)
+    destination = _account_in(user_id, to_currency, accounts, subaccounts)
+    if amount <= 0:
+        raise ApiError(INVALID_AMOUNT)
+    if not reaches_one_unit(amount, from_currency, to_currency):
+        raise ApiError(AMOUNT_TOO_SMALL)
+    return origin, destination
+
+
+def _commission(
+    user_id: int,
+    amount: int,
+    from_currency: str,
+    date: datetime,
+    users: UserRepository,
+    usage: PremiumUsageRepository,
+) -> tuple[int, PremiumQuote | None]:
+    """La comissió del canvi i l'objecte `premium` (`None` per a l'estàndard, §21.7)."""
+    user = users.get(user_id)
+    if user is None or not user.is_premium:
+        return commission(amount, from_currency), None
+    quote = premium_quote(amount, from_currency, usage.total_since(user_id, month_start(date)))
+    return quote.commission, quote
 
 
 def _account_in(

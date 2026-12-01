@@ -18,7 +18,7 @@ from datetime import datetime
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from app.models import STATUS_ACTIVE, USER_STATUSES, User
+from app.models import PLAN_STANDARD, STATUS_ACTIVE, USER_STATUSES, User
 from app.repositories.firestore import _tx
 
 USERS = "users"
@@ -122,6 +122,7 @@ def user_to_dict(user: User) -> dict:
         "locked_until": user.locked_until,
         "username": user.username,
         "phone": user.phone,
+        "plan": user.plan,
     }
 
 
@@ -139,4 +140,6 @@ def user_from_dict(data: dict) -> User:
         # Els usuaris desats abans de la T13.2 no tenen aquests camps.
         username=data.get("username", ""),
         phone=data.get("phone"),
+        # Els usuaris desats abans de la T29.1 no tenen pla: són estàndard (§21.7).
+        plan=data.get("plan", PLAN_STANDARD),
     )

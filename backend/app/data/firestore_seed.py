@@ -33,6 +33,7 @@ from app.repositories.firestore.pot import (
     pot_movement_to_dict,
     pot_to_dict,
 )
+from app.repositories.firestore.premium_usage import PREMIUM_USAGE, PREMIUM_USAGE_COUNTER, premium_usage_to_dict
 from app.repositories.firestore.session import SESSIONS
 from app.repositories.firestore.split_expense import SPLIT_EXPENSE_COUNTER, SPLIT_EXPENSES
 from app.repositories.firestore.subaccount import (
@@ -72,6 +73,7 @@ COLLECTIONS = (
     SUBACCOUNTS,
     SUBACCOUNT_MOVEMENTS,
     XP_ENTRIES,
+    PREMIUM_USAGE,
     _tx.COUNTERS,
 )
 
@@ -123,6 +125,8 @@ def write_seed(client: firestore.Client, seed: SeedData) -> None:
         batch.set(client.collection(SUBACCOUNT_MOVEMENTS).document(entry.id), subaccount_movement_to_dict(entry))
     for entry in seed.xp_entries:
         batch.set(client.collection(XP_ENTRIES).document(entry.id), xp_entry_to_dict(entry))
+    for usage in seed.premium_usage:
+        batch.set(client.collection(PREMIUM_USAGE).document(usage.id), premium_usage_to_dict(usage))
     batch.set(
         _tx.counters_ref(client),
         {
@@ -138,6 +142,7 @@ def write_seed(client: firestore.Client, seed: SeedData) -> None:
             SUBACCOUNT_COUNTER: seed.next_subaccount_number,
             SUBACCOUNT_MOVEMENT_COUNTER: seed.next_subaccount_movement_number,
             XP_COUNTER: seed.next_xp_number,
+            PREMIUM_USAGE_COUNTER: seed.next_premium_usage_number,
         },
     )
     batch.commit()
