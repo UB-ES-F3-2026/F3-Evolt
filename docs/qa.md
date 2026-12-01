@@ -29,7 +29,7 @@ Seguim el model en V: cada nivell de disseny té el seu nivell de prova.
 | Integració amb l'emmagatzematge | pytest + emulador de Firestore | `test_firestore.py` i tota la suite amb `TEST_STORAGE=firestore` | Els repositoris de Firestore (els de producció) fan el mateix que els de memòria | **Local** (vegeu §8) |
 | Lògica del frontend | Vitest | `frontend/src/**/*.test.ts` | ViewModels (carregant, buit, error, èxit), serveis (petició i errors), models (funcions pures), guardes del router | CI |
 | Acceptació | `docs/proves-*.md` + navegador | `docs/proves-acces.md`, `proves-moviments.md`, `proves-estalvi.md` | Cada AC té files amb ID (`RE-07`, `OP-03`…); les files d'API són tests de pytest | API: CI · pantalla: a mà |
-| Extrem a extrem (fum i regressió) | Playwright | Pla al §8 | El flux principal de cada història en un navegador real | Pendent |
+| Extrem a extrem (fum i regressió) | Playwright | `frontend/e2e/*.e2e.ts` (llista a sota) | El flux principal de cada història en un navegador real, contra el backend real en memòria amb el seed | CI (job `e2e`) |
 | Seguretat | pytest | Vegeu la llista de sota | Errors genèrics, bloqueig, sessions que caduquen, rutes protegides | CI (les regles de Firestore, a mà) |
 | Estàtic i revisió | Ruff, ESLint, `vue-tsc`, CodeQL (SAST), revisió de PR | CI i GitHub | Estil, tipus, errors comuns i vulnerabilitats abans d'executar; una persona que no l'ha escrit revisa cada PR | CI + revisió obligatòria (CodeQL només a les PR cap a `develop` i `main`) |
 
@@ -43,13 +43,21 @@ Seguim el model en V: cada nivell de disseny té el seu nivell de prova.
 - CORS només per als orígens configurats → `test_cors.py`.
 - Regles de Firestore que deneguen tot accés directe: provat a mà contra el projecte real (lectura anònima → `403 PERMISSION_DENIED`).
 
+**E2E que ja tenim (CI, TQA.2):** Playwright engega el backend en memòria i el frontend sense mocks, i cada test comença amb `POST /api/dev/reset`, així que les xifres són les de `docs/proves-*.md`. Cada test porta al nom els ID de les proves de pantalla que fa.
+
+| Fitxer | Història | Proves |
+|---|---|---|
+| `access.e2e.ts` | US-03 · Inici de sessió | SP-01, SP-02, SP-05, SP-06 |
+| `pots.e2e.ts` | US-17, US-18 i US-19 · Guardioles | PP-01, PP-03, PP-07, AP-04, AP-06, REP-05, REP-07 |
+| `payments.e2e.ts` | US-13 i US-14 · Enviar diners | ENP-01, ENP-02, ENP-04 a ENP-07 |
+
 ## 3. On corre cada cosa
 
 ```
 local (abans del commit)  →  CI a cada PR i push (develop, main, story/**)  →  revisió de PR  →  PO accepta la història  →  develop  →  main + Render
 ```
 
-- **CI** (`.github/workflows/ci.yml`): backend (Ruff, `compileall`, pytest en memòria) i frontend (ESLint, `vue-tsc`, Vitest, build). Cap PR es fusiona amb el CI en vermell.
+- **CI** (`.github/workflows/ci.yml`): backend (Ruff, `compileall`, pytest en memòria), frontend (ESLint, `vue-tsc`, Vitest, build) i `e2e` (Playwright amb Chromium, TQA.2). Si un E2E falla, el job desa l'informe i les traces com a artefacte `playwright-report`. Cap PR es fusiona amb el CI en vermell.
 - **CodeQL** (configuració per defecte de GitHub, activa des de l'1/11): analitza Python i JavaScript/TypeScript a les PR cap a `develop` i `main` (checks «Analyze (python)», «Analyze (javascript-typescript)» i «CodeQL»). No corre a les PR cap a `story/*`.
 - **Revisió:** cada PR de tasca la revisa algú que no l'ha escrita; la revisió de QA de cada història (T19.4, T20.3…) executa els AC al navegador i ho deixa escrit a la PR.
 - **Després del desplegament:** `/api/health` ha de respondre (prova de fum del desplegament, TR06.3, documentada a la #144, fusionada el 22/11).
@@ -293,7 +301,7 @@ Amb assistents d'IA hi ha tres riscos nous: menys comprensió del codi generat, 
 | Buit | Per què | Pla |
 |---|---|---|
 | Firestore no corre al CI | Cal l'emulador (Java) al runner | Job `backend-firestore` amb l'emulador: QA el defineix, DevOps el connecta. Puja la cobertura del backend del 87 % al 97 % (§4.1). Els tests que només fallen amb Firestore (§6: CU-20, retirar, XP dels enviaments i canvi) són els que aquest job hauria trobat a la PR |
-| Les vistes no tenen tests (0 %) | Es proven millor en un navegador real | E2E amb Playwright del flux principal (login → Inici → guardiola: aportar i retirar) contra els mocks, al CI |
+| Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet en part (TQA.2): E2E del login, les guardioles i l'enviament, contra el backend real en memòria i al CI (§2). Falten els fluxos de les històries de l'Sprint 3, que s'hi afegeixen quan arriben a `develop` |
 | Preproducció | No hi ha encara un segon entorn | `develop` desplegat com a preproducció (DevOps, skill `ci-cd`) |
 | Auditoria de dependències (Q4) | Feta una vegada (§4.3): 0 a producció, 19 a les eines de desenvolupament | `npm audit --omit=dev` i `pip-audit` al CI, informatius; `npm audit fix` (9 de 19) després de la demo; `vitest` 5 i `vue-tsc` 3 a l'Sprint 3 |
 | Testing de mutació | Fet una vegada en 3 mòduls (§4.3): 90 %, amb 2 buits dels tests | Afegir els 2 tests que els tapen (canvi de dia a mitjanit de Madrid i `ana@x.c`). Passar-lo als serveis nous de l'Sprint 2 (guardioles, enviaments, divises), on hi ha més càlculs d'imports; al CI, cada nit, perquè triga minuts |
@@ -330,6 +338,12 @@ pip install mutmut
 #   source_paths = ["app/"]
 #   only_mutate = ["app/services/topup_service.py", "app/services/identifier.py", "app/services/password_policy.py"]
 TZ=UTC mutmut run && mutmut results    # TZ=UTC: com el CI i Render
+
+# E2E (TQA.2): Playwright engega el backend (8010) i el frontend (5190), sense tocar els ports de dev
+(cd frontend && npx playwright install chromium && npm run e2e)
+# amb el Chrome que ja tens, sense descarregar Chromium:
+(cd frontend && E2E_CHANNEL=chrome npm run e2e)
+# El backend surt de backend/.venv a Windows i de `python` a la resta; E2E_PYTHON ho canvia.
 ```
 
 L'accessibilitat es prova amb `@axe-core/playwright` (regles `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) sobre el frontend i el backend engegats en local; encara no hi ha script al repositori, perquè anirà amb l'E2E (§8).
