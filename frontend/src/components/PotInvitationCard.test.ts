@@ -32,6 +32,13 @@ describe('PotInvitationCard', () => {
     expect(card.text()).not.toContain('Objectiu')
   })
 
+  it('hides the goal when the balances are masked (T07.10)', () => {
+    const card = mount(PotInvitationCard, { props: { invitation: invitation(), hidden: true } })
+
+    expect(card.text()).not.toMatch(/1\.200,00/)
+    expect(card.find('.detail').text()).toContain('••••')
+  })
+
   it('US-32 criterion 2: shows «Rebutjar» and «Acceptar»', () => {
     const card = mount(PotInvitationCard, { props: { invitation: invitation() } })
 

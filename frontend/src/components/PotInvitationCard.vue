@@ -1,26 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { formatCents } from '@/models/money'
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import type { PotInvitation } from '@/models/pot'
 import { displayName } from '@/models/user'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     invitation: PotInvitation
     /** True while an answer is on its way: both buttons stay disabled. */
     busy?: boolean
+    /** Masks the goal, like every other amount (T07.10). */
+    hidden?: boolean
   }>(),
-  { busy: false },
+  { busy: false, hidden: false },
 )
 
 const emit = defineEmits<{ accept: []; reject: [] }>()
-
-// «Objectiu: 1.200,00 € · Compartida», or just «Compartida» without a goal (mockup US-32-invitacio).
-const detail = computed(() =>
-  props.invitation.target === null
-    ? 'Compartida'
-    : `Objectiu: ${formatCents(props.invitation.target)} · Compartida`,
-)
 </script>
 
 <template>
@@ -30,7 +24,12 @@ const detail = computed(() =>
       <span class="dot" aria-hidden="true"></span>
       <div class="text">
         <p class="name">{{ invitation.name }}</p>
-        <p class="detail">{{ detail }}</p>
+        <!-- «Objectiu: 1.200,00 € · Compartida», or just «Compartida» without a goal (mockup US-32-invitacio). -->
+        <!-- The goal goes through MoneyAmount so it is masked with the balances (T07.10). -->
+        <p v-if="invitation.target !== null" class="detail">
+          Objectiu: <MoneyAmount :cents="invitation.target" :hidden="hidden" /> · Compartida
+        </p>
+        <p v-else class="detail">Compartida</p>
       </div>
     </div>
     <div class="actions">

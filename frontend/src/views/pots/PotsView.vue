@@ -33,6 +33,7 @@ onMounted(load)
           <PotInvitationCard
             :invitation="invitation"
             :busy="busyPotId === invitation.potId"
+            :hidden="isHidden"
             @accept="accept(invitation.potId)"
             @reject="reject(invitation.potId)"
           />
