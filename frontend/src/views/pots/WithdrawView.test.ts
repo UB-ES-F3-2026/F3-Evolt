@@ -2,7 +2,6 @@
 import { mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import MoneyAmount from '@/components/MoneyAmount.vue'
 import type { Pot } from '@/models/pot'
 import { useWithdrawViewModel } from '@/viewmodels/pots/useWithdrawViewModel'
 import WithdrawView from './WithdrawView.vue'
@@ -135,7 +134,7 @@ describe('WithdrawView', () => {
     const rows = screen.findAll('.balance-row')
     expect(rows).toHaveLength(2)
     expect(rows[0].text()).toMatch(/^Has aportat\s*200,00\s€$/)
-    expect(rows[0].findComponent(MoneyAmount).props('cents')).toBe(20000)
+    expect(rows[0].find('.money').text()).toMatch(/^200,00\s€$/)
     expect(rows[1].text()).toMatch(/^Saldo de la guardiola\s*450,00\s€$/)
   })
 

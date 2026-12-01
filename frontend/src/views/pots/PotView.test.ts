@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import type { Pot, PotMember } from '@/models/pot'
@@ -89,7 +89,7 @@ beforeEach(() => {
   vi.mocked(getPotMovements).mockResolvedValue([])
 })
 
-async function mountView(pot: Pot): Promise<{ wrapper: VueWrapper; router: Router }> {
+async function mountView(pot: Pot) {
   vi.mocked(getPots).mockResolvedValue({ items: [pot], invitations: [] })
   const router = makeRouter()
   await router.push(`/guardioles/${pot.id}`)

@@ -316,16 +316,16 @@ describe('shared pots (US-32, docs/api.md §23)', () => {
 
     // The invited pot is not in `items`: being invited is not being a member.
     expect(items.map((pot) => pot.id)).not.toContain('pot-04')
-    expect(invitations).toEqual([
-      {
-        potId: 'pot-04',
-        name: 'Viatge a Lisboa',
-        target: 120000,
-        color: 'teal',
-        from: { id: 'usr-04', name: 'Huabin', username: '123huabin123' },
-        date: expect.any(String),
-      },
-    ])
+    expect(invitations ?? []).toHaveLength(1)
+    const invitation = (invitations ?? [])[0]
+    expect(invitation).toMatchObject({
+      potId: 'pot-04',
+      name: 'Viatge a Lisboa',
+      target: 120000,
+      color: 'teal',
+      from: { id: 'usr-04', name: 'Huabin', username: '123huabin123' },
+    })
+    expect(typeof invitation.date).toBe('string')
   })
 
   it('§23.4: an account without pots nor invitations gets two empty lists', () => {

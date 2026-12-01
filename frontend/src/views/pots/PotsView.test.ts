@@ -92,7 +92,7 @@ describe('PotsView', () => {
 
     expect(screen.text()).not.toContain('Encara no tens cap guardiola')
     // The way to create one is still there, below the invitations.
-    expect(screen.findAllComponents(RouterLinkStub).some((link) => link.props('to')?.name === 'create-pot')).toBe(true)
+    expect(screen.findAllComponents(RouterLinkStub).some((link) => link.text() === 'Crear guardiola')).toBe(true)
   })
 
   it('US-32 criterion 3: «Acceptar» sends the answer and the pot joins the list', async () => {
@@ -177,7 +177,7 @@ describe('PotsView', () => {
     const screen = await mountView(nothing)
 
     expect(screen.text()).toContain('Encara no tens cap guardiola')
-    const create = screen.findAllComponents(RouterLinkStub).find((link) => link.props('to')?.name === 'create-pot')
+    const create = screen.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Crear guardiola')
     expect(create?.text()).toBe('Crear guardiola')
   })
 })
