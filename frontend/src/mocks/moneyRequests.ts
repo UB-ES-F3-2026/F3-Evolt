@@ -10,12 +10,14 @@ import {
   type MoneyRequestJson,
   type MoneyRequestsJson,
   type MoneyRequestStatus,
+  type PaidMoneyRequestJson,
   type ReceivedMoneyRequestJson,
   type ReceivedMoneyRequestsJson,
 } from '@/models/moneyRequest'
 import { mockError } from './index'
 import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
+import { mockSendTransfer } from './transfers'
 import { mockUser, mockUserIdByEmail } from './users'
 import { hasDemoData } from './seed'
 
@@ -175,4 +177,20 @@ function toReceivedJson(request: StoredReceivedRequest, now: Date): ReceivedMone
     createdAt: toContractDate(created),
     expiresAt: toContractDate(expires),
   }
+}
+
+/**
+ * POST /api/money-requests/{requestId}/pay — REQUEST_NOT_FOUND → REQUEST_NOT_PENDING, then the checks
+ * of a US-14 transfer (INSUFFICIENT_BALANCE → TRANSFER_LIMIT_EXCEEDED). Nothing changes until all of them
+ * pass; then the money moves and the request is paid, together (§15.3).
+ */
+export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): PaidMoneyRequestJson {
+  const request = receivedRequests.find((candidate) => candidate.id === requestId)
+  if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud no existeix.')
+  if (toReceivedJson(request, now).status !== 'pending') {
+    throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
+  }
+  const { balance, movement } = mockSendTransfer({ toUserId: request.fromUserId, amount: request.amount, concept: request.concept })
+  request.savedStatus = 'paid'
+  return { balance, movement, request: toReceivedJson(request, now) }
 }
