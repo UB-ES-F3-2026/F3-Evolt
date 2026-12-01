@@ -53,6 +53,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Currency exchange (US-27, docs/api.md §12.7).
   AMOUNT_TOO_SMALL: "L'import és massa petit per canviar.",
   SAME_CURRENCY: 'Origen i destí no poden ser el mateix subcompte.',
+  // Auto contribution (US-21 and US-41, docs/api.md §19).
+  AUTO_CONTRIBUTION_EXISTS: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+  AUTO_CONTRIBUTION_NOT_FOUND: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
