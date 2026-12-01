@@ -838,17 +838,17 @@ Propostes de les guardioles compartides (T32.1, US-32). Comencen a la P177, desp
 | # | Apartat | Proposta |
 |---|---|---|
 | P177 | [23.1](#231-camps-nous-de-pot) | `Pot` guanya `shared`, `isCreator`, `myContribution` (el que hi ha aportat l'usuari de la sessió, menys el que n'ha retirat) i `members`. En una guardiola normal, `false`, `true`, `null` i `null`. |
-| P178 | [23.2](#232-objecte-potmember) | `PotMember` té `user` (`UserSummary`), `status` (`member` o `pending`), `contributed`, `isCreator` i `isMe`. Ordre: qui l'ha creada, els membres per ordre d'acceptació i els pendents per ordre d'invitació. |
-| P179 | [23.3](#233-crear-una-guardiola-compartida) | `POST /api/pots` accepta `shared` i `inviteeIds` (d'1 a 4). Ordre: format → `INVALID_POT_NAME` → `INVALID_TARGET` → `TOO_MANY_MEMBERS` → `INVALID_INVITEES`. Una compartida sense convidats és un error. |
-| P180 | [23.4](#234-invitacions-a-get-apipots) | `GET /api/pots` respon `{ items, invitations }`: les compartides on l'usuari és membre van a `items`, en ordre de creació, i les invitacions pendents (`PotInvitation`), de la més recent a la més antiga. |
-| P181 | [23.5](#235-acceptar-i-rebutjar) | `POST /api/pots/{potId}/accept` → `{ pot }` i `POST /api/pots/{potId}/reject` → `{ "status": "ok" }`, sense cos. Sense invitació pendent, `INVITATION_NOT_FOUND` (`404`, «Aquesta invitació ja no existeix.»). |
+| P178 | [23.2](#232-objecte-potmember) | `PotMember` té `user` (`UserSummary`), `status` (`member` o `pending`), `contributed`, `isCreator` i `isMe`. Ordre: qui l'ha creada, els membres per ordre d'acceptació i els pendents per ordre d'invitació (decisió del PO, 1/12). |
+| P179 | [23.3](#233-crear-una-guardiola-compartida) | `POST /api/pots` accepta `shared` i `inviteeIds` (d'1 a 4). Ordre: format → `INVALID_POT_NAME` → `INVALID_TARGET` → `TOO_MANY_MEMBERS` → `INVALID_INVITEES`. Una compartida sense convidats és un error (decisió del PO, 1/12). |
+| P180 | [23.4](#234-invitacions-a-get-apipots) | `GET /api/pots` respon `{ items, invitations }`: les compartides on l'usuari és membre van a `items`, en ordre de creació, i les invitacions pendents (`PotInvitation`), de la més recent a la més antiga (decisió del PO, 1/12). |
+| P181 | [23.5](#235-acceptar-i-rebutjar) | `POST /api/pots/{potId}/accept` → `{ pot }` i `POST /api/pots/{potId}/reject` → `{ "status": "ok" }`, sense cos. Sense invitació pendent, `INVITATION_NOT_FOUND` (`404`, «Aquesta invitació ja no existeix.») (decisió del PO, 1/12). |
 | P182 | [23.6](#236-aportar-i-retirar) | En una compartida, retirar més de `myContribution` dona `WITHDRAWAL_OVER_CONTRIBUTION` amb `details.contributed`, al lloc d'`INSUFFICIENT_POT_BALANCE`. |
-| P183 | [23.7](#237-post-apipotspotidleave) | `POST /api/pots/{potId}/leave` → `{ balance, movement }`, amb un moviment «Retirada de <nom>» per `myContribution` (`null` si és `0`). Qui l'ha creada rep `CREATOR_CANNOT_LEAVE`, també en una guardiola normal. |
-| P184 | [23.8](#238-efecte-sobre-altres-rutes) | El `totalSaved` de `GET /api/home` només compta el `myContribution` de les compartides. |
+| P183 | [23.7](#237-post-apipotspotidleave) | `POST /api/pots/{potId}/leave` → `{ balance, movement }`, amb un moviment «Retirada de <nom>» per `myContribution` (`null` si és `0`). Qui l'ha creada rep `CREATOR_CANNOT_LEAVE`, també en una guardiola normal (decisió del PO, 1/12). |
+| P184 | [23.8](#238-efecte-sobre-altres-rutes) | El `totalSaved` de `GET /api/home` només compta el `myContribution` de les compartides (decisió del PO, 1/12). |
 | P185 | [23.9](#239-avisos-a-la-bústia-simulada) | Avisos `pot_invitation` (a cada convidat) i `pot_invitation_rejected` (a qui l'ha creada). Acceptar i abandonar no n'envien cap. |
-| P186 | [23.6](#236-aportar-i-retirar), [23.7](#237-post-apipotspotidleave) | XP: cada aportació dona XP a qui aporta; l'objectiu, a qui hi arriba; retirar i abandonar resten només aportacions de qui retira o abandona, i abandonar compta com una retirada. «Primera guardiola» només compta les guardioles creades. |
+| P186 | [23.6](#236-aportar-i-retirar), [23.7](#237-post-apipotspotidleave) | XP: cada aportació dona XP a qui aporta; l'objectiu, a qui hi arriba; retirar i abandonar resten només aportacions de qui retira o abandona, i abandonar compta com una retirada. «Primera guardiola» només compta les guardioles creades (decisió del PO, 1/12). |
 | P187 | [23.6](#236-aportar-i-retirar) | Programar l'aportació automàtica d'una compartida dona `AUTO_CONTRIBUTION_NOT_ALLOWED` (`422`). |
-| P188 | [23.12](#2312-model-intern) | `PotMember` intern i `user_id` a les entrades de l'historial; a Firestore, la col·lecció `pot_members`. El seed no té cap guardiola compartida. |
+| P188 | [23.12](#2312-model-intern) | `PotMember` intern i `user_id` a les entrades de l'historial; a Firestore, la col·lecció `pot_members`. El seed no té cap guardiola compartida (decisió del PO, 1/12). |
 
 ---
 
@@ -3225,6 +3225,7 @@ Una fila de la llista «Aportacions»: les inicials, el nom i el que ha aportat 
 
 - **Com a màxim 5 membres**, comptant qui la crea (US-32, assumptes). Com que només es convida en crear-la, mai no se'n poden afegir més.
 - **Tot o res:** la guardiola, els convidats i els avisos a la bústia ([23.9](#239-avisos-a-la-bústia-simulada)) es creen junts, o no es crea res.
+- **Sense convidats no es pot crear** (P179, decisió del PO, 1/12): amb «Compartida» activada i ningú convidat, «Crear» queda desactivat i a sota surt «Convida almenys una persona.», com l'«Afegeix almenys un participant.» de la US-30. Si arriba igualment, `INVALID_INVITEES`.
 - Una guardiola normal no es pot fer compartida després de crear-la, i no hi ha cap ruta per convidar ningú més endavant (US-32, casos especials).
 
 **Petició:**
@@ -3499,7 +3500,7 @@ Textos de les pantalles (US-32), en vermell sota el camp o sota el botó:
 | `INTERNAL_ERROR` | Totes | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix), i cap saldo canvia (criteri 10) |
 | `NETWORK_ERROR` (només frontend) | Totes | «No hi ha connexió amb el servidor. Torna-ho a provar.» (ja existeix), i cap saldo canvia (criteri 10) |
 
-Cada convidat triat surt a «Nova guardiola» amb «Convidat» i «×» (criteri 1). L'API no sap el gènere de cap usuari, així que el text és el mateix per a tothom.
+Cada convidat triat surt a «Nova guardiola» amb «Convidat» i «×» (criteri 1), el mateix text per a tothom: l'API no sap el gènere de cap usuari, i el «Convidada» del mockup `US-32-crear` no compta (decisió del PO, 1/12). Amb «Compartida» activada i cap convidat, «Crear» queda desactivat i a sota surt «Convida almenys una persona.» (P179).
 
 ### 23.11 Fora de l'abast
 

@@ -285,6 +285,7 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 | **GCP-11** | Com a usuari 1, obre «Viatge a Lisboa». | No hi ha «Abandonar la guardiola». |
 | **GCP-12** | Sense connexió, i després amb el backend a `SIMULATE_ERROR_RATE=100`: aporta, retira, abandona i accepta una invitació. | Sota el botó, «No hi ha connexió amb el servidor. Torna-ho a provar.» i després «S'ha produït un error inesperat. Torna-ho a provar més tard.». Cap saldo canvia. |
 | **GCP-13** | Obre «Guardioles» com a Alicia en dues pestanyes. Accepta la invitació a la primera i després a la segona. | A la segona surt «Aquesta invitació ja no existeix.» i la llista es torna a carregar, ja amb la guardiola. |
+| **GCP-14** | A «Nova guardiola», escriu el nom i activa «Compartida» sense convidar ningú. Després convida Izan. | Primer «Crear» està desactivat i a sota surt «Convida almenys una persona.» (P179). En convidar Izan, el text desapareix i «Crear» s'activa. |
 
 ---
 
@@ -321,7 +322,7 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 | US-20 · Les guardioles sense objectiu no tenen barra, només el saldo | O-01, O-05, OP-02, OP-07 |
 | US-20 · Després d'aportar o retirar, la barra i el percentatge ja surten actualitzats | O-02, O-03, O-04, RE-01, OP-04, OP-05, OP-06 |
 | US-20 · El percentatge també surt escrit amb números (per exemple «24 %»), no només com a barra | OP-01, OP-08 |
-| US-32 · «Nova guardiola» té l'interruptor «Compartida». En activar-lo surt «Convidar» amb la cerca de la US-13; cada convidat surt amb «Convidat» i «×», i amb 4 convidats la cerca diu «Màxim 5 membres» | GC-01, GC-10, GC-11, GC-12, GC-13, GCP-01, GCP-02, GCP-03 |
+| US-32 · «Nova guardiola» té l'interruptor «Compartida». En activar-lo surt «Convidar» amb la cerca de la US-13; cada convidat surt amb «Convidat» i «×», i amb 4 convidats la cerca diu «Màxim 5 membres» | GC-01, GC-10, GC-11, GC-12, GC-13, GCP-01, GCP-02, GCP-03, GCP-14 |
 | US-32 · En crear-la, cada convidat rep l'avís a la bústia i a «Guardioles» li surt a dalt la targeta «Invitació de <nom>» amb el nom, l'objectiu, «Acceptar» i «Rebutjar» | GC-02, GC-03, GC-29, GCP-04 |
 | US-32 · «Acceptar» el fa membre i la guardiola surt a la llista amb «Compartida». «Rebutjar» treu la invitació i avisa qui l'ha creada | GC-04, GC-05, GC-06, GC-07, GC-08, GCP-05, GCP-06, GCP-13 |
 | US-32 · El detall mostra el total, l'objectiu, el progrés i la llista «Aportacions» amb una fila per membre; els convidats que no han respost surten amb «Pendent» i 0,00 € | GC-15, GC-16, GCP-07 |
