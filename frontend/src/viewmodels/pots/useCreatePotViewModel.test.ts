@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
-import type { CreatePotRequest, Pot } from '@/models/pot'
+import { MAX_POT_MEMBERS, type CreatePotRequest, type Pot } from '@/models/pot'
+import type { UserSummary } from '@/models/user'
 import { useCreatePotViewModel, type CreatePotDependencies } from './useCreatePotViewModel'
+
+const alicia: UserSummary = { id: 'usr-03', name: 'Alicia', username: 'aliciaa415' }
+const huabin: UserSummary = { id: 'usr-04', name: 'Huabin', username: '123huabin123' }
+const izan: UserSummary = { id: 'usr-05', name: 'Izan', username: 'izanfarreny47' }
+const jiajun: UserSummary = { id: 'usr-06', name: 'Jiajun', username: 'yayuuun' }
+const junhao: UserSummary = { id: 'usr-07', name: 'Junhao', username: 'junhaozhang' }
+const found = [alicia, huabin, izan, jiajun, junhao]
 
 const created: Pot = {
   id: 'pot-04',
@@ -20,6 +28,8 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
   const dependencies = {
     createPot: vi.fn((_request: CreatePotRequest) => Promise.resolve(created)),
     goToPots: vi.fn(() => Promise.resolve()),
+    searchUsers: vi.fn((_q: string) => Promise.resolve(found)),
+    wait: vi.fn(() => Promise.resolve()),
     ...overrides,
   }
   return { viewModel: useCreatePotViewModel(dependencies), dependencies }

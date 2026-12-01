@@ -30,7 +30,7 @@ const done: Withdrawal = {
 
 /** A shared pot where this person put in 200,00 € of the 450,00 € the pot holds (US-32). */
 const viatge: Pot = {
-  id: 'pot-02',
+  id: 'pot-01',
   name: 'Viatge a Lisboa',
   balance: 45000,
   target: null,
