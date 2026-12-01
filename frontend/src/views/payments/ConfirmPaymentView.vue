@@ -9,11 +9,25 @@ import UserRow from '@/components/UserRow.vue'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useConfirmPaymentViewModel } from '@/viewmodels/payments/useConfirmPaymentViewModel'
 
-const props = defineProps<{ to?: string; amount?: string; concept?: string }>()
+const props = defineProps<{
+  to?: string
+  amount?: string
+  concept?: string
+  currency?: string
+  source?: string
+}>()
 
 const {
   recipient,
   amount,
+  amountText,
+  currency,
+  chargeLabel,
+  chargeText,
+  originLabel,
+  originText,
+  originBalanceLabel,
+  originBalanceText,
   concept,
   balance,
   isLoading,
@@ -25,7 +39,13 @@ const {
   canConfirm,
   load,
   confirm,
-} = useConfirmPaymentViewModel({ to: props.to, amount: props.amount, concept: props.concept })
+} = useConfirmPaymentViewModel({
+  to: props.to,
+  amount: props.amount,
+  concept: props.concept,
+  currency: props.currency,
+  source: props.source,
+})
 const { isHidden } = useBalanceVisibility()
 
 onMounted(load)
@@ -42,11 +62,14 @@ onMounted(load)
       </router-link>
     </section>
 
-    <!-- The success is a state of this screen, not a route, with no button (mockup US-14-exit-tic-verd). -->
+    <!-- The success is a state of this screen, not a route, with no button
+         (mockups US-14-exit-tic-verd and US-28-exit). -->
     <section v-else-if="confirmation" class="card success" role="status">
       <span class="tick"><Check :size="40" /></span>
       <p class="success-text">{{ confirmation }}</p>
-      <p v-if="balance !== null" class="success-balance">
+      <!-- A payment in a currency leaves the sub-account's balance (US-28 criteri 6). -->
+      <p v-if="originBalanceText" class="success-balance">{{ originBalanceLabel }}: {{ originBalanceText }}</p>
+      <p v-else-if="balance !== null" class="success-balance">
         Saldo disponible: <MoneyAmount :cents="balance" :hidden="isHidden" />
       </p>
     </section>
@@ -62,13 +85,26 @@ onMounted(load)
           </div>
           <div class="row">
             <dt>Import</dt>
-            <dd class="amount"><MoneyAmount :cents="amount" /></dd>
+            <dd class="amount">
+              <MoneyAmount v-if="currency === null" :cents="amount" />
+              <template v-else>{{ amountText }}</template>
+            </dd>
           </div>
           <div v-if="concept" class="row">
             <dt>Concepte</dt>
             <dd class="strong">{{ concept }}</dd>
           </div>
-          <div v-if="balance !== null" class="row">
+          <!-- A payment in a currency is charged from its own sub-account, with no
+               conversion and no commission (US-28 criteri 3, mockup US-28-confirmar-subcompte). -->
+          <div v-if="chargeText !== null" class="row">
+            <dt>{{ chargeLabel }}</dt>
+            <dd class="strong">{{ chargeText }}</dd>
+          </div>
+          <div v-if="originText !== null" class="row">
+            <dt>{{ originLabel }}</dt>
+            <dd class="strong">{{ originText }}</dd>
+          </div>
+          <div v-if="currency === null && balance !== null" class="row">
             <dt>Saldo disponible</dt>
             <dd class="strong"><MoneyAmount :cents="balance" :hidden="isHidden" /></dd>
           </div>

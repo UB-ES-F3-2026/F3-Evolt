@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, type RouteLocationNormalized, RouterView, type Router } from 'vue-router'
 import { mockBalance } from '@/mocks'
+import { mockAddSubaccount, mockSetSubaccountBalance } from '@/mocks/currencies'
 import { setMockCurrentUser } from '@/mocks/mockUser'
 import { DEMO_IDENTIFIER } from '@/mocks/seed'
 import ConfirmPaymentView from './ConfirmPaymentView.vue'
@@ -55,6 +56,8 @@ function makeRouter(): Router {
           to: queryText(route.query.to),
           amount: queryText(route.query.amount),
           concept: queryText(route.query.concept),
+          currency: queryText(route.query.currency),
+          source: queryText(route.query.source),
         }),
       },
       { path: '/pagaments', name: 'payments', component: nothing },
@@ -149,6 +152,49 @@ describe('T14.4 — cada text literal ha de quedar fixat per un test (D6, US-14)
     expect(rows).toHaveLength(20)
     expect(rows[0].text()).toContain(CONCEPT)
     expect(plain(rows[0].text())).toContain('−20,00 €')
+  })
+
+  it('un enviament en dòlars des del subcompte mostra «Es cobra de: Subcompte USD» i el saldo que hi quedarà, i el tic verd porta el saldo del subcompte (US-28 criteri 3 i 6, PDP-04 i PDP-05)', async () => {
+    // The US-28 starting point: the person owns the dollar sub-account with 109,61 $ (CV-01).
+    mockAddSubaccount({ currency: 'USD' })
+    mockSetSubaccountBalance('USD', 10961)
+
+    const router = makeRouter()
+    await router.push(`${confirmUrl}&currency=USD&source=subaccount`)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    // The summary of US-28-confirmar-subcompte: no conversion, no commission and no euro
+    // figure, and the balance the sub-account keeps (109,61 $ − 20,00 $, criteri 3).
+    const summary = view.get('.summary')
+    expect(summary.findAll('dt').map((dt) => dt.text())).toEqual([
+      'Destinatari',
+      'Import',
+      'Concepte',
+      'Es cobra de',
+      'Saldo en USD',
+    ])
+    expect(plain(summary.text())).toContain('20,00 $')
+    expect(plain(summary.text())).toContain('Subcompte USD')
+    expect(plain(summary.text())).toContain('89,61 $')
+    expect(plain(summary.text())).not.toContain('€')
+    expect(plain(summary.text())).not.toContain('Saldo disponible')
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    // US-28-exit: the tick names the amount in the currency and the sub-account's balance.
+    const status = view.get('[role="status"]')
+    expect(plain(status.get('.success-text').text())).toMatch(/^Has enviat 20,00 \$ a Usuari nou$/)
+    expect(plain(status.get('.success-balance').text())).toMatch(/^Saldo en USD:\s*89,61 \$?$/)
+
+    vi.advanceTimersByTime(1500)
+    await flushPromises()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('home')
   })
 
   it('with a recipient that does not exist the screen reads «Torna a triar el destinatari» and renders neither a summary nor «Confirmar enviament» (US-14.md, casos especials: destinatari inexistent)', async () => {
