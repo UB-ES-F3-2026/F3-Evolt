@@ -2,17 +2,20 @@
 
 L'únic lloc que decideix el canal (email o SMS) i el text de cada missatge:
 el codi de verificació (T02.1), l'avís de bloqueig (T03.2), l'enllaç de
-recuperació (T04.1), els avisos d'enviament (T14.2, §13.7) i el de les
-transferències d'un altre banc (T12.2, §16.4).
+recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), el de les
+transferències d'un altre banc (T12.2, §16.4) i els de pressupost (T35.1, §18.8).
 """
 
 from datetime import datetime
 
 from app.models import (
+    CATEGORY_NAMES,
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     IDENTIFIER_EMAIL,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_BUDGET_EXCEEDED,
+    MESSAGE_BUDGET_WARNING,
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_PASSWORD_RESET,
@@ -107,22 +110,23 @@ def send_transfer_received(
     concept: str | None,
     now: datetime,
     outbox: OutboxRepository,
-) -> None:
+) -> OutboxMessage:
     """Avís a qui rep: «Usuari demo t'ha enviat 20,00 €: El sopar de divendres.»
 
     Sense concepte (`None` o buit), el text acaba a l'import: «Usuari demo t'ha enviat 20,00 €.»
+    Torna el missatge perquè l'enviament el pugui treure si després falla l'avís de pressupost.
     """
     text = f"{sender_name} t'ha enviat {format_euros(amount)}"
     text += f": {concept}." if concept else "."
-    outbox.add(
-        OutboxMessage(
-            to=recipient.identifier,
-            channel=_channel(recipient),
-            type=MESSAGE_TRANSFER_RECEIVED,
-            text=text,
-            date=now,
-        )
+    message = OutboxMessage(
+        to=recipient.identifier,
+        channel=_channel(recipient),
+        type=MESSAGE_TRANSFER_RECEIVED,
+        text=text,
+        date=now,
     )
+    outbox.add(message)
+    return message
 
 
 def send_money_request(
@@ -150,6 +154,41 @@ def send_incoming_transfer(
         channel=_channel(recipient),
         type=MESSAGE_INCOMING_TRANSFER,
         text=f"Has rebut {format_euros(amount)} de {payer}.",
+        date=now,
+    )
+    outbox.add(message)
+    return message
+
+
+def _of_category(category: str) -> str:
+    """«de Menjar», «d'Oci» (§18.1). La llista és tancada: només «Oci» i «Altres» comencen per vocal."""
+    name = CATEGORY_NAMES[category]
+    return f"d'{name}" if name[0] in "AEIOU" else f"de {name}"
+
+
+def send_budget_notice(
+    user: User, type: str, category: str, spent: int, amount: int, now: datetime, outbox: OutboxRepository
+) -> OutboxMessage:
+    """Avís de pressupost (US-35, T35.1, docs/api.md §18.8).
+
+    - `budget_warning`: «Has gastat el 80 % del pressupost de Menjar: 224,00 € de 280,00 €.»
+    - `budget_exceeded`: «Has superat el pressupost d'Oci: 96,30 € de 80,00 €.»
+
+    `spent` és el gastat aquell mes, ja amb la despesa que fa saltar l'avís; `amount`, el
+    pressupost. Torna el missatge perquè l'operació el pugui treure si després falla.
+    """
+    of_category = _of_category(category)
+    if type == MESSAGE_BUDGET_EXCEEDED:
+        text = f"Has superat el pressupost {of_category}: "
+    elif type == MESSAGE_BUDGET_WARNING:
+        text = f"Has gastat el 80 % del pressupost {of_category}: "
+    else:
+        raise ValueError(f"no és un avís de pressupost: {type!r}")
+    message = OutboxMessage(
+        to=user.identifier,
+        channel=_channel(user),
+        type=type,
+        text=text + f"{format_euros(spent)} de {format_euros(amount)}.",
         date=now,
     )
     outbox.add(message)

@@ -1,5 +1,6 @@
 """Llistat paginat de moviments (T08.1 · US-08, docs/api.md §4.2), detall i informe de
-problema (T11.1 · US-11, §10.3 i §10.4) i canvi de categoria (T33.2 · US-33, §18.3).
+problema (T11.1 · US-11, §10.3 i §10.4) i canvi de categoria (T33.2 · US-33, §18.3), amb
+el seu avís de pressupost (T35.1 · US-35, §18.8).
 
 L'ordre (data descendent, desempat per `seq`) i el tall per `offset`/`limit` els fa
 el repositori; aquest servei resol el compte de l'usuari i decideix si hi ha una
@@ -16,7 +17,15 @@ from app.models import (
     MovementReport,
     now_madrid,
 )
-from app.repositories import AccountRepository, MovementReportRepository, MovementRepository
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementReportRepository,
+    MovementRepository,
+    OutboxRepository,
+    UserRepository,
+)
+from app.services.budget_service import deliver_notice, notice_for_expense
 from app.services.errors import (
     CATEGORY_NOT_ALLOWED,
     INVALID_DESCRIPTION,
@@ -128,8 +137,12 @@ def set_movement_category(
     user_id: int,
     movement_id: str,
     category: str,
+    users: UserRepository,
     accounts: AccountRepository,
     movements: MovementRepository,
+    budgets: BudgetRepository,
+    outbox: OutboxRepository,
+    now: datetime | None = None,
 ) -> Movement:
     """Desa la categoria triada a mà d'una despesa de l'usuari (§18.3).
 
@@ -139,9 +152,33 @@ def set_movement_category(
       3. És un ingrés o una aportació a una guardiola → CATEGORY_NOT_ALLOWED.
     Es desa com a triada a mà encara que sigui la mateixa que l'automàtica, i des
     d'aleshores la regla automàtica ja no la canvia (US-33, criteri 5).
+
+    Si la despesa és del mes actual i passa a una altra categoria, aquesta pot arribar
+    al 80 % o al 100 % del pressupost: l'avís va a la mateixa operació (§18.8). Si la
+    categoria no canvia, no s'afegeix res a cap categoria i no hi ha avís.
     """
     movement = get_movement(user_id, movement_id, accounts, movements)
     if not movement.has_category:
         raise ApiError(CATEGORY_NOT_ALLOWED)
+
+    moment = now or now_madrid()
+    notice = None
+    if category != movement.category:
+        # Abans d'escriure: el moviment encara és a l'altra categoria.
+        notice = notice_for_expense(
+            user_id, movement.account_id, category, movement.amount, movement.date, moment, movements, budgets
+        )
+    user = users.get(user_id)
+    if user is None:
+        # `current_user_id` ja rebutja els usuaris inexistents: és un error de programació.
+        raise LookupError(f"L'usuari {user_id} no existeix")
+
+    previous = movement.manual_category
     movements.set_manual_category(movement, category)
+    if notice is not None:
+        try:
+            deliver_notice(notice, user, moment, budgets, outbox)
+        except Exception:
+            movements.set_manual_category(movement, previous)
+            raise
     return movement
