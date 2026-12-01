@@ -239,14 +239,16 @@ Estimació: SP 3 · VP 4 · Prioritat Mitjana
 Èpica: EP-14
 
 Revisió del 26/11 (TPO.3 #325): de Mitjana a Fina. Sense foto, adreça, nom legal ni data de naixement (l'app no els desa); el canvi d'email o telèfon es verifica amb codi.
+
+Revisió del 29/11 (decisions del PO, P163 i P164 a #382): la casella del nom no deixa escriure més de 40 caràcters, sense missatge; els moviments i avisos antics es queden amb el nom d'abans.
 ```
 
 **Checklist Acceptance Criteria:**
 
 ```
 A «Perfil» (US-24) hi ha la fila «Editar el perfil ›», que obre «Editar el perfil» (capçalera «← Perfil» · «Editar el perfil») amb l'avatar d'inicials, «Nom visible», «@usuari» (gris, no editable) i «Email o telèfon» amb el botó «Canviar»
-«Nom visible» admet d'1 a 40 caràcters. Buit: «El nom no pot estar buit.» i «Desar» desactivat. «Desar» queda desactivat mentre el nom no canvia
-En desar surt «Perfil actualitzat.», torna a «Perfil» i el nom nou surt a tot arreu on surt el nom (Inici, cerca de la US-13, avisos)
+«Nom visible» admet d'1 a 40 caràcters: la casella no en deixa escriure més, sense cap missatge. Buit: «El nom no pot estar buit.» i «Desar» desactivat. «Desar» queda desactivat mentre el nom no canvia
+En desar surt «Perfil actualitzat.», torna a «Perfil» i el nom nou surt a tot el que es llegeix des d'ara (Inici, cerca de la US-13 i els moviments i avisos nous); els moviments i avisos que ja existien es queden amb el nom d'abans
 «Canviar» obre «Canviar l'email o el telèfon» amb una casella i «Enviar codi». Si ja és d'un altre compte surt «Aquest email o telèfon ja té un compte.»; si és el mateix que tinc, «Aquest ja és el teu email o telèfon.»
 «Enviar codi» envia un codi de 6 xifres a la dada nova i obre «Verifica'l» amb les 6 caselles, com a la US-2: caduca als 10 minuts, «Envia'm un codi nou» i, amb un codi dolent, «El codi no és correcte o ha caducat.»
 Amb el codi correcte surt «Email actualitzat.» (o «Telèfon actualitzat.») i torna a «Editar el perfil». Des d'ara s'entra amb la dada nova; l'antiga ja no serveix
@@ -280,6 +282,8 @@ Estimació: SP 2 · VP 5 · Prioritat Mitjana
 Èpica: EP-14
 
 Revisió del 26/11 (TPO.3 #325): de Mitjana a Fina. Missatge de no coincidència de la US-1; es manté aquesta sessió i es tanquen les altres.
+
+Revisió del 29/11 (decisió del PO, P171 a #382): en tancar la sessió per 5 contrasenyes actuals incorrectes, «Inicia sessió» mostra «La sessió s'ha tancat per massa intents.», com el missatge d'inactivitat.
 ```
 
 **Checklist Acceptance Criteria:**
@@ -289,7 +293,7 @@ A «Perfil» hi ha la fila «Canviar la contrasenya ›», que obre «Canviar la
 El botó queda desactivat fins que les tres caselles estan plenes
 Si la nova no compleix les regles surt sota la casella «La contrasenya ha de tenir 8 caràcters, una majúscula i un número.»; si les dues noves no coincideixen, «Les contrasenyes no coincideixen»; si la nova és igual que l'actual, «La contrasenya nova ha de ser diferent de l'actual.»
 Si l'actual no és correcta surt «La contrasenya actual no és correcta.», no canvia res i la casella «Contrasenya actual» es buida
-Després de 5 contrasenyes actuals incorrectes seguides es tanca la sessió i l'app torna a «Inicia sessió»
+Després de 5 contrasenyes actuals incorrectes seguides es tanca la sessió i l'app torna a «Inicia sessió», on surt «La sessió s'ha tancat per massa intents.»
 En canviar-la: torna a «Perfil» i a baix surt durant 2 s «Contrasenya canviada.». Aquesta sessió continua oberta i es tanquen les dels altres dispositius
 A la bústia arriba «La contrasenya d'Evolt s'ha canviat. Si no has estat tu, recupera-la amb «He oblidat la contrasenya».»
 «← Perfil» torna sense canviar res i sense preguntar
@@ -447,6 +451,8 @@ Assumptes:
 Estimació: SP 3 · VP 7 · Prioritat Mitjana
 
 Revisió del 25/11: L'historial d'XP passa a la US-24. S'aclareix que cada aportació només es resta una vegada i què és la «primera guardiola».
+
+Revisió del 29/11 (decisions del PO a #380): les aportacions automàtiques donen XP sense avís; la quarta aportació del dia no dona XP però l'objectiu sí; en retirar se salten les aportacions sense XP; l'usuari 1 del seed té 120 XP amb el seu historial.
 ```
 
 **Checklist Acceptance Criteria:**
@@ -485,6 +491,8 @@ Assumptes:
 Estimació: SP 4 · VP 6 · Prioritat Mitjana
 
 Revisió del 25/11: S'hi afegeix l'historial d'XP, que abans era a la US-23.
+
+Revisió del 29/11 (decisió del PO a #380): al nivell 5, «Perfil» i Inici mostren només el total d'XP, sense «/ Y».
 ```
 
 **Checklist Acceptance Criteria:**
@@ -492,7 +500,7 @@ Revisió del 25/11: S'hi afegeix l'historial d'XP, que abans era a la US-23.
 ```
 Els nivells són al mateix fitxer de configuració que els XP: 1 amb 0 XP, 2 amb 100, 3 amb 250, 4 amb 450 i 5 amb 700. Un usuari nou comença al nivell 1 amb 0 XP («0 / 100 XP»)
 Al menú ☰ hi ha «Perfil» (capçalera «← Inici» · «Perfil»)
-«Perfil» mostra «Nivell» i el número en gran en lila, a sota «X XP en total», la barra lila de progrés amb «180 / 250 XP» i «Et falten 70 XP per al nivell 3»; a baix, la fila «Historial d'XP ›». Al nivell 5 (el màxim) la barra surt plena i diu «Has arribat al nivell màxim»
+«Perfil» mostra «Nivell» i el número en gran en lila, a sota «X XP en total», la barra lila de progrés amb «180 / 250 XP» i «Et falten 70 XP per al nivell 3»; a baix, la fila «Historial d'XP ›». Al nivell 5 (el màxim) la fila mostra només el total («720 XP», sense «/ Y»), la barra surt plena i diu «Has arribat al nivell màxim»
 Quan una acció fa arribar els XP al mínim del nivell següent pujo de nivell sol: després de l'avís «+X XP» surt la pantalla de celebració amb una estrella lila, «Has pujat al nivell X!», «X XP en total» i el botó lila «Continuar», que torna a la pantalla on era. Si en pujo dos de cop, diu el nivell final
 A Inici, sota el saldo i «Total estalviat a guardioles», surt «Nivell X» en lila i a la dreta «180 / 250 XP», amb una barra petita a sota; en tocar-la s'obre «Perfil»
 Si perdo XP (US-23) el nivell no baixa, i la barra mostra els XP que falten des del total actual
@@ -935,13 +943,15 @@ Estimació: SP 3 · VP 5 · Prioritat Mitjana
 Èpica: EP-10
 
 Revisió del 26/11 (TPO.2 #324): de Mitjana a Fina. Llista de paraules clau per categoria i pas de les icones del seed a categories.
+
+Revisió del 29/11 (decisions del PO a #377 i #378): les paraules clau es comparen com a paraules senceres; un canvi de divises no és una despesa i no té categoria; sense categoria, el detall no mostra la fila «Categoria».
 ```
 
 **Checklist Acceptance Criteria:**
 
 ```
 Cada despesa del compte principal té una categoria de la llista fixa: Menjar, Transport, Compres, Casa, Oci i Altres. Els ingressos i les aportacions a guardioles no en tenen
-La categoria es posa sola amb aquestes paraules clau del concepte (sense distingir majúscules ni accents): Menjar → restaurant, sopar, dinar, esmorzar, menú, cafeteria, cafè, fruiteria; Transport → taxi, tren, bitllet, abonament, bus, metro, gasolina; Compres → supermercat, botiga, llibreria, roba; Casa → lloguer, llum, aigua, gas, internet; Oci → cinema, gimnàs, concert, entrades
+La categoria es posa sola amb aquestes paraules clau del concepte (paraules senceres, sense distingir majúscules ni accents): Menjar → restaurant, sopar, dinar, esmorzar, menú, cafeteria, cafè, fruiteria; Transport → taxi, tren, bitllet, abonament, bus, metro, gasolina; Compres → supermercat, botiga, llibreria, roba; Casa → lloguer, llum, aigua, gas, internet; Oci → cinema, gimnàs, concert, entrades
 Si el concepte no té cap paraula clau, la categoria surt de la icona: food → Menjar, transport → Transport, shopping → Compres, i la resta (transfer, other) → Altres
 A «Detall del moviment» (US-11), sota la contrapart, hi ha la fila «Categoria» amb el nom en lila i «▾». En tocar-la s'obre la llista de les 6 categories amb la triada marcada; en triar-ne una es tanca, es desa i surt «Categoria desada.»
 Una categoria triada a mà no la torna a canviar la regla automàtica
@@ -1015,6 +1025,8 @@ Estimació: SP 3 · VP 5 · Prioritat Mitjana
 Èpica: EP-10
 
 Revisió del 26/11 (TPO.2 #324): de Mitjana a Fina. Text dels avisos del 80 % i del 100 %; +50 XP per mes complert.
+
+Revisió del 29/11 (decisió del PO, P115 a #377): els pressupostos tenen les 6 categories, també «Altres».
 ```
 
 **Checklist Acceptance Criteria:**
@@ -1730,6 +1742,8 @@ Assumptes:
 Estimació: SP 3 · VP 7 · Prioritat Alta
 
 Revisió del 25/11: La US-28 original («Pagaments en divisa») es divideix en US-28 (des del subcompte) i US-42 (des dels euros).
+
+Revisió del 29/11 (decisió del PO, P147 a #381): l'USD fa servir la taula fixa de la US-25 (1 $ = 0,9123 €). Els exemples passen a 20,00 $ → 18,25 €.
 ```
 
 **Checklist Acceptance Criteria:**
@@ -1741,7 +1755,7 @@ Si el subcompte en té prou, «Confirmar» mostra el destinatari, l'import en la
 Si el subcompte no en té prou, surt en vermell «No tens prou saldo en USD.» i «Continuar» queda desactivat (la US-42 hi afegeix pagar des dels euros)
 El límit diari de 1.000,00 € de la US-14 compta l'equivalent en euros al tipus de canvi del moment: per sobre surt «Has superat el límit diari de 1.000,00 €.» i «Continuar» queda desactivat
 En confirmar: tic verd «Has enviat 20,00 $ a Izan» amb el saldo que queda al subcompte; 1,5 s després torna a Inici
-Qui rep ho rep al seu subcompte d'aquella divisa si el té («+20,00 $»); si no, al compte en euros al tipus de canvi i sense comissió («+18,18 €»). A la seva bústia arriba «<nom> t'ha enviat 20,00 $»
+Qui rep ho rep al seu subcompte d'aquella divisa si el té («+20,00 $»); si no, al compte en euros al tipus de canvi i sense comissió («+18,25 €»). A la seva bústia arriba «<nom> t'ha enviat 20,00 $»
 A l'historial del subcompte de qui envia surt en vermell «−20,00 $» amb el nom i el concepte
 Si el saldo o el límit canvien entre «Continuar» i «Confirmar enviament», surt el mateix missatge i no s'envia res
 Error del servidor o de xarxa: «S'ha produït un error inesperat. Torna-ho a provar més tard.» / «No hi ha connexió amb el servidor. Torna-ho a provar.» sota el botó; no canvia cap saldo
@@ -1771,6 +1785,8 @@ Assumptes:
 Estimació: SP 3 · VP 6 · Prioritat Mitjana
 
 Revisió del 25/11: Ve de la US-28 original («Pagaments en divisa»). Defineix què paga el client premium.
+
+Revisió del 29/11 (decisió del PO, P147 a #381): l'USD fa servir la taula fixa de la US-25 (1 $ = 0,9123 €). L'exemple de 150,00 $ passa a 136,85 € + 2,05 € = 138,90 € (136,85 € per al premium dins del límit). Els mockups s'han actualitzat amb aquestes xifres.
 ```
 
 **Checklist Acceptance Criteria:**
@@ -1780,7 +1796,7 @@ Si el subcompte no en té prou però els euros sí, ja no surt «No tens prou sa
 Si tampoc hi ha prou euros per a l'import i la comissió, a «Enviar» surt en vermell «No tens prou saldo.» i «Continuar» queda desactivat
 Per al client premium, aquest pagament compta per al límit de 5.000,00 € al mes de la US-29, com un canvi: dins del límit, «Confirmar» diu «Sense comissió» en verd; si el passa, la comissió és només de la part que el passa
 En confirmar: tic verd «Has enviat 150,00 $ a Izan» amb el saldo en euros que queda; 1,5 s després torna a Inici
-Als moviments de qui paga surt a Inici i a Moviments en vermell l'import en euros («−138,41 €») i a sota, en gris, «150,00 $ · 1 € = 1,10 $» i «Comissió: 2,05 €» (sense comissió, aquesta última línia no surt)
+Als moviments de qui paga surt a Inici i a Moviments en vermell l'import en euros («−138,90 €») i a sota, en gris, «150,00 $ · 1 € = 1,10 $» i «Comissió: 2,05 €» (sense comissió, aquesta última línia no surt)
 Qui rep ho rep igual que a la US-28
 El tipus de canvi i la comissió els calcula el servidor: si canvien entre «Continuar» i «Confirmar enviament», surt «El tipus de canvi ha canviat. Revisa l'import.» amb les xifres noves i no s'envia res fins que es torna a confirmar
 Error del servidor o de xarxa: «S'ha produït un error inesperat. Torna-ho a provar més tard.» / «No hi ha connexió amb el servidor. Torna-ho a provar.» sota el botó; no canvia cap saldo
@@ -1811,6 +1827,8 @@ Assumptes:
 Estimació: SP 3 · VP 5 · Prioritat Mitjana
 
 Revisió del 25/11: S'aclareix que els pagaments en divisa cobrats dels euros (US-42) compten per al límit.
+
+Revisió del 29/11 (decisions del PO, P158 i P159 a #381): «Et queden X €» és el que queda després del canvi o pagament; l'usuari premium del seed és l'usuari 9, «Client premium» (`premium@evolt.test`), amb 10.000,00 €.
 ```
 
 **Checklist Acceptance Criteria:**
@@ -1818,7 +1836,7 @@ Revisió del 25/11: S'aclareix que els pagaments en divisa cobrats dels euros (U
 ```
 Al seed hi ha un usuari premium per a la demo. Per al client premium, els canvis fins a 5.000,00 € al mes (sumant l'import en euros de cada canvi) no tenen comissió
 Els pagaments en divisa cobrats dels euros (US-42) compten per al mateix límit, igual que un canvi
-Mentre no arriba al límit, el resum del canvi (US-27) diu «Sense comissió» en verd en lloc de «Comissió: …» i a sota, en gris, «Et queden X € sense comissió aquest mes»; «Se't descomptaran» és igual a l'import
+Mentre no arriba al límit, el resum del canvi (US-27) diu «Sense comissió» en verd en lloc de «Comissió: …» i a sota, en gris, «Et queden X € sense comissió aquest mes», on X és el que queda després d'aquest canvi (mai menys de 0); «Se't descomptaran» és igual a l'import
 Si un canvi passa el límit, la comissió (1,5 %, mínim 0,50 €) es calcula només sobre la part que el passa, surt en vermell i a sota diu «Passes el límit en X €: només pagues comissió d'aquesta part»
 Un cop passat el límit, els canvis tenen la comissió normal de la US-27 fins al dia 1 del mes següent a les 00:00 de Madrid
 Als moviments, els canvis amb comissió la mostren en gris sota l'import; els que no en tenen, no
