@@ -34,7 +34,7 @@ describe('toMovementsQuery', () => {
   })
 
   it('sends every filter in use, with the names of docs/api.md §10.2', () => {
-    const query = toMovementsQuery({ dateFrom: '2026-10-01', dateTo: '2026-11-02', type: 'income', search: 'nomina' })
+    const query = toMovementsQuery({ dateFrom: '2026-10-01', dateTo: '2026-11-02', type: 'income', search: 'nomina', category: null })
 
     expect(query).toEqual({ dateFrom: '2026-10-01', dateTo: '2026-11-02', type: 'income', q: 'nomina' })
   })

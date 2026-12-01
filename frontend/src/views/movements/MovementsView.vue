@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { Search, SlidersHorizontal } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import FormField from '@/components/FormField.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MovementRow from '@/components/MovementRow.vue'
+import { isExpenseCategory } from '@/models/analysis'
+import { queryText } from '@/router/queryText'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useMovementsViewModel } from '@/viewmodels/movements/useMovementsViewModel'
 
+// US-34 criterion 5: Anàlisi opens this list with the category and the month pre-filtered.
+// TODO(T33.3): the category chips of PR #395 take over this state when it merges.
+const route = useRoute()
+const categoryQuery = queryText(route.query.category)
 const {
   items,
   isLoading,
@@ -31,7 +38,11 @@ const {
   retry,
   toggleFilters,
   clearFilters,
-} = useMovementsViewModel()
+} = useMovementsViewModel(undefined, {
+  dateFrom: queryText(route.query.from) ?? '',
+  dateTo: queryText(route.query.to) ?? '',
+  category: categoryQuery !== undefined && isExpenseCategory(categoryQuery) ? categoryQuery : null,
+})
 const { isHidden } = useBalanceVisibility()
 
 // Infinite scroll: an empty element after the last row asks for the next page

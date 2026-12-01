@@ -7,6 +7,9 @@
  * - `status` is a closed list; an unknown value reads as `pending`, never as done.
  */
 
+// The category still lives in the analysis module; T33.3 moves it beside the movements.
+import type { ExpenseCategory } from './analysis'
+
 // `savings` is the main-account movement of a contribution to a pot (docs/api.md §9.4).
 const ICONS = ['topup', 'salary', 'transfer', 'shopping', 'food', 'transport', 'savings', 'other'] as const
 const TYPES = ['income', 'expense'] as const
@@ -81,9 +84,18 @@ export interface MovementFilters {
   dateTo: string
   type: MovementTypeFilter
   search: string
+  // TODO(T33.3): PR #395 adds the same filter typed as MovementCategoryFilter; reconcile when it merges.
+  /** Category from the Anàlisi deep link (US-34); null = no category filter. */
+  category: ExpenseCategory | null
 }
 
-export const NO_FILTERS: Readonly<MovementFilters> = { dateFrom: '', dateTo: '', type: 'all', search: '' }
+export const NO_FILTERS: Readonly<MovementFilters> = {
+  dateFrom: '',
+  dateTo: '',
+  type: 'all',
+  search: '',
+  category: null,
+}
 
 /** Query parameters of GET /api/movements (docs/api.md §10.2). */
 export interface MovementsQuery {
@@ -91,6 +103,7 @@ export interface MovementsQuery {
   dateTo?: string
   type?: MovementType
   q?: string
+  category?: ExpenseCategory
 }
 
 /** Only the filters in use are sent; a search of only spaces does not filter (§10.2). */
@@ -99,6 +112,7 @@ export function toMovementsQuery(filters: MovementFilters): MovementsQuery {
   if (filters.dateFrom) query.dateFrom = filters.dateFrom
   if (filters.dateTo) query.dateTo = filters.dateTo
   if (filters.type !== 'all') query.type = filters.type
+  if (filters.category !== null) query.category = filters.category
   const text = filters.search.trim()
   if (text) query.q = text
   return query

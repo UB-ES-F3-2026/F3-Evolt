@@ -1,4 +1,5 @@
 import { computed, ref, watch } from 'vue'
+import type { ExpenseCategory } from '@/models/analysis'
 import { toUserMessage } from '@/models/errorMessages'
 import {
   hasFilters,
@@ -19,11 +20,14 @@ export const DATE_RANGE_MESSAGE = "La data d'inici no pot ser posterior a la dat
 
 type FetchPage = (offset: number, limit: number, filters: MovementFilters) => Promise<MovementsPage>
 
+/** Filters the list can start with, as when Anàlisi opens it pre-filtered (US-34 criterion 5). */
+export type InitialMovementFilters = Partial<Pick<MovementFilters, 'dateFrom' | 'dateTo' | 'category'>>
+
 /**
  * Movements screen (US-08): every movement, newest first, one page at a time.
  * US-10 adds the dates, the type and the search; each change starts again from the first page.
  */
-export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
+export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initial: InitialMovementFilters = {}) {
   const items = ref<Movement[]>([])
   const isLoading = ref(false)
   const isLoadingMore = ref(false)
@@ -33,8 +37,11 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
 
   // What the filter controls hold. The search reaches the list SEARCH_DELAY_MS later.
   const search = ref('')
-  const dateFrom = ref('')
-  const dateTo = ref('')
+  // Seeded before the watch below, so a deep link does not ask for the unfiltered list first.
+  // TODO(T33.3): PR #395 adds its own `category` ref + chips in this ViewModel; reconcile when it merges.
+  const dateFrom = ref(initial.dateFrom ?? '')
+  const dateTo = ref(initial.dateTo ?? '')
+  const category = ref<ExpenseCategory | null>(initial.category ?? null)
   const type = ref<MovementTypeFilter>('all')
   const areFiltersOpen = ref(false)
   const appliedSearch = ref('')
@@ -50,6 +57,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     dateTo: dateTo.value,
     type: type.value,
     search: appliedSearch.value,
+    category: category.value,
   }))
 
   // The backend would answer VALIDATION_ERROR (docs/api.md §10.2), so the list is not asked.
@@ -130,6 +138,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     dateFrom.value = ''
     dateTo.value = ''
     type.value = 'all'
+    category.value = null
   }
 
   watch(search, (text) => {
@@ -140,7 +149,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
   })
 
   // Changes made together (like clearFilters) arrive here once, so they ask once.
-  watch([dateFrom, dateTo, type, appliedSearch], () => loadFirstPage())
+  watch([dateFrom, dateTo, type, appliedSearch, category], () => loadFirstPage())
 
   return {
     items,
@@ -154,6 +163,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     dateFrom,
     dateTo,
     type,
+    category,
     typeOptions,
     dateError,
     areFiltersOpen,

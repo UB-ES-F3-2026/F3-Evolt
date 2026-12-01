@@ -144,6 +144,29 @@ describe('useMovementsViewModel', () => {
   })
 })
 
+describe('useMovementsViewModel deep link (US-34)', () => {
+  it('opens with the dates and the category Anàlisi sends, without loading the unfiltered list first', async () => {
+    const fetchPage = fakeBackend(30)
+    const viewModel = useMovementsViewModel(fetchPage, {
+      dateFrom: '2026-10-01',
+      dateTo: '2026-10-31',
+      category: 'food',
+    })
+
+    await viewModel.loadFirstPage()
+
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+    expect(fetchPage).toHaveBeenCalledWith(0, 20, {
+      dateFrom: '2026-10-01',
+      dateTo: '2026-10-31',
+      type: 'all',
+      search: '',
+      category: 'food',
+    })
+    expect(viewModel.category.value).toBe('food')
+  })
+})
+
 describe('useMovementsViewModel filters (US-10)', () => {
   beforeEach(() => {
     // Only the timers: flushPromises still needs the real setImmediate.
@@ -178,6 +201,7 @@ describe('useMovementsViewModel filters (US-10)', () => {
       dateTo: '2026-11-02',
       type: 'expense',
       search: '',
+      category: null,
     })
     expect(viewModel.items.value.every((item) => item.type === 'expense')).toBe(true)
   })
