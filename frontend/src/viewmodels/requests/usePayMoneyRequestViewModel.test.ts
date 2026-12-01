@@ -124,15 +124,20 @@ describe('usePayMoneyRequestViewModel', () => {
     expect(viewModel.blockerMessage.value).toBe('No tens prou saldo.')
   })
 
-  it('PGP-08: a server error goes under the button; the request stays and can be confirmed again', async () => {
+  // PGP-08 is the 500 of SIMULATE_ERROR_RATE=100; no connection is the other half of US-39, criterion 8.
+  it.each([
+    ['INTERNAL_ERROR', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+    ['NETWORK_ERROR', 'No hi ha connexió amb el servidor. Torna-ho a provar.'],
+  ])('PGP-08: %s goes under the button; the request stays and can be confirmed again', async (code, message) => {
     const { viewModel, dependencies } = setUp({
-      payMoneyRequest: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })),
+      payMoneyRequest: vi.fn(() => Promise.reject({ code, message: 'x' })),
     })
     await viewModel.load()
 
     expect(await viewModel.confirm()).toBe(false)
 
-    expect(viewModel.submitError.value).toBe('No hi ha connexió amb el servidor. Torna-ho a provar.')
+    expect(viewModel.submitError.value).toBe(message)
+    expect(viewModel.confirmation.value).toBeNull()
     expect(viewModel.canConfirm.value).toBe(true)
     expect(dependencies.goToReceived).not.toHaveBeenCalled()
   })
