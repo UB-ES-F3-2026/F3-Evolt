@@ -60,6 +60,11 @@ class FirestoreMoneyRequestRepository:
         sent = [money_request_from_dict(snapshot.id, snapshot.to_dict()) for snapshot in snapshots]
         return sorted(sent, key=MoneyRequest.sort_key, reverse=True)
 
+    def list_by_recipient(self, recipient_id: int) -> list[MoneyRequest]:
+        snapshots = _tx.query(self._requests.where(filter=FieldFilter("recipient_id", "==", recipient_id)))
+        received = [money_request_from_dict(snapshot.id, snapshot.to_dict()) for snapshot in snapshots]
+        return sorted(received, key=MoneyRequest.sort_key, reverse=True)
+
     def list_by_split(self, split_id: str) -> list[MoneyRequest]:
         snapshots = _tx.query(self._requests.where(filter=FieldFilter("split_id", "==", split_id)))
         return sorted((money_request_from_dict(s.id, s.to_dict()) for s in snapshots), key=lambda r: r.seq)
