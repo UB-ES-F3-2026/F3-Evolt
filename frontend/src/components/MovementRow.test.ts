@@ -12,7 +12,6 @@ function movement(overrides: Partial<Movement> = {}): Movement {
     date: '2026-10-01T09:00:00+02:00',
     type: 'income',
     icon: 'salary',
-    category: null,
     ...overrides,
   }
 }
@@ -29,7 +28,7 @@ describe('MovementRow', () => {
 
   it('shows an expense in red with −', () => {
     const row = mount(MovementRow, {
-      props: { movement: movement({ amount: 2350, type: 'expense', icon: 'food', category: 'food' }) },
+      props: { movement: movement({ amount: 2350, type: 'expense', icon: 'food' }) },
     })
 
     expect(row.find('.amount').classes()).toContain('expense')

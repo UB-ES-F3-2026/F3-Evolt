@@ -233,7 +233,6 @@ Totes les peticions són de l'usuari 1 a T0, llevat que es digui el contrari.
 | **CTP-11** | Tria «Casa» i cerca `xyz`. Després tria «Ingressos» al tipus i «Menjar» a la categoria. | «No hi ha resultats» totes dues vegades. |
 | **CTP-12** | Canvia «Bizum enviat» a «Oci» (CTP-04) i torna a «Moviments» amb «Oci». | «Bizum enviat» surt a Oci, i ja no surt a Altres. |
 | **CTP-13** | Obre el detall de «Nòmina», el d'una aportació a una guardiola i el d'un canvi d'euros a dòlars. | Cap dels tres té la fila «Categoria»: no en tenen (decisió del PO, 29/11). |
-| **CTP-14** | Al detall de «Restaurant La Plaça», toca la categoria ja marcada «Menjar». | Es tanca la llista i surt «Categoria desada.»: es desa com a triada a mà encara que sigui l'automàtica (§18.3), i la fila continua dient «Menjar ▾». |
 
 ---
 

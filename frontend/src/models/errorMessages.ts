@@ -20,8 +20,6 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   INSUFFICIENT_POT_BALANCE: 'La guardiola no té prou saldo per aquesta retirada.',
   POT_NOT_FOUND: "No s'ha trobat la guardiola.",
   MOVEMENT_NOT_FOUND: "No s'ha trobat el moviment.",
-  // §18.10 requires the generic text: the screen must not distinguish this code.
-  CATEGORY_NOT_ALLOWED: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
   RECIPIENT_NOT_FOUND: 'No hem trobat aquest destinatari.',
   SELF_TRANSFER: 'No et pots enviar diners a tu mateix.',
   // The screens say the limit itself (`transferLimitMessage`), read from GET /api/transfers/limit.

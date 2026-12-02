@@ -15,7 +15,6 @@ const restaurant: MovementDetail = {
   date: '2026-11-02T21:15:00+01:00',
   type: 'expense',
   icon: 'food',
-  category: 'food',
   counterparty: null,
   status: 'pending',
   reference: 'EVT-000030',

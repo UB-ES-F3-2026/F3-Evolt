@@ -1,6 +1,6 @@
 import { computed, ref, watch } from 'vue'
+import type { ExpenseCategory } from '@/models/analysis'
 import { toUserMessage } from '@/models/errorMessages'
-import { MOVEMENT_CATEGORY_FILTER_LABELS, type MovementCategoryFilter } from '@/models/movementCategory'
 import {
   hasFilters,
   MOVEMENT_TYPE_FILTER_LABELS,
@@ -26,7 +26,6 @@ export type InitialMovementFilters = Partial<Pick<MovementFilters, 'dateFrom' | 
 /**
  * Movements screen (US-08): every movement, newest first, one page at a time.
  * US-10 adds the dates, the type and the search; each change starts again from the first page.
- * US-33 adds the category filter, wired the same way.
  */
 export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initial: InitialMovementFilters = {}) {
   const items = ref<Movement[]>([])
@@ -39,9 +38,10 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initi
   // What the filter controls hold. The search reaches the list SEARCH_DELAY_MS later.
   const search = ref('')
   // Seeded before the watch below, so a deep link does not ask for the unfiltered list first.
+  // TODO(T33.3): PR #395 adds its own `category` ref + chips in this ViewModel; reconcile when it merges.
   const dateFrom = ref(initial.dateFrom ?? '')
   const dateTo = ref(initial.dateTo ?? '')
-  const category = ref<MovementCategoryFilter>(initial.category ?? 'all')
+  const category = ref<ExpenseCategory | null>(initial.category ?? null)
   const type = ref<MovementTypeFilter>('all')
   const areFiltersOpen = ref(false)
   const appliedSearch = ref('')
@@ -51,20 +51,13 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initi
     label: MOVEMENT_TYPE_FILTER_LABELS[value],
   }))
 
-  const categoryOptions = (Object.keys(MOVEMENT_CATEGORY_FILTER_LABELS) as MovementCategoryFilter[]).map(
-    (value) => ({
-      value,
-      label: MOVEMENT_CATEGORY_FILTER_LABELS[value],
-    }),
-  )
-
   /** The filters the list on screen follows. */
   const filters = computed<MovementFilters>(() => ({
     dateFrom: dateFrom.value,
     dateTo: dateTo.value,
     type: type.value,
-    category: category.value,
     search: appliedSearch.value,
+    category: category.value,
   }))
 
   // The backend would answer VALIDATION_ERROR (docs/api.md §10.2), so the list is not asked.
@@ -145,7 +138,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initi
     dateFrom.value = ''
     dateTo.value = ''
     type.value = 'all'
-    category.value = 'all'
+    category.value = null
   }
 
   watch(search, (text) => {
@@ -172,7 +165,6 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initi
     type,
     category,
     typeOptions,
-    categoryOptions,
     dateError,
     areFiltersOpen,
     canClearFilters,

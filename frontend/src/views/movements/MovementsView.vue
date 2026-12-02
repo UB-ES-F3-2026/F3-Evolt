@@ -8,13 +8,15 @@ import ErrorState from '@/components/ErrorState.vue'
 import FormField from '@/components/FormField.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MovementRow from '@/components/MovementRow.vue'
-import { toCategory } from '@/models/movementCategory'
+import { isExpenseCategory } from '@/models/analysis'
 import { queryText } from '@/router/queryText'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useMovementsViewModel } from '@/viewmodels/movements/useMovementsViewModel'
 
 // US-34 criterion 5: Anàlisi opens this list with the category and the month pre-filtered.
+// TODO(T33.3): the category chips of PR #395 take over this state when it merges.
 const route = useRoute()
+const categoryQuery = queryText(route.query.category)
 const {
   items,
   isLoading,
@@ -28,8 +30,6 @@ const {
   dateTo,
   type,
   typeOptions,
-  category,
-  categoryOptions,
   dateError,
   areFiltersOpen,
   canClearFilters,
@@ -41,7 +41,7 @@ const {
 } = useMovementsViewModel(undefined, {
   dateFrom: queryText(route.query.from) ?? '',
   dateTo: queryText(route.query.to) ?? '',
-  category: toCategory(queryText(route.query.category)) ?? 'all',
+  category: categoryQuery !== undefined && isExpenseCategory(categoryQuery) ? categoryQuery : null,
 })
 const { isHidden } = useBalanceVisibility()
 
@@ -88,19 +88,6 @@ onBeforeUnmount(() => observer?.disconnect())
           placeholder="Cerca per concepte o contacte"
           aria-label="Cerca per concepte o contacte"
         />
-      </div>
-
-      <div class="categories" role="group" aria-label="Filtrar per categoria">
-        <button
-          v-for="option in categoryOptions"
-          :key="option.value"
-          type="button"
-          class="category-chip"
-          :class="{ selected: category === option.value }"
-          @click="category = option.value"
-        >
-          {{ option.label }}
-        </button>
       </div>
 
       <div class="toolbar">
@@ -223,30 +210,6 @@ onBeforeUnmount(() => observer?.disconnect())
   outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 1px var(--color-primary);
-}
-
-.categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.category-chip {
-  padding: 0.5rem 0.875rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.category-chip.selected {
-  border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-  color: var(--color-primary);
-  font-weight: 600;
 }
 
 .toolbar {

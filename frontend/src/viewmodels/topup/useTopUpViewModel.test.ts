@@ -13,7 +13,6 @@ function topupResult(amount: number): TopupResult {
       date: '2026-10-17T12:00:00+02:00',
       type: 'income',
       icon: 'topup',
-      category: null,
     },
   }
 }

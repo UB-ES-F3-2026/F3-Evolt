@@ -10,25 +10,8 @@ import { useMovementDetailViewModel } from '@/viewmodels/movements/useMovementDe
 
 const props = defineProps<{ movementId: string }>()
 
-const {
-  movement,
-  detailRows,
-  categoryOptions,
-  isCategoryPickerOpen,
-  isSavingCategory,
-  categoryNotice,
-  categoryError,
-  toggleCategoryPicker,
-  selectCategory,
-  isIncome,
-  isLoading,
-  error,
-  canRetry,
-  isMakingReceipt,
-  receiptError,
-  load,
-  downloadReceipt,
-} = useMovementDetailViewModel(props.movementId)
+const { movement, rows, isIncome, isLoading, error, canRetry, isMakingReceipt, receiptError, load, downloadReceipt } =
+  useMovementDetailViewModel(props.movementId)
 const { isHidden } = useBalanceVisibility()
 const goBack = useGoBack({ name: 'movements' })
 
@@ -59,44 +42,12 @@ onMounted(load)
 
       <section class="card">
         <dl class="rows">
-          <div v-for="row in detailRows" :key="row.label" class="row">
+          <div v-for="row in rows" :key="row.label" class="row">
             <dt>{{ row.label }}</dt>
-            <dd>
-              <button
-                v-if="row.isCategory"
-                type="button"
-                class="category-button"
-                :disabled="isSavingCategory"
-                @click="toggleCategoryPicker"
-              >
-                {{ row.value }} ▾
-              </button>
-              <template v-else>{{ row.value }}</template>
-            </dd>
+            <dd>{{ row.value }}</dd>
           </div>
         </dl>
       </section>
-
-      <section
-        v-if="isCategoryPickerOpen"
-        class="card category-picker"
-        aria-label="Canviar la categoria"
-      >
-        <button
-          v-for="option in categoryOptions"
-          :key="option.value"
-          type="button"
-          class="category-option"
-          :class="{ selected: option.value === movement?.category }"
-          :disabled="isSavingCategory"
-          @click="selectCategory(option.value)"
-        >
-          {{ option.label }}<span v-if="option.value === movement?.category" aria-hidden="true"> ✓</span>
-        </button>
-      </section>
-
-      <p v-if="categoryNotice" class="notice" role="status">{{ categoryNotice }}</p>
-      <p v-if="categoryError" class="category-error" role="alert">{{ categoryError }}</p>
 
       <button type="button" class="receipt-button" :disabled="isMakingReceipt" @click="downloadReceipt">
         {{ isMakingReceipt ? 'Generant…' : 'Descarregar justificant' }}
@@ -175,68 +126,6 @@ onMounted(load)
   font-weight: 600;
   text-align: right;
   overflow-wrap: anywhere;
-}
-
-.category-button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-primary);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.category-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.category-picker {
-  padding: 0;
-  overflow: hidden;
-}
-
-.category-option {
-  display: block;
-  width: 100%;
-  padding: 10px 14px;
-  border: 0;
-  border-top: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.category-option:first-child {
-  border-top: 0;
-}
-
-.category-option.selected {
-  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.category-option:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.notice {
-  margin: 0 0 1rem;
-  font-weight: 600;
-  text-align: center;
-  color: var(--color-income);
-}
-
-.category-error {
-  margin: 0 0 1rem;
-  font-weight: 600;
-  text-align: center;
-  color: var(--color-error);
 }
 
 .receipt-button {
