@@ -50,6 +50,8 @@ Seguim el model en V: cada nivell de disseny té el seu nivell de prova.
 | `access.e2e.ts` | US-03 · Inici de sessió | SP-01, SP-02, SP-05, SP-06 |
 | `pots.e2e.ts` | US-17, US-18 i US-19 · Guardioles | PP-01, PP-03, PP-07, AP-04, AP-06, REP-05, REP-07 |
 | `payments.e2e.ts` | US-13 i US-14 · Enviar diners | ENP-01, ENP-02, ENP-04 a ENP-07 |
+| `account.e2e.ts` | US-12 · Dades del compte | IBP-01 a IBP-03, IBP-05, IBP-06, IBP-08 |
+| `requests.e2e.ts` | US-16 · Sol·licituds rebudes | SRP-01 a SRP-03, SRP-05 |
 
 ## 3. On corre cada cosa
 
@@ -190,6 +192,34 @@ Sobre `develop` a `8db6d22` (les 8 històries juntes, després de la #242), aban
 
 Abans, a `947a729` (7 històries, sense la US-27), el mateix recorregut també va sortir bé, però «Canviar» encara obria una pantalla en blanc.
 
+### 5.3 Traçabilitat AC → prova (Sprint 3)
+
+Només les històries que ja són a `develop`; la resta s'hi afegeix quan hi arriba. Font dels AC: `docs/us/`. Les proves són a `docs/proves-compte.md` i `docs/proves-pagaments.md`.
+
+**US-12 · Dades del compte** (#372, 01/12 · acceptada pel PO el 27/11)
+
+| AC | Proves | Test automàtic |
+|---|---|---|
+| 1. «Dades del compte» al menú ☰ | IBP-01 | `account.e2e` |
+| 2. IBAN en grups de 4, BIC i titular | IB-01, IB-02, IB-06, IBP-02, IBP-06 | `test_account`, `useAccountDetailsViewModel.test`, `AccountDetailsView.test`, `account.e2e` |
+| 3. Un IBAN per usuari, sempre el mateix, amb el dígit de control correcte | IB-03, IB-04, IB-05 | `test_account` |
+| 4. Tocar l'IBAN el copia sense espais; «IBAN copiat» | IBP-03 | `useAccountDetailsViewModel.test`, `AccountDetailsView.test`, `account.e2e` |
+| 5. «Compartir», o copiar i «Dades copiades» | IBP-04, IBP-05 | `useAccountDetailsViewModel.test`; IBP-05 també a `AccountDetailsView.test` i `account.e2e` |
+| 6. La transferència suma al saldo i surt a Inici i a Moviments | IB-08, IB-09, IB-11, IBP-08 | `test_account`, `account.e2e` |
+| 7. Avís a la bústia | IB-10 | `test_account` |
+| 8. Error amb «Reintentar» | IB-07, IBP-07 | `test_account` (IB-07, el `401`), `useAccountDetailsViewModel.test`, `AccountDetailsView.test` |
+
+**US-16 · Sol·licituds rebudes** (#371, 01/12 · acceptada pel PO el 27/11)
+
+| AC | Proves | Test automàtic |
+|---|---|---|
+| 1. «Sol·licituds rebudes» al menú ☰; Inici amb els 4 botons | SRP-01, SRP-02 | `requests.e2e` |
+| 2. Targeta amb les dades i l'etiqueta de color, la més nova a dalt | SR-01, SR-02, SRP-02, SRP-03 | `test_received_money_requests`, `useReceivedMoneyRequestsViewModel.test`, `ReceivedMoneyRequestsView.test`, `requests.e2e` |
+| 3. «Caducada» a partir del dia 7 | SR-07, SR-08 | `test_received_money_requests` |
+| 4. Només les «Pendent» tenen «Pagar» i «Rebutjar» | SRP-04 | Pendent: els botons arriben amb la US-39 i la US-40. Mentrestant, `ReceivedMoneyRequestsView.test` prova que no n'hi ha cap |
+| 5. «Encara no has rebut cap sol·licitud.» | SR-03, SRP-05 | `test_received_money_requests`, `useReceivedMoneyRequestsViewModel.test`, `ReceivedMoneyRequestsView.test`, `requests.e2e` |
+| 6. Error amb «Reintentar» | SRP-06 | `useReceivedMoneyRequestsViewModel.test`, `ReceivedMoneyRequestsView.test` |
+
 ## 6. Han servit els tests? Defectes trobats
 
 | Sprint | Defecte | Com es va trobar | On |
@@ -301,7 +331,7 @@ Amb assistents d'IA hi ha tres riscos nous: menys comprensió del codi generat, 
 | Buit | Per què | Pla |
 |---|---|---|
 | Firestore no corre al CI | Cal l'emulador (Java) al runner | Job `backend-firestore` amb l'emulador: QA el defineix, DevOps el connecta. Puja la cobertura del backend del 87 % al 97 % (§4.1). Els tests que només fallen amb Firestore (§6: CU-20, retirar, XP dels enviaments i canvi) són els que aquest job hauria trobat a la PR |
-| Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet en part (TQA.2): E2E del login, les guardioles i l'enviament, contra el backend real en memòria i al CI (§2). Falten els fluxos de les històries de l'Sprint 3, que s'hi afegeixen quan arriben a `develop` |
+| Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet en part (TQA.2): E2E del login, les guardioles, l'enviament, les dades del compte i les sol·licituds rebudes, contra el backend real en memòria i al CI (§2). Falten els fluxos de la resta d'històries de l'Sprint 3, que s'hi afegeixen quan arriben a `develop` |
 | Preproducció | No hi ha encara un segon entorn | `develop` desplegat com a preproducció (DevOps, skill `ci-cd`) |
 | Auditoria de dependències (Q4) | Feta una vegada (§4.3): 0 a producció, 19 a les eines de desenvolupament | `npm audit --omit=dev` i `pip-audit` al CI, informatius; `npm audit fix` (9 de 19) després de la demo; `vitest` 5 i `vue-tsc` 3 a l'Sprint 3 |
 | Testing de mutació | Fet una vegada en 3 mòduls (§4.3): 90 %, amb 2 buits dels tests | Afegir els 2 tests que els tapen (canvi de dia a mitjanit de Madrid i `ana@x.c`). Passar-lo als serveis nous de l'Sprint 2 (guardioles, enviaments, divises), on hi ha més càlculs d'imports; al CI, cada nit, perquè triga minuts |
