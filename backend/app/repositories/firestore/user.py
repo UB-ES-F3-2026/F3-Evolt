@@ -94,6 +94,11 @@ class FirestoreUserRepository:
             {"failed_logins": failed_logins, "locked_until": locked_until},
         )
 
+    def set_xp(self, user_id: int, xp: int) -> None:
+        if not isinstance(xp, int) or isinstance(xp, bool) or xp < 0:
+            raise ValueError("xp ha de ser un enter ≥ 0")
+        _tx.update(self._users.document(str(user_id)), {"xp": xp})
+
     def set_password_hash(self, user_id: int, password_hash: str) -> None:
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
