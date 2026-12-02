@@ -27,6 +27,7 @@ from app.repositories import (
     SubaccountRepository,
     UserRepository,
     VerificationCodeRepository,
+    XpRepository,
 )
 from app.repositories.atomic import Atomic
 
@@ -127,6 +128,14 @@ def money_request_repository(request: Request) -> MoneyRequestRepository:
 
         return FirestoreMoneyRequestRepository(client)
     return MoneyRequestRepository(request.app.state.seed)
+
+
+def xp_repository(request: Request) -> XpRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreXpRepository
+
+        return FirestoreXpRepository(client)
+    return XpRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:
