@@ -15,6 +15,7 @@ import { madridDayKey, madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { filterMovements } from './movementFilters'
 import { mockTotalSaved } from './pots'
+import { mockXpStatus } from './xp'
 import { DEMO_MOVEMENTS, hasDemoData } from './seed'
 
 // Limits from docs/api.md §4.3, in cents.
@@ -44,12 +45,13 @@ export function useMocks(): boolean {
   return String(value).toLowerCase() !== 'false'
 }
 
-/** GET /api/home */
+/** GET /api/home (docs/api.md §4.1 and §20.8: `xp` for the level row of Inici). */
 export function mockHome(): HomeJson {
   return {
     balance,
     totalSaved: mockTotalSaved(),
     lastMovements: sortedMovements().slice(0, LAST_MOVEMENTS),
+    xp: mockXpStatus(),
   }
 }
 

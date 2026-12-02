@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setMockCurrentUser } from './mockUser'
-import { xpForContribution, xpForCreatedPot, xpForWithdrawal, type PotForXp } from './xp'
+import { mockXpHistory, mockXpStatus, xpForContribution, xpForCreatedPot, xpForWithdrawal, type PotForXp } from './xp'
 
 const DEMO = 'demo@evolt.test'
 const EMPTY = 'buit@evolt.test'
@@ -60,7 +60,7 @@ describe('xp mock: first pot (P137)', () => {
   })
 
   it('gives nothing to someone who already had a pot', () => {
-    expect(xpForCreatedPot(true, T0)).toEqual({ changes: [], total: 120 })
+    expect(xpForCreatedPot(true, T0)).toEqual({ changes: [], total: 120, level: 2, levelUp: false })
   })
 })
 
@@ -178,7 +178,7 @@ describe('xp mock: withdrawals (P140)', () => {
   })
 
   it('takes back nothing when the pot has no contribution with XP (the seed ones are older than 7 days)', () => {
-    expect(xpForWithdrawal(vacances, T0)).toEqual({ changes: [], total: 120 })
+    expect(xpForWithdrawal(vacances, T0)).toEqual({ changes: [], total: 120, level: 2, levelUp: false })
   })
 
   it('looks at the contribution with XP, not at the ones over the daily cap', () => {
@@ -194,5 +194,76 @@ describe('xp mock: withdrawals (P140)', () => {
 
     expect(xpForWithdrawal(vacances, T0).changes).toEqual([])
     expect(xpForWithdrawal(regal, T0)).toMatchObject({ total: 220 })
+  })
+})
+
+describe('xp mock: status and levels (docs/api.md §20.5 and §20.6)', () => {
+  it('the demo user is level 2 with 120 XP, 130 missing and the bar at 13 %', () => {
+    expect(mockXpStatus()).toEqual({ total: 120, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 130, percentage: 13 })
+  })
+
+  it('another account starts at level 1 with 0 XP and the bar at 0', () => {
+    startAs(EMPTY)
+
+    expect(mockXpStatus()).toEqual({ total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 })
+  })
+
+  it('raises the level, and says so, when a gain crosses the next minimum', () => {
+    startAs(EMPTY)
+    xpForCreatedPot(false, T0)
+    expect(mockXpStatus().level).toBe(1)
+
+    // +10 and +100: 160 XP cross the 100 of level 2 (§20.5, the row of 160 XP).
+    const result = xpForContribution(vacances, 0, 100000, T0)
+
+    expect(result).toMatchObject({ total: 160, level: 2, levelUp: true })
+    expect(mockXpStatus()).toEqual({ total: 160, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 90, percentage: 40 })
+  })
+
+  it('never lowers the level: losing XP leaves the bar at 0 of the level it had (US-24, criterion 6)', () => {
+    startAs(EMPTY)
+    xpForCreatedPot(false, T0)
+    xpForContribution(vacances, 0, 100000, T0)
+    xpForContribution(vacances, 0, 1, T0)
+    xpForContribution(vacances, 0, 1, T0)
+    // The daily cap gives 30 XP a day: 180 → 210 → 240, then one more crosses 250 (level 3).
+    for (const day of [1, 2]) {
+      for (let n = 0; n < 3; n++) xpForContribution(vacances, 0, 1, hoursAfter(T0, 24 * day))
+    }
+    const crossed = xpForContribution(vacances, 0, 1, hoursAfter(T0, 72))
+    expect(crossed).toMatchObject({ total: 250, level: 3, levelUp: true })
+
+    const lost = xpForWithdrawal(vacances, hoursAfter(T0, 73))
+    expect(lost).toMatchObject({ total: 240, level: 3, levelUp: false })
+    expect(mockXpStatus()).toEqual({ total: 240, level: 3, nextLevel: 4, nextLevelXp: 450, remainingXp: 210, percentage: 0 })
+  })
+})
+
+describe('xp mock: history (docs/api.md §20.7)', () => {
+  it('the demo user has the eight seed entries, newest first, adding up to the total', () => {
+    const { items } = mockXpHistory()
+
+    expect(items.map((entry) => entry.id)).toEqual(['xp-08', 'xp-07', 'xp-06', 'xp-05', 'xp-04', 'xp-03', 'xp-02', 'xp-01'])
+    const sum = items.reduce((total, entry) => total + (entry.type === 'loss' ? -entry.amount : entry.amount), 0)
+    expect(sum).toBe(mockXpStatus().total)
+  })
+
+  it('another account starts with an empty history', () => {
+    startAs(EMPTY)
+
+    expect(mockXpHistory()).toEqual({ items: [] })
+  })
+
+  it('puts a new entry on top of the seed ones', () => {
+    xpForContribution(vacances, 15000, 16000, new Date())
+
+    expect(mockXpHistory().items[0]).toMatchObject({ id: 'xp-09', concept: 'Aportació a Vacances' })
+  })
+
+  it('with the same date, the entry created later goes first (P4)', () => {
+    startAs(EMPTY)
+    xpForContribution(regal, 5000, 8000, T0)
+
+    expect(mockXpHistory().items.map((entry) => entry.reason)).toEqual(['goal_achieved', 'contribution'])
   })
 })

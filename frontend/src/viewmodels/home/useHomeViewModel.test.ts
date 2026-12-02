@@ -6,9 +6,11 @@ import { useHomeViewModel } from './useHomeViewModel'
 
 vi.mock('@/services/homeService', () => ({ getHome: vi.fn() }))
 
+const xp = { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 70, percentage: 53 }
 const home: Home = {
   balance: 125050,
   totalSaved: 30000,
+  xp,
   lastMovements: [
     {
       id: 'mov-20',
@@ -42,6 +44,7 @@ describe('useHomeViewModel', () => {
     expect(viewModel.balance.value).toBe(125050)
     expect(viewModel.totalSaved.value).toBe(30000)
     expect(viewModel.lastMovements.value).toEqual(home.lastMovements)
+    expect(viewModel.xp.value).toEqual(xp)
     expect(viewModel.hasMovements.value).toBe(true)
     expect(viewModel.isLoading.value).toBe(false)
     expect(viewModel.error.value).toBeNull()
@@ -82,7 +85,7 @@ describe('useHomeViewModel', () => {
   })
 
   it('knows when there are no movements', async () => {
-    vi.mocked(getHome).mockResolvedValue({ balance: 0, totalSaved: 0, lastMovements: [] })
+    vi.mocked(getHome).mockResolvedValue({ balance: 0, totalSaved: 0, lastMovements: [], xp: null })
     const viewModel = useHomeViewModel()
 
     await viewModel.load()

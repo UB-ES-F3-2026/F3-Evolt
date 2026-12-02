@@ -5,7 +5,7 @@ import type { Pot } from '@/models/pot'
 import { useWithdrawCancelledViewModel, type WithdrawCancelledDependencies } from './useWithdrawCancelledViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [], xp: null }
 
 function setUp(overrides: Partial<WithdrawCancelledDependencies> = {}) {
   const dependencies = {

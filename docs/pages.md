@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 28 routes):
+Full page map (all 30 routes):
 
 ## Home
 
@@ -77,6 +77,13 @@ Full page map (all 28 routes):
 | `/divises/afegir` | `add-currency` | `views/currencies/AddCurrencyView.vue` | `viewmodels/currencies/useAddCurrencyViewModel.ts` |
 | `/divises/:subaccountId` | `subaccount` | `views/currencies/SubaccountView.vue` | `viewmodels/currencies/useSubaccountViewModel.ts` |
 
+## Gamification
+
+| Route path | Route name | View file | ViewModel file |
+|------------|-----------|-----------|----------------|
+| `/profile` | `profile` | `views/gamification/ProfileView.vue` | `viewmodels/gamification/useProfileViewModel.ts` |
+| `/profile/history` | `xp-history` | `views/gamification/XpHistoryView.vue` | `viewmodels/gamification/useXpHistoryViewModel.ts` |
+
 ## Auth
 
 | Route path | Route name | View file | ViewModel file |
@@ -103,6 +110,7 @@ root.
 | `transfersService` | `services/payments/` | payments only |
 | `moneyRequestsService` | `services/requests/` | requests only |
 | `accountService` | `services/account/` | account only |
+| `xpService` | `services/gamification/` | gamification only |
 | `fileDownload`, `receiptPdf` | `services/movements/` | only consumer is the movement-detail ViewModel |
 | `apiClient` | `services/` root (shared) | used by every service |
 | `session` | `services/` root (shared) | used by the router guard and auth ViewModels |
@@ -129,9 +137,9 @@ domains:
 
 1. **Page separation = router + domain subfolders inside the layers.** Each
    layer groups its files by domain: `views/<domain>/`,
-   `viewmodels/<domain>/` (10 domains: `home`, `movements`, `topup`,
+   `viewmodels/<domain>/` (11 domains: `home`, `movements`, `topup`,
    `exchange`, `pots`, `payments`, `requests`, `currencies`, `auth`,
-   `account`) and
+   `account`, `gamification`) and
    `services/<domain>/` (only the domains that own a single-domain service;
    `home` and `currencies` have none). Co-located tests move with their
    source files.
@@ -141,7 +149,8 @@ domains:
    domain grows.
 2. **One route module per domain:** `frontend/src/router/routes/<domain>.ts`
    (`home.ts`, `movements.ts`, `topup.ts`, `exchange.ts`, `pots.ts`,
-   `payments.ts`, `requests.ts`, `currencies.ts`, `auth.ts`, `account.ts`). A route module
+   `payments.ts`, `requests.ts`, `currencies.ts`, `auth.ts`, `account.ts`,
+   `gamification.ts`). A route module
    exports an array of `RouteRecordRaw` for its domain.
 3. **Service placement rule:** a service used by exactly one domain lives in
    `services/<domain>/`; a service used by 2+ domains or by shared infra

@@ -3,11 +3,11 @@ import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import type { Contribution, Pot } from '@/models/pot'
-import type { XpEntry } from '@/models/xp'
+import type { XpChanges, XpEntry } from '@/models/xp'
 import { useContributeViewModel, type ContributeDependencies } from './useContributeViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [], xp: null }
 const contributionXp: XpEntry = {
   id: 'xp-09',
   amount: 10,
@@ -27,7 +27,7 @@ const done: Contribution = {
     type: 'expense',
     icon: 'savings',
   },
-  xp: { changes: [contributionXp], total: 130 },
+  xp: { changes: [contributionXp], total: 130, level: 2, levelUp: false },
 }
 
 function setUp(overrides: Partial<ContributeDependencies> = {}) {
@@ -38,6 +38,7 @@ function setUp(overrides: Partial<ContributeDependencies> = {}) {
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
     showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
+    showLevelUp: vi.fn((_answer: XpChanges) => undefined),
     ...overrides,
   }
   return { viewModel: useContributeViewModel('pot-01', dependencies), dependencies }
@@ -115,7 +116,7 @@ describe('useContributeViewModel', () => {
     const calls: string[] = []
     const { viewModel, dependencies } = setUp({
       contribute: vi.fn(() =>
-        Promise.resolve({ ...done, xp: { changes: [contributionXp, goalXp], total: 230 } }),
+        Promise.resolve({ ...done, xp: { changes: [contributionXp, goalXp], total: 230, level: 2, levelUp: false } }),
       ),
       pause: vi.fn(() => Promise.resolve(void calls.push('pause'))),
       goToPot: vi.fn(() => Promise.resolve(calls.push('goToPot'))),
@@ -130,9 +131,20 @@ describe('useContributeViewModel', () => {
     expect(calls).toEqual(['pause', 'goToPot', 'showXpNotices'])
   })
 
+  it('US-24, criterion 4: queues the level-up celebration with the level and the total of the answer', async () => {
+    const leveled: Contribution = { ...done, xp: { changes: [contributionXp], total: 250, level: 3, levelUp: true } }
+    const { viewModel, dependencies } = setUp({ contribute: vi.fn(() => Promise.resolve(leveled)) })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showLevelUp).toHaveBeenCalledWith(leveled.xp)
+  })
+
   it('XPP-04: shows an empty list of notices for a contribution that gives no XP', async () => {
     const { viewModel, dependencies } = setUp({
-      contribute: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 150 } })),
+      contribute: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 150, level: 2, levelUp: false } })),
     })
     await viewModel.load()
     await type(viewModel.amount, '30')
