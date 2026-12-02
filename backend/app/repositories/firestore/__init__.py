@@ -17,6 +17,7 @@ from app.repositories.firestore.session import FirestoreSessionRepository
 from app.repositories.firestore.subaccount import FirestoreSubaccountRepository
 from app.repositories.firestore.user import FirestoreUserRepository
 from app.repositories.firestore.verification_code import FirestoreVerificationCodeRepository
+from app.repositories.firestore.xp import FirestoreXpRepository
 
 __all__ = [
     "FirestoreAccountRepository",
@@ -31,4 +32,5 @@ __all__ = [
     "FirestoreSubaccountRepository",
     "FirestoreUserRepository",
     "FirestoreVerificationCodeRepository",
+    "FirestoreXpRepository",
 ]

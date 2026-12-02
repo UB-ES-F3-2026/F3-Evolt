@@ -12,6 +12,7 @@ from app.repositories.session import SessionRepository
 from app.repositories.subaccount import SubaccountRepository
 from app.repositories.user import UserRepository
 from app.repositories.verification_code import VerificationCodeRepository
+from app.repositories.xp import XpRepository
 
 __all__ = [
     "MoneyRequestRepository",
@@ -27,4 +28,5 @@ __all__ = [
     "SubaccountRepository",
     "UserRepository",
     "VerificationCodeRepository",
+    "XpRepository",
 ]
