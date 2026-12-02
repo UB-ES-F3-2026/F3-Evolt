@@ -92,8 +92,8 @@ def test_pd01_quote_of_20_dollars_from_the_subaccount(client: TestClient) -> Non
         "eurAmount": 1825,
         "source": "subaccount",
         "subaccountBalance": 10961,
-        "commission": 50,
-        "charge": 1875,
+        "commission": 0,
+        "charge": 1825,
         "premium": None,
     }
 
@@ -107,6 +107,19 @@ def test_pd01_quote_says_main_or_none_when_the_subaccount_is_short(client: TestC
     assert (body["source"], body["eurAmount"], body["commission"], body["charge"]) == ("main", 13685, 205, 13890)
     # 5.000,00 $ són 4.561,50 € més la comissió: ni el subcompte ni els euros en tenen prou.
     assert _quote(client, "USD", 500000).json()["source"] is None
+
+
+def test_pd01_quote_charges_no_commission_from_the_subaccount_but_from_the_euros(client: TestClient) -> None:
+    # §21.1 «Comissió: Cap» i US-28 criteri 3: la comissió de §12.7 només es paga
+    # des dels euros del compte principal, mai des del subcompte.
+    _cv01(client)
+
+    from_subaccount = _quote(client, "USD", 2000).json()
+    from_main = _quote(client, "USD", 15000).json()
+
+    assert (from_subaccount["source"], from_subaccount["commission"], from_subaccount["charge"]) == ("subaccount", 0, 1825)
+    assert (from_main["source"], from_main["commission"], from_main["charge"]) == ("main", 205, 13890)
+    assert from_main["charge"] == from_main["eurAmount"] + from_main["commission"]
 
 
 # --- Pagament des del subcompte (PD-02 a PD-08) ------------------------------------------

@@ -141,6 +141,8 @@ def quote_transfer(
     """Les xifres d'«Enviar» i «Confirmar» d'un pagament en divisa (§21.2). No canvia res.
 
     `currency` ja és un codi diferent d'EUR (el router respon VALIDATION_ERROR si no).
+    Des del subcompte no hi ha comissió (§21.1 «Comissió: Cap», US-28 AC3): la comissió
+    de §12.7 només es paga quan el pagament es cobreix dels euros del compte principal.
     """
     subaccount = _subaccount_in(user_id, currency, subaccounts)
     if amount <= 0:
@@ -150,6 +152,7 @@ def quote_transfer(
     charge = eur_amount + fee
     if amount <= subaccount.balance:
         source = SOURCE_SUBACCOUNT
+        fee, charge = 0, eur_amount
     elif charge <= _account_of(user_id, accounts).balance:
         source = SOURCE_MAIN
     else:
