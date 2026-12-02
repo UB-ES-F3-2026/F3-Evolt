@@ -68,7 +68,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 
 | Id | Què fas | Què has de veure |
 |---|---|---|
-| **XPP-01** | Entra com a usuari 2 i crea la guardiola «Viatge a Roma» amb objectiu 600,00 €. | Al detall de la guardiola, a dalt, l'avís lila «+50 XP · Primera guardiola» (mockup `US-23-primera-guardiola`). Se'n va sol al cap de 3 s. |
+| **XPP-01** | Entra com a usuari 2 i crea la guardiola «Viatge a Roma» amb objectiu 600,00 €. | A «Guardioles», on torna la pantalla en crear-la (US-17), a dalt, l'avís lila «+50 XP · Primera guardiola» (mockup `US-23-primera-guardiola`, que el mostra al detall; decisió del PO a #398). Se'n va sol al cap de 3 s. |
 | **XPP-02** | Com a usuari 1, aporta 20,00 € a Vacances. | En tornar al detall, el tic verd de la US-18 i l'avís lila «+10 XP · Aportació a Vacances» (mockup `US-23-avis-xp`). Si el toques, se'n va abans dels 3 s. |
 | **XPP-03** | Aporta 30,00 € a «Regal d'aniversari» (50,00 € de 80,00 €). | Primer «+10 XP · Aportació a Regal d'aniversari» i després «+100 XP · Objectiu assolit» (mockup `US-23-objectiu-assolit`). No surt la celebració: amb 230 XP continues al nivell 2. |
 | **XPP-04** | El mateix dia, fes tres aportacions més i després una quarta. | Un avís per cadascuna de les tres primeres que encara donin XP. La quarta es fa (tic verd i saldos nous), però no surt cap avís. |
