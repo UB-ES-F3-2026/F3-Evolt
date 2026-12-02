@@ -72,6 +72,33 @@ describe('useSubaccountViewModel: the detail (US-26)', () => {
     ])
   })
 
+  it('PDP-08: a payment row carries its counterparty, an exchange row carries null', async () => {
+    const history: SubaccountMovement[] = [
+      {
+        id: 'smov-40',
+        amount: 2000,
+        concept: 'Entrades del concert',
+        date: '2026-11-25T10:00:00+01:00',
+        type: 'expense',
+        counterparty: 'Izan',
+      },
+      { id: 'smov-41', amount: 5000, concept: 'Canvi EUR → USD', date: '2026-11-24T10:00:00+01:00', type: 'income' },
+    ]
+    const dependencies = fakeDependencies([EUR, USD_FULL], {
+      getSubaccountMovements: vi.fn(() => Promise.resolve(history)),
+    })
+    const viewModel = useSubaccountViewModel('sub-01', dependencies)
+
+    await viewModel.load()
+
+    const [payment, exchange] = viewModel.history.value
+    expect(payment.counterparty).toBe('Izan')
+    expect(payment.concept).toBe('Entrades del concert')
+    expect(plain(payment.amountText)).toBe('−20,00 $')
+    // §21.4: an exchange has no other person.
+    expect(exchange.counterparty).toBeNull()
+  })
+
   it('a new sub-account has no history (mockup: «Encara no tens moviments»)', async () => {
     const viewModel = useSubaccountViewModel('sub-01', fakeDependencies([EUR, USD_EMPTY]))
 
