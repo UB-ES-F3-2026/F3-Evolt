@@ -28,6 +28,7 @@ from app.repositories import (
     SubaccountRepository,
     UserRepository,
     VerificationCodeRepository,
+    XpRepository,
 )
 from app.repositories.atomic import Atomic
 
@@ -136,6 +137,14 @@ def split_expense_repository(request: Request) -> SplitExpenseRepository:
 
         return FirestoreSplitExpenseRepository(client)
     return SplitExpenseRepository(request.app.state.seed)
+
+
+def xp_repository(request: Request) -> XpRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreXpRepository
+
+        return FirestoreXpRepository(client)
+    return XpRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:

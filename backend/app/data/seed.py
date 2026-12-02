@@ -37,6 +37,9 @@ from app.models import (
     TOPUP_ICON,
     TYPE_EXPENSE,
     TYPE_INCOME,
+    XP_CONTRIBUTION,
+    XP_FIRST_POT,
+    XP_GAIN,
     Account,
     MoneyRequest,
     Movement,
@@ -51,6 +54,7 @@ from app.models import (
     SubaccountMovement,
     User,
     VerificationCode,
+    XpEntry,
     now_madrid,
 )
 
@@ -166,6 +170,21 @@ _USER1_POTS: list[tuple[str, int, int | None, str]] = [
 ]
 
 
+# Historial d'XP de l'usuari 1 (docs/api.md §20.13, P146): els 120 XP del seed hi
+# quadren. Només és a l'historial d'XP: les guardioles i el compte no canvien.
+# (dies enrere, hora, reason, XP, concepte, número de la guardiola)
+_USER1_XP: list[tuple[int, str, str, int, str, int]] = [
+    (30, "10:00", XP_FIRST_POT, 50, "Primera guardiola", 1),
+    (28, "19:00", XP_CONTRIBUTION, 10, "Aportació a Vacances", 1),
+    (25, "20:30", XP_CONTRIBUTION, 10, "Aportació a Emergències", 2),
+    (21, "18:15", XP_CONTRIBUTION, 10, "Aportació a Regal d'aniversari", 3),
+    (18, "21:00", XP_CONTRIBUTION, 10, "Aportació a Vacances", 1),
+    (15, "19:45", XP_CONTRIBUTION, 10, "Aportació a Emergències", 2),
+    (12, "20:10", XP_CONTRIBUTION, 10, "Aportació a Vacances", 1),
+    (10, "18:30", XP_CONTRIBUTION, 10, "Aportació a Regal d'aniversari", 3),
+]
+
+
 @dataclass
 class SeedData:
     users: dict[int, User]
@@ -209,6 +228,10 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Historial d'XP de tots els usuaris (T23.2, docs/api.md §20.13). Les entrades noves
+    # continuen la numeració del seed: xp-09, xp-10…
+    xp_entries: list[XpEntry] = field(default_factory=list)
+    next_xp_number: int = field(default=1)
 
 
 def _days_ago_at(now: datetime, days_ago: int, hhmm: str) -> datetime:
@@ -255,6 +278,11 @@ def money_request_id(number: int) -> str:
 def pot_movement_id(number: int) -> str:
     """Id opac de les entrades de l'historial (docs/api.md §9.5). El frontend no l'ha d'interpretar."""
     return f"pmov-{number:02d}"
+
+
+def xp_entry_id(number: int) -> str:
+    """Id opac de les entrades de l'historial d'XP (docs/api.md §20.1). El frontend no l'ha d'interpretar."""
+    return f"xp-{number:02d}"
 
 
 def subaccount_id(number: int) -> str:
@@ -398,6 +426,21 @@ def build_seed(now: datetime | None = None) -> SeedData:
         )
     ]
 
+    xp_entries = [
+        XpEntry(
+            id=xp_entry_id(number),
+            user_id=DEMO_USER_ID,
+            amount=amount,
+            type=XP_GAIN,
+            reason=reason,
+            concept=concept,
+            date=_days_ago_at(now, days_ago, hhmm),
+            seq=number,
+            pot_id=pot_id(pot_number),
+        )
+        for number, (days_ago, hhmm, reason, amount, concept, pot_number) in enumerate(_USER1_XP, start=1)
+    ]
+
     next_number = len(movements) + 1
     return SeedData(
         users=users,
@@ -412,4 +455,6 @@ def build_seed(now: datetime | None = None) -> SeedData:
         next_pot_movement_number=len(pot_movements) + 1,
         money_requests=money_requests,
         next_money_request_number=len(money_requests) + 1,
+        xp_entries=xp_entries,
+        next_xp_number=len(xp_entries) + 1,
     )

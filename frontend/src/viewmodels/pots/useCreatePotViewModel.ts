@@ -8,14 +8,17 @@ import {
   POT_COLOR_LABELS,
   POT_COLORS,
   type CreatePotRequest,
-  type Pot,
   type PotColor,
+  type PotCreated,
 } from '@/models/pot'
+import type { XpEntry } from '@/models/xp'
 import { createPot } from '@/services/pots/potsService'
+import { showXpNotices } from '@/viewmodels/useXpNotices'
 
 export interface CreatePotDependencies {
-  createPot: (request: CreatePotRequest) => Promise<Pot>
+  createPot: (request: CreatePotRequest) => Promise<PotCreated>
   goToPots: () => Promise<unknown>
+  showXpNotices: (changes: XpEntry[]) => void
 }
 
 /** "Crear guardiola" form (US-17): name, optional target and colour, their checks, and creating it. */
@@ -79,12 +82,14 @@ export function useCreatePotViewModel(dependencies: CreatePotDependencies = defa
     submitError.value = null
 
     try {
-      await dependencies.createPot({
+      const created = await dependencies.createPot({
         name: name.value,
         target: target.value.trim() === '' ? null : targetCents.value,
         color: color.value,
       })
       await dependencies.goToPots()
+      // After navigating, so the notice appears over the list (US-23, criterion 3).
+      dependencies.showXpNotices(created.xp.changes)
       return true
     } catch (failure) {
       if (isApiError(failure) && failure.code === 'INVALID_POT_NAME') {
@@ -122,5 +127,6 @@ function defaultDependencies(): CreatePotDependencies {
     createPot,
     // Replace: going back from the list must not reopen a form that was already sent.
     goToPots: () => router.replace({ name: 'pots' }),
+    showXpNotices,
   }
 }

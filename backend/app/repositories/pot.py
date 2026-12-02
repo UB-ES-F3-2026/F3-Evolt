@@ -61,6 +61,15 @@ class PotRepository:
             self._seed.pots.append(pot)
         return pot
 
+    def remove(self, pot: Pot) -> None:
+        """Treu una guardiola acabada de crear, per desfer una creació que ha fallat (T23.2).
+
+        Si és l'última que s'ha creat, el comptador torna enrere i no queda cap forat.
+        """
+        self._seed.pots.remove(pot)
+        if pot.id == pot_id(self._seed.next_pot_number - 1):
+            self._seed.next_pot_number -= 1
+
     def get_by_user(self, user_id: int, pot_id: str) -> Pot | None:
         """Guardiola amb aquest id si és de l'usuari, o None (T18.1).
 
@@ -87,6 +96,17 @@ class PotRepository:
         for pot in self._seed.pots:
             if pot.id == pot_id:
                 pot.balance = balance_cents
+                return
+        raise KeyError(pot_id)
+
+    def set_goal_xp_awarded(self, pot_id: str, awarded: bool) -> None:
+        """Marca (o desmarca, per desfer) que la guardiola ja ha donat els XP de l'objectiu (§20.4).
+
+        Un id desconegut és un error de programació (KeyError).
+        """
+        for pot in self._seed.pots:
+            if pot.id == pot_id:
+                pot.goal_xp_awarded = awarded
                 return
         raise KeyError(pot_id)
 
