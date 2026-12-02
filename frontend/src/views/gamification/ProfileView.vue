@@ -18,7 +18,7 @@ onMounted(load)
 </script>
 
 <template>
-  <AppShell title="Perfil">
+  <AppShell title="Perfil" back>
     <LoadingIndicator v-if="isLoading" />
 
     <section v-else-if="error" class="card">

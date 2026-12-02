@@ -45,6 +45,9 @@ describe('ProfileView', () => {
     const wrapper = await mountView()
 
     expect(wrapper.find('h1.title').text()).toBe('Perfil')
+    const back = wrapper.find('a.back')
+    expect(flat(back)).toBe('← Inici')
+    expect(back.attributes('href')).toBe('/')
     expect(wrapper.find('.label').text()).toBe('Nivell')
     expect(wrapper.find('.level').text()).toBe('2')
     expect(flat(wrapper.find('.total'))).toBe('180 XP en total')

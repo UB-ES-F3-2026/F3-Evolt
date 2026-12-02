@@ -15,6 +15,6 @@ export interface Home {
   balance: number
   totalSaved: number
   lastMovements: Movement[]
-  /** `null` until the backend sends it (T24.1): Inici then shows no level row. */
+  /** `null` until the backend sends it (T24.1, #307): Inici then shows no level row. */
   xp: XpStatus | null
 }
