@@ -25,6 +25,7 @@ from app.repositories import (
     PotRepository,
     SessionRepository,
     UserRepository,
+    XpRepository,
 )
 from app.repositories.atomic import Atomic
 from app.routers.dependencies import (
@@ -36,6 +37,7 @@ from app.routers.dependencies import (
     pot_repository,
     session_repository,
     user_repository,
+    xp_repository,
 )
 from app.services.auto_contribution_service import run_pending
 from app.services.errors import UNAUTHENTICATED, VALIDATION_ERROR, ApiError
@@ -65,6 +67,7 @@ def current_user_id(
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     pots: Annotated[PotRepository, Depends(pot_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     autos: Annotated[AutoContributionRepository, Depends(auto_contribution_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     run: Annotated[Atomic, Depends(atomic)],
@@ -73,7 +76,7 @@ def current_user_id(
 ) -> int:
     """Id de l'usuari de la petició. Els serveis el reben com a paràmetre."""
     user_id = _resolve_user_id(request, users, sessions, authorization, x_user_id)
-    run_pending(user_id, accounts, pots, movements, users, autos, outbox, run)
+    run_pending(user_id, accounts, pots, movements, users, xp_entries, autos, outbox, run)
     return user_id
 
 

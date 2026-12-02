@@ -3817,7 +3817,7 @@ Es repeteix fins que no en queda cap de pendent. Exemple: programada el 25/11 ca
 - **Mai dues vegades.** Dues peticions alhora del mateix usuari no fan mai la mateixa aportació dues vegades: la segona veu la `nextDate` que ha deixat la primera.
 - Les aportacions d'un usuari només les fan les seves peticions. Una petició d'un altre usuari, com un enviament que li fa arribar diners, no les fa.
 - Una guardiola sense objectiu (`target: null`) no es pausa mai per objectiu.
-- Una aportació automàtica compta com una aportació normal (US-21, criteri 7): actualitza el progrés ([11.1](#111-progrés-de-pot)) i dona XP com diu la US-23, que no és d'aquest apartat.
+- Una aportació automàtica compta com una aportació normal (US-21, criteri 7): actualitza el progrés ([11.1](#111-progrés-de-pot)) i dona XP com diu l'apartat [20.4](#204-quan-es-guanyen-i-es-perden-xp): +10 dins del màxim diari i +100 si arriba a l'objectiu, sense avís.
 
 **Moviment del compte principal.** És com el de l'aportació manual ([9.4](#94-post-apipotspotidcontributions)), amb dues diferències: **[PROPOSTA — pendent de validar]** (P129)
 
