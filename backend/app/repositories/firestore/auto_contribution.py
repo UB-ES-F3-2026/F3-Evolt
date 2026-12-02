@@ -1,4 +1,4 @@
-"""Aportacions automàtiques a Firestore (T21.2, docs/api.md §19.11). Mateixos mètodes que
+"""Aportacions automàtiques a Firestore (T21.2 i T41.1, docs/api.md §19.11). Mateixos mètodes que
 `repositories/auto_contribution.py`.
 
 - Col·lecció `auto_contributions`, un document per guardiola amb l'id de la guardiola.
@@ -41,6 +41,10 @@ class FirestoreAutoContributionRepository:
         """Desfà un `save`: dins d'una transacció no cal, Firestore no n'escriu res."""
         if not _tx.in_transaction():
             self.save(auto)
+
+    def remove(self, pot_id: str) -> None:
+        if _tx.safe_doc_id(pot_id):
+            _tx.delete(self._autos.document(pot_id))
 
 
 def auto_contribution_to_dict(auto: AutoContribution) -> dict:

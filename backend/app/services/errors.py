@@ -55,6 +55,7 @@ REQUEST_NOT_FOUND = "REQUEST_NOT_FOUND"
 REQUEST_NOT_PENDING = "REQUEST_NOT_PENDING"
 # Aportació automàtica (docs/api.md §5 i §19.9).
 AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
+AUTO_CONTRIBUTION_NOT_FOUND = "AUTO_CONTRIBUTION_NOT_FOUND"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -96,6 +97,7 @@ ERROR_STATUS: dict[str, int] = {
     REQUEST_NOT_FOUND: 404,
     REQUEST_NOT_PENDING: 422,
     AUTO_CONTRIBUTION_EXISTS: 409,
+    AUTO_CONTRIBUTION_NOT_FOUND: 404,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -147,6 +149,7 @@ ERROR_MESSAGES: dict[str, str] = {
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",
     REQUEST_NOT_PENDING: "Només es poden cancel·lar les sol·licituds pendents.",
     AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
+    AUTO_CONTRIBUTION_NOT_FOUND: "Aquesta guardiola no té cap aportació automàtica.",
 }
 
 
