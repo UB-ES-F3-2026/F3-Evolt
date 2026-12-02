@@ -4,7 +4,9 @@ import AppShell from '@/components/AppShell.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
+import MoneyAmount from '@/components/MoneyAmount.vue'
 import { useAnalysisViewModel } from '@/viewmodels/analysis/useAnalysisViewModel'
+import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 
 const {
   analysis,
@@ -21,6 +23,7 @@ const {
   nextMonth,
   selectCategory,
 } = useAnalysisViewModel()
+const { isHidden } = useBalanceVisibility()
 
 onMounted(load)
 </script>
@@ -58,8 +61,8 @@ onMounted(load)
         </div>
         <div v-if="!isEmpty && totalLine" class="total">
           <span class="muted">Total gastat</span>
-          <div class="big">{{ totalLine.amountText }}</div>
-          <span class="variation" :class="totalLine.kind">{{ totalLine.text }}</span>
+          <div class="big"><MoneyAmount :cents="totalLine.amount" :hidden="isHidden" /></div>
+          <span class="variation" :class="totalLine.kind">{{ isHidden ? '••••' : totalLine.text }}</span>
         </div>
       </section>
 
@@ -78,10 +81,10 @@ onMounted(load)
         >
           <span class="row-top">
             <span class="name">{{ row.label }}</span>
-            <span>{{ row.amountText }}</span>
+            <MoneyAmount :cents="row.amount" :hidden="isHidden" />
           </span>
           <span class="progress"><span :style="{ width: row.barWidth + '%' }"></span></span>
-          <span class="subline">{{ row.subLine }}</span>
+          <span class="subline">{{ isHidden ? '••••' : row.subLine }}</span>
         </button>
       </section>
     </template>

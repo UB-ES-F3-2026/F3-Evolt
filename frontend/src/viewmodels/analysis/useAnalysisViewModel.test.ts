@@ -7,7 +7,6 @@ import {
   type MonthAnalysis,
 } from '@/models/analysis'
 import { messageForCode } from '@/models/errorMessages'
-import { formatCents } from '@/models/money'
 import { getAnalysis } from '@/services/analysis/analysisService'
 import { useAnalysisViewModel } from './useAnalysisViewModel'
 
@@ -69,7 +68,7 @@ describe('useAnalysisViewModel (US-34)', () => {
     expect(viewModel.rows.value[0]).toMatchObject({
       category: 'food',
       label: 'Menjar',
-      amountText: formatCents(23810),
+      amount: 23810,
       barWidth: 100,
       subLine: `39 % · −5 % respecte a ${monthNameLower(previous)}`,
     })
@@ -77,7 +76,7 @@ describe('useAnalysisViewModel (US-34)', () => {
     expect(viewModel.rows.value[1]?.subLine).toBe(`29 % · igual que a ${monthNameLower(previous)}`)
     expect(viewModel.rows.value[2]?.subLine).toBe('7 %')
     expect(viewModel.totalLine.value).toEqual({
-      amountText: formatCents(61240),
+      amount: 61240,
       text: `−5 % respecte a ${monthNameLower(previous)}`,
       kind: 'less',
     })
@@ -94,7 +93,7 @@ describe('useAnalysisViewModel (US-34)', () => {
     expect(viewModel.isEmpty.value).toBe(true)
     expect(viewModel.rows.value).toEqual([])
     expect(viewModel.totalLine.value).toEqual({
-      amountText: formatCents(0),
+      amount: 0,
       text: `Sense despeses a ${monthNameLower(previous)}`,
       kind: 'none',
     })

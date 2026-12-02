@@ -13,20 +13,21 @@ import {
   type VariationKind,
 } from '@/models/analysis'
 import { toUserMessage } from '@/models/errorMessages'
-import { formatCents } from '@/models/money'
 import { getAnalysis } from '@/services/analysis/analysisService'
 
 export interface AnalysisRow {
   category: ExpenseCategory
   label: string
-  amountText: string
+  /** Integer cents, so the View can paint it with MoneyAmount and mask it. */
+  amount: number
   /** Percent of the widest bar, which is always 100. */
   barWidth: number
   subLine: string
 }
 
 export interface AnalysisTotal {
-  amountText: string
+  /** Integer cents: MoneyAmount paints it, and masks it when the amounts are hidden. */
+  amount: number
   text: string
   kind: VariationKind
 }
@@ -57,7 +58,7 @@ export function useAnalysisViewModel() {
     return data.categories.map((category) => ({
       category: category.category,
       label: EXPENSE_CATEGORY_LABELS[category.category],
-      amountText: formatCents(category.amount),
+      amount: category.amount,
       barWidth: maxAmount === 0 ? 0 : (category.amount / maxAmount) * 100,
       subLine: categorySubLine(
         category.percentOfTotal,
@@ -71,7 +72,7 @@ export function useAnalysisViewModel() {
     const data = analysis.value
     if (data === null) return null
     return {
-      amountText: formatCents(data.total),
+      amount: data.total,
       ...variationLine(data.changePercent, data.previousMonth),
     }
   })

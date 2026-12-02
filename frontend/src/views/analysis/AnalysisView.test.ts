@@ -10,6 +10,7 @@ import {
 } from '@/models/analysis'
 import { messageForCode } from '@/models/errorMessages'
 import { getAnalysis } from '@/services/analysis/analysisService'
+import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import AnalysisView from './AnalysisView.vue'
 
 // The view is thin over useAnalysisViewModel, so the real viewmodel runs and only
@@ -93,5 +94,27 @@ describe('AnalysisView (US-34)', () => {
     const view = await mountView(emptyMonth)
 
     expect(view.text()).toContain('Aquest mes encara no tens despeses.')
+  })
+
+  it('US-07 · masks every figure when «Amagar imports» is on', async () => {
+    const { isHidden, toggle } = useBalanceVisibility()
+    toggle()
+    try {
+      const view = await mountView(analysis)
+
+      expect(isHidden.value).toBe(true)
+      // The total and the category amount: no euro figure reaches the screen.
+      expect(plain(view.text())).not.toContain('612,40 €')
+      // The variation and the percent of the row are figures too.
+      expect(plain(view.text())).not.toContain('+8 % respecte a')
+      expect(view.text()).not.toContain('100 %')
+      expect(view.findAll('[aria-label="Import ocult"]')).toHaveLength(2)
+      expect(view.text()).toContain('••••')
+      // Only the figures are masked: the month and the categories stay readable.
+      expect(view.text()).toContain(monthLabel(current))
+      expect(view.text()).toContain('Menjar')
+    } finally {
+      toggle()
+    }
   })
 })
