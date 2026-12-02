@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from app.models import Movement
 from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.services.pot_shares import saved_by
 
 # US-07, criteri 3: la pantalla principal mostra els 5 últims moviments.
 LAST_MOVEMENTS_COUNT = 5
@@ -24,7 +25,11 @@ def get_home_summary(
     pots: PotRepository,
     movements: MovementRepository,
 ) -> HomeSummary:
-    """Saldo, total estalviat a les guardioles i últims moviments d'un usuari."""
+    """Saldo, total estalviat a les guardioles i últims moviments d'un usuari.
+
+    De les compartides només compta el que hi ha aportat l'usuari (P184, §23.8): així
+    `balance + totalSaved` no canvia quan aporta, retira o abandona, ni quan aporta un altre.
+    """
     account = accounts.get_by_user(user_id)
     if account is None:
         # `current_user_id` ja rebutja els usuaris inexistents amb un 422: arribar
@@ -33,7 +38,10 @@ def get_home_summary(
 
     return HomeSummary(
         balance=account.balance,
-        total_saved=sum(pot.balance for pot in pots.list_by_user(user_id)),
+        total_saved=sum(
+            saved_by(pot, pots.list_movements(pot.id) if pot.shared else [], user_id)
+            for pot in pots.list_for_user(user_id)
+        ),
         last_movements=movements.list_by_account(
             account.id, offset=0, limit=LAST_MOVEMENTS_COUNT
         ),

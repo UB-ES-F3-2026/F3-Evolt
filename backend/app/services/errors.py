@@ -53,6 +53,12 @@ SELF_REQUEST = "SELF_REQUEST"
 INVALID_CONCEPT = "INVALID_CONCEPT"
 REQUEST_NOT_FOUND = "REQUEST_NOT_FOUND"
 REQUEST_NOT_PENDING = "REQUEST_NOT_PENDING"
+# Guardioles compartides (docs/api.md §5 i §23.10).
+TOO_MANY_MEMBERS = "TOO_MANY_MEMBERS"
+INVALID_INVITEES = "INVALID_INVITEES"
+INVITATION_NOT_FOUND = "INVITATION_NOT_FOUND"
+WITHDRAWAL_OVER_CONTRIBUTION = "WITHDRAWAL_OVER_CONTRIBUTION"
+CREATOR_CANNOT_LEAVE = "CREATOR_CANNOT_LEAVE"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -93,6 +99,11 @@ ERROR_STATUS: dict[str, int] = {
     INVALID_CONCEPT: 422,
     REQUEST_NOT_FOUND: 404,
     REQUEST_NOT_PENDING: 422,
+    TOO_MANY_MEMBERS: 422,
+    INVALID_INVITEES: 422,
+    INVITATION_NOT_FOUND: 404,
+    WITHDRAWAL_OVER_CONTRIBUTION: 422,
+    CREATOR_CANNOT_LEAVE: 422,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -143,6 +154,12 @@ ERROR_MESSAGES: dict[str, str] = {
     INVALID_CONCEPT: "El concepte ha de tenir entre 1 i 140 caràcters.",
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",
     REQUEST_NOT_PENDING: "Només es poden cancel·lar les sol·licituds pendents.",
+    # Textos de §23.6 i §23.10.
+    TOO_MANY_MEMBERS: "Una guardiola compartida pot tenir com a màxim 5 membres.",
+    INVALID_INVITEES: "Revisa els convidats.",
+    INVITATION_NOT_FOUND: "Aquesta invitació ja no existeix.",
+    WITHDRAWAL_OVER_CONTRIBUTION: "Només pots retirar el que has aportat.",
+    CREATOR_CANNOT_LEAVE: "Qui ha creat la guardiola no la pot abandonar.",
 }
 
 

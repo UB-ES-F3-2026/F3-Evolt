@@ -44,6 +44,7 @@ from app.models import (
     OutboxMessage,
     PasswordResetToken,
     Pot,
+    PotMember,
     PotMovement,
     Session,
     Subaccount,
@@ -205,6 +206,10 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Membres i convidats de les guardioles compartides (T32.2, docs/api.md §23.12). El seed
+    # no té cap guardiola compartida (P188): les proves la creen per l'API.
+    pot_members: list[PotMember] = field(default_factory=list)
+    next_pot_member_seq: int = field(default=1)
 
 
 def _days_ago_at(now: datetime, days_ago: int, hhmm: str) -> datetime:

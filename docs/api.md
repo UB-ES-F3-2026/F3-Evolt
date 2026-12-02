@@ -2286,7 +2286,7 @@ Aquest apartat és per al backend. El frontend no en depèn.
 
 - **Progrés.** `Pot` no desa cap camp nou: `percentage` i `goalStatus` es calculen en construir la resposta, amb una sola funció pura que fan servir totes les respostes de guardioles i que té els seus tests (skill `middle-services`). El percentatge es calcula amb enters: `(200 × balance + target) // (2 × target)` i, si `balance < target`, com a màxim `99` ([11.1](#111-progrés-de-pot)). **No** amb `round()` de Python, que arrodoneix 62,5 a 62 (arrodoniment bancari), ni amb decimals de coma flotant.
 - **Una retirada escriu quatre coses alhora**, com l'aportació ([9.8](#98-model-intern-de-lestalvi)): el saldo del compte, el saldo de la guardiola, el moviment del compte i l'entrada de l'historial. Es valida tot abans d'escriure. Si una escriptura falla a mig camí, es desfan les anteriors abans de deixar sortir l'error.
-- **El mateix pany que l'aportació.** «Validar + escriure» de la retirada va dins del `_CONTRIBUTION_LOCK` que ja fa servir l'aportació a `pot_service.py`, no en un pany nou. Així una retirada i una aportació alhora a la mateixa guardiola s'apliquen una darrere l'altra ([11.2](#112-post-apipotspotidwithdrawals), casos límit; prova RE-17).
+- **El mateix pany que l'aportació.** «Validar + escriure» de la retirada va dins del `_POT_MONEY_LOCK` que ja fa servir l'aportació a `pot_service.py`, no en un pany nou. Així una retirada i una aportació alhora a la mateixa guardiola s'apliquen una darrere l'altra ([11.2](#112-post-apipotspotidwithdrawals), casos límit; prova RE-17).
 - **Invariants:**
   - el saldo del compte és la suma dels `signed_amount` dels seus moviments;
   - el saldo d'una guardiola és la suma amb signe del seu historial (`income` suma, `expense` resta) i mai és negatiu;
@@ -3977,8 +3977,8 @@ Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pen
   - el saldo d'una guardiola és la suma amb signe del seu historial (ja ho era) i, en una compartida, també la suma dels `contributed` dels membres;
   - cap `contributed` és negatiu;
   - una compartida té com a màxim 5 files de `PotMember`, i sempre la de qui l'ha creada.
-- **Un sol lloc per a cada regla.** El càlcul de `contributed` i el límit de retirada són en un sol mòdul, que fan servir la retirada, l'abandonament i les respostes (skill `middle-services`).
-- **Panys i transaccions.** Crear, acceptar, rebutjar, aportar, retirar i abandonar van dins del pany de l'aportació en memòria (`_CONTRIBUTION_LOCK`, [11.6](#116-model-intern)) i d'una transacció amb Firestore. Es valida tot abans d'escriure; si una escriptura falla a mig camí, es desfan les anteriors.
+- **Un sol lloc per a cada regla.** El càlcul de `contributed` i el límit de retirada són en un sol mòdul, `services/pot_shares.py`, que fan servir la retirada, l'abandonament, les respostes i el `totalSaved` d'Inici (skill `middle-services`).
+- **Panys i transaccions.** Crear, acceptar, rebutjar, aportar, retirar i abandonar van dins del pany de l'aportació en memòria (`_POT_MONEY_LOCK`, [11.6](#116-model-intern)) i d'una transacció amb Firestore. Es valida tot abans d'escriure; si una escriptura falla a mig camí, es desfan les anteriors.
 - **Amb Firestore:**
   - col·lecció `pot_members`, un document per guardiola i usuari amb l'id `<potId>_<userId>`, perquè dues acceptacions alhora no en facin dos;
   - `GET /api/pots` llegeix les guardioles creades per l'usuari i les de `pot_members` on és `member`; les invitacions són les files `pending`;
