@@ -32,6 +32,12 @@ export interface SubaccountHistoryRow {
   dateText: string
   amountText: string
   isIncome: boolean
+  /**
+   * Who the payment went to (§21.4, P153), so the history reads «−20,00 $» with
+   * «Izan» and its concept (PDP-08). Always `null` on the EUR rows: the list
+   * model of §12 carries no counterparty, only `MovementDetail` does.
+   */
+  counterparty: string | null
 }
 
 /** Which of the two windows of «Eliminar subcompte» is open (US-26). */
@@ -100,6 +106,8 @@ export function useSubaccountViewModel(
       dateText: formatDateTime(movement.date),
       amountText: signed(formatCurrencyAmount(movement.amount, 'EUR'), movement.type === 'income'),
       isIncome: movement.type === 'income',
+      // GET /api/movements (§12) has no counterparty: only the detail does.
+      counterparty: null,
     }))
   }
 
@@ -112,6 +120,8 @@ export function useSubaccountViewModel(
       dateText: formatDateTime(entry.date),
       amountText: signed(formatCurrencyAmount(entry.amount, account.code), entry.type === 'income'),
       isIncome: entry.type === 'income',
+      // Null on exchanges (§21.4); the «?? null» also covers entries the mocks wrote before §21.
+      counterparty: entry.counterparty ?? null,
     }))
   }
 
