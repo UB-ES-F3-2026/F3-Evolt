@@ -25,6 +25,7 @@ from app.repositories import (
     PasswordResetTokenRepository,
     PotRepository,
     SessionRepository,
+    SplitExpenseRepository,
     SubaccountRepository,
     UserRepository,
     VerificationCodeRepository,
@@ -137,6 +138,14 @@ def budget_repository(request: Request) -> BudgetRepository:
 
         return FirestoreBudgetRepository(client)
     return BudgetRepository(request.app.state.seed)
+
+
+def split_expense_repository(request: Request) -> SplitExpenseRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreSplitExpenseRepository
+
+        return FirestoreSplitExpenseRepository(client)
+    return SplitExpenseRepository(request.app.state.seed)
 
 
 def xp_repository(request: Request) -> XpRepository:

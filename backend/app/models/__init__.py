@@ -92,6 +92,7 @@ from app.models.pot import (
     PotMovement,
 )
 from app.models.session import Session
+from app.models.split_expense import MAX_SPLIT_PARTS, SplitExpense, SplitPart
 from app.models.subaccount import Subaccount, SubaccountMovement
 from app.models.text import fold_text
 from app.models.user import (
@@ -125,6 +126,9 @@ from app.models.xp import (
 )
 
 __all__ = [
+    "MAX_SPLIT_PARTS",
+    "SplitExpense",
+    "SplitPart",
     "AUTOMATIC_CONTRIBUTION_CONCEPT",
     "CONTRIBUTION_CONCEPT",
     "FIRST_POT_CONCEPT",
