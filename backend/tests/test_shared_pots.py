@@ -1,15 +1,15 @@
 """Tests de T32.2: guardioles compartides (docs/api.md §23).
 
-Proves GC-01 a GC-31 de docs/proves-estalvi.md, més les regles de `pot_shares` i el model
-`PotMember`. GC-32 a GC-35 esperen la US-23 i la US-21 a `develop`; GC-36 és a
-`test_firestore.py`.
+Proves GC-01 a GC-34 de docs/proves-estalvi.md, més les regles de `pot_shares` i el model
+`PotMember`. GC-32 a GC-34 són els XP (US-23, P186). GC-35 espera la US-21 a `develop`;
+GC-36 és a `test_firestore.py`.
 
 Executar des de backend/:  python -m pytest tests/test_shared_pots.py
 """
 
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_IDENTIFIER, SEED_PASSWORD, SeedData
 from app.main import create_app
 from app.models import MADRID_TZ, MEMBER_ACTIVE, MEMBER_PENDING, TYPE_EXPENSE, TYPE_INCOME, Pot, PotMember, PotMovement
-from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository
+from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository, XpRepository
 from app.services import pot_service, topup_service
 from app.services.errors import ApiError
 from app.services.pot_service import leave_pot, withdraw
@@ -102,6 +102,21 @@ def _home(client: TestClient, user_id: int) -> dict:
 
 def _history(client: TestClient, user_id: int, pot_id: str = "pot-04"):
     return client.get(f"/api/pots/{pot_id}/movements", headers=_as(user_id))
+
+
+def _xp_total(client: TestClient, user_id: int) -> int:
+    """El total d'XP desat: encara no surt a cap ruta de lectura (`GET /api/xp` és de la US-24)."""
+    firestore = getattr(client.app.state, "firestore", None)
+    if firestore is not None:
+        from app.repositories.firestore import FirestoreUserRepository
+
+        return FirestoreUserRepository(firestore).get(user_id).xp
+    return UserRepository(client.app.state.seed).get(user_id).xp
+
+
+def _xp_changes(body: dict) -> list[tuple[str, str, int, str]]:
+    """Els canvis d'XP d'una resposta: (reason, type, amount, concept)."""
+    return [(c["reason"], c["type"], c["amount"], c["concept"]) for c in body["xp"]["changes"]]
 
 
 def _outbox(client: TestClient, to: str) -> list[dict]:
@@ -443,7 +458,9 @@ def test_gc21_leaving_gives_back_my_contribution(client: TestClient) -> None:
 
     response = _leave(client, IZAN)
 
-    assert (response.status_code, response.json()) == (
+    # Els XP d'abandonar són de GC-34.
+    body = {key: value for key, value in response.json().items() if key != "xp"}
+    assert (response.status_code, body) == (
         200,
         {
             "balance": 15000,
@@ -497,7 +514,10 @@ def test_gc24_leaving_without_contributing_moves_no_money(client: TestClient) ->
 
     response = _leave(client, IZAN)
 
-    assert (response.status_code, response.json()) == (200, {"balance": 0, "movement": None})
+    assert (response.status_code, response.json()) == (
+        200,
+        {"balance": 0, "movement": None, "xp": {"changes": [], "total": 0}},
+    )
     assert _home(client, IZAN)["lastMovements"] == []
     assert _history(client, DEMO).json() == {"items": []}
     assert "usr-05" not in [row[0] for row in _rows(_lisbon_pot(client, DEMO))]
@@ -557,6 +577,8 @@ def _memory_state(seed: SeedData) -> tuple:
         sorted((member.pot_id, member.user_id, member.status) for member in seed.pot_members),
         len(seed.outbox),
         seed.next_pot_number,
+        [(entry.id, entry.reversed) for entry in seed.xp_entries],
+        {user_id: user.xp for user_id, user in seed.users.items()},
     )
 
 
@@ -569,12 +591,16 @@ def _memory_state(seed: SeedData) -> tuple:
         (AccountRepository, "set_balance"),
         (PotRepository, "set_balance"),
         (PotRepository, "remove_member"),
+        (XpRepository, "add"),
+        (XpRepository, "set_reversed"),
+        (UserRepository, "set_xp"),
     ],
 )
 def test_gc28_an_error_halfway_through_leaving_changes_nothing(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, repository: type, write: str
 ) -> None:
-    # GC-28 (criteri 9): cadascuna de les escriptures d'abandonar, de la primera a l'última.
+    # GC-28 (criteri 9): cadascuna de les escriptures d'abandonar, de la primera a l'última,
+    # també les dels XP (P186).
     _lisbon(client)
     seed = client.app.state.seed
     before = _memory_state(seed)
@@ -627,7 +653,13 @@ def test_gc30_withdrawing_and_leaving_at_once_never_pay_twice(
         return original_add(self, **kwargs)
 
     monkeypatch.setattr(MovementRepository, "add", slow_add)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (
+        AccountRepository(seed),
+        PotRepository(seed),
+        MovementRepository(seed),
+        UserRepository(seed),
+        XpRepository(seed),
+    )
     barrier = threading.Barrier(2)
     outcomes: list[str] = []
 
@@ -640,7 +672,7 @@ def test_gc30_withdrawing_and_leaving_at_once_never_pay_twice(
             outcomes.append(error.code)
 
     operations = [
-        lambda: withdraw(IZAN, "pot-04", 15000, *repositories, UserRepository(seed), now=T0),
+        lambda: withdraw(IZAN, "pot-04", 15000, *repositories, now=T0),
         lambda: leave_pot(IZAN, "pot-04", *repositories, now=T0),
     ]
     threads = [threading.Thread(target=run, args=(operation,)) for operation in operations]
@@ -649,9 +681,104 @@ def test_gc30_withdrawing_and_leaving_at_once_never_pay_twice(
     for thread in threads:
         thread.join()
 
-    assert "ok" in outcomes
+    # Les dues acaben: una altra excepció mataria el fil sense sortir a `outcomes`.
+    assert len(outcomes) == 2 and "ok" in outcomes
     assert seed.accounts[IZAN].balance == 15000
     assert next(pot for pot in seed.pots if pot.id == "pot-04").balance == 30000
+
+
+# --- XP (§23.6, §23.7 i §23.12, P186) ----------------------------------------------------
+
+
+def test_gc32_the_member_who_reaches_the_goal_gets_its_xp(client: TestClient) -> None:
+    # GC-32 (criteri 5): l'aportació dona XP a qui aporta, i l'objectiu, a qui hi arriba.
+    _lisbon(client)
+    _top_up(client, ALICIA, 50000)
+    _top_up(client, ALICIA, 25000)
+
+    body = _contribute(client, ALICIA, 75000).json()
+
+    assert body["pot"]["balance"] == 120000
+    assert _xp_changes(body) == [
+        ("contribution", "gain", 10, "Aportació a Viatge a Lisboa"),
+        ("goal_achieved", "gain", 100, "Objectiu assolit · Viatge a Lisboa"),
+    ]
+    assert body["xp"]["total"] == 120
+    assert (_xp_total(client, DEMO), _xp_total(client, IZAN)) == (130, 10)
+
+    _top_up(client, IZAN, 1000)
+    later = _contribute(client, IZAN, 1000).json()
+
+    assert (_xp_changes(later), later["xp"]["total"]) == (
+        [("contribution", "gain", 10, "Aportació a Viatge a Lisboa")],
+        20,
+    )
+
+
+def test_gc33_withdrawing_takes_away_only_my_own_contribution_xp(client: TestClient) -> None:
+    # GC-33 (P140 i P186): mai la d'un altre membre, encara que sigui de la mateixa hora.
+    _lisbon(client)
+
+    response = _withdraw(client, IZAN, 1000)
+
+    assert response.status_code == 201
+    assert _xp_changes(response.json()) == [("withdrawal", "loss", 10, "Retirada de Viatge a Lisboa")]
+    assert response.json()["xp"]["total"] == 0
+    assert (_xp_total(client, DEMO), _xp_total(client, ALICIA)) == (130, 10)
+
+
+def test_gc34_leaving_takes_away_my_last_contribution_xp(client: TestClient) -> None:
+    # GC-34 (§23.7): abandonar compta com una retirada de `myContribution`.
+    _lisbon(client)
+
+    response = _leave(client, IZAN)
+
+    assert response.status_code == 200
+    assert response.json()["xp"] == {
+        "changes": [
+            {
+                "id": "xp-12",
+                "amount": 10,
+                "type": "loss",
+                "reason": "withdrawal",
+                "concept": "Retirada de Viatge a Lisboa",
+                "date": "2026-11-03T10:00:00+01:00",
+            }
+        ],
+        "total": 0,
+    }
+    assert (_xp_total(client, DEMO), _xp_total(client, ALICIA)) == (130, 10)
+
+
+def test_gc34_leaving_seven_days_later_takes_away_no_xp(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # GC-34 amb la regla de la P140: l'aportació d'Izan ja fa 7 dies.
+    _lisbon(client)
+    monkeypatch.setattr(pot_service, "now_madrid", lambda: T0 + timedelta(days=7))
+
+    response = _leave(client, IZAN)
+
+    assert (response.status_code, response.json()["balance"]) == (200, 15000)
+    assert response.json()["xp"] == {"changes": [], "total": 10}
+
+
+def test_p186_being_a_member_does_not_take_away_the_first_pot_xp(client: TestClient) -> None:
+    # P186 (§23.12): «Primera guardiola» només compta les que l'usuari ha creat.
+    _lisbon(client)
+
+    response = _create(client, {"name": "Bici"}, IZAN)
+
+    assert response.status_code == 201
+    assert _xp_changes(response.json()) == [("first_pot", "gain", 50, "Primera guardiola")]
+    assert response.json()["xp"]["total"] == 60
+
+
+def test_p186_a_shared_pot_can_be_the_first_pot(client: TestClient) -> None:
+    # P186 (§23.12): les compartides també compten com a primera guardiola.
+    response = _create(client, {**LISBON, "inviteeIds": ["usr-05"]}, EMPTY)
+
+    assert response.status_code == 201
+    assert _xp_changes(response.json()) == [("first_pot", "gain", 50, "Primera guardiola")]
+    assert response.json()["xp"]["total"] == 50
 
 
 def test_gc31_reset_removes_shared_pots_and_invitations(client: TestClient) -> None:

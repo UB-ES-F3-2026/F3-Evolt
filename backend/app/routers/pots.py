@@ -200,16 +200,17 @@ class StatusResponse(BaseModel):
 
 
 class LeaveResponse(BaseModel):
-    """Cos de `POST /api/pots/{potId}/leave`: `{ balance, movement }` (§23.7)."""
+    """Cos de `POST /api/pots/{potId}/leave`: `{ balance, movement, xp }` (§23.7 i §20.3)."""
 
     balance: int
     # Sense valor per defecte: `movement: null` ha de sortir sempre al JSON.
     movement: MovementResponse | None
+    xp: XpResponse
 
     @classmethod
     def from_result(cls, result: LeaveResult) -> "LeaveResponse":
         movement = None if result.movement is None else MovementResponse.from_movement(result.movement)
-        return cls(balance=result.balance, movement=movement)
+        return cls(balance=result.balance, movement=movement, xp=XpResponse.from_result(result.xp))
 
 
 class CreatePotRequest(BaseModel):
@@ -408,10 +409,13 @@ def post_leave(
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     pots: Annotated[PotRepository, Depends(pot_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
+    users: Annotated[UserRepository, Depends(user_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> LeaveResponse:
-    # El retorn, l'historial i la baixa del membre, tot o res (§23.7).
-    return LeaveResponse.from_result(run.run(lambda: leave_pot(user_id, pot_id, accounts, pots, movements)))
+    # El retorn, l'historial, la baixa del membre i els XP, tot o res (§23.7).
+    result = run.run(lambda: leave_pot(user_id, pot_id, accounts, pots, movements, users, xp_entries))
+    return LeaveResponse.from_result(result)
 
 
 @router.post("/pots/{pot_id}/contributions", status_code=status.HTTP_201_CREATED)

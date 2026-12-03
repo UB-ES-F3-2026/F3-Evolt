@@ -4643,12 +4643,13 @@ La pantalla diu «Només pots retirar el que has aportat (200,00 €).», amb l'
 
 Abandonar una guardiola compartida (criteris 7 i 8). Sense cos. **[PROPOSTA — pendent de validar]** (P183)
 
-**Resposta `200`:** `{ balance, movement }`
+**Resposta `200`:** `{ balance, movement, xp }`
 
 | Camp | Tipus | Descripció |
 |---|---|---|
 | `balance` | integer | Saldo **nou** del compte principal de qui abandona, en cèntims. |
 | `movement` | `Movement` \| `null` | El moviment del retorn, al compte de qui abandona. `null` si no hi havia aportat res (`myContribution` a `0`): llavors no es mou cap import. |
+| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els XP que ha restat abandonar, com en una retirada, i el total nou. `changes` és buit si no se n'ha restat cap. |
 
 **Ordre de les validacions:**
 
@@ -4662,7 +4663,7 @@ Abandonar una guardiola compartida (criteris 7 i 8). Sense cos. **[PROPOSTA — 
 - **Moviment del compte principal**, com el d'una retirada ([11.2](#112-post-apipotspotidwithdrawals)): `type: "income"`, `amount` igual a `myContribution`, `concept: "Retirada de Viatge a Lisboa"`, `icon: "savings"`, `counterparty: null`, `status: "completed"`, una `reference` nova i `kind` intern `"other"`.
 - **Entrada de l'historial de la guardiola:** `concept: "Retirada"` i `type: "expense"`, com a [11.3](#113-historial-de-la-guardiola).
 - No s'envia cap avís: la història no en demana cap.
-- **XP** (P186): abandonar compta com una retirada de `myContribution` (P140, apartat 20.4 del contracte de la T23.1). Si l'última aportació amb XP de qui abandona és de fa menys de 7 dies, se li resta. Amb la US-23, la resposta porta també `xp`, com la de la retirada (apartat 20.3).
+- **XP** (P186): abandonar compta com una retirada de `myContribution` (P140, apartat 20.4 del contracte de la T23.1). Si l'última aportació amb XP de qui abandona és de fa menys de 7 dies, se li resta. La resposta porta `xp`, com la de la retirada ([20.3](#203-xp-a-les-respostes-de-les-accions)).
 - Qui abandona no hi pot tornar: no hi ha cap ruta per convidar-lo de nou.
 
 **Exemple** (US-32, casos especials). Després del pas 4, Izan (compte a `0`, `15000` aportats) abandona `pot-04`:
@@ -4680,11 +4681,24 @@ Abandonar una guardiola compartida (criteris 7 i 8). Sense cos. **[PROPOSTA — 
     "counterparty": null,
     "status": "completed",
     "reference": "EVT-000036"
+  },
+  "xp": {
+    "changes": [
+      {
+        "id": "xp-12",
+        "amount": 10,
+        "type": "loss",
+        "reason": "withdrawal",
+        "concept": "Retirada de Viatge a Lisboa",
+        "date": "2026-11-03T10:00:00+01:00"
+      }
+    ],
+    "total": 0
   }
 }
 ```
 
-La guardiola baixa a `30000` (300,00 €, 25 %), i a `members` queden l'usuari 1 (`20000`), Alicia (`10000`) i Martí (pendent).
+La guardiola baixa a `30000` (300,00 €, 25 %), i a `members` queden l'usuari 1 (`20000`), Alicia (`10000`) i Martí (pendent). Izan perd els 10 XP de la seva aportació del pas 4, que és d'avui.
 
 ### 23.8 Efecte sobre altres rutes
 

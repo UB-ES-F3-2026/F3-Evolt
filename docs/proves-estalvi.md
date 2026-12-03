@@ -264,9 +264,9 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 | **GC-29** | Seed. Test amb `monkeypatch`: falla la segona escriptura d'un convidat | Pas 1 de l'escenari | `500 INTERNAL_ERROR`. No hi ha `pot-04`, cap convidat no té cap invitació i la bústia no té cap missatge nou. |
 | **GC-30** | Escenari Lisboa | Izan retira `15000` i fa `leave` alhora | S'apliquen un darrere l'altre: Izan recupera `15000` en total, mai `30000`, i `pot-04` queda a `30000`. |
 | **GC-31** | GC-07 fet | `POST /api/dev/reset`, i `GET /api/pots` com a usuari 1 i com a Izan | L'usuari 1 té les 3 guardioles del seed; Izan, `{ items: [], invitations: [] }`. |
-| **GC-32** | Quan la US-23 sigui a `develop`. Escenari Lisboa | Alicia recarrega `50000` i `25000` i aporta `75000` a `pot-04` | `pot-04` arriba a `120000`. Alicia guanya +10 i +100 («Objectiu assolit»); l'usuari 1 i Izan no guanyen res. Una aportació posterior d'Izan, després de recarregar, dona +10, però cap objectiu més. |
-| **GC-33** | Quan la US-23 sigui a `develop`. Escenari Lisboa | Izan retira `1000` de `pot-04` | −10 XP a Izan, la seva aportació del pas 4. Els XP de l'usuari 1 i d'Alicia no canvien. |
-| **GC-34** | Quan la US-23 sigui a `develop`. Escenari Lisboa | `leave` com a Izan | La resposta porta `xp` amb un canvi `loss` de `10`, «Retirada de Viatge a Lisboa», i `total: 0`. |
+| **GC-32** | Escenari Lisboa | Alicia recarrega `50000` i `25000` i aporta `75000` a `pot-04` | `pot-04` arriba a `120000`. Alicia guanya +10 i +100 («Objectiu assolit»); l'usuari 1 i Izan no guanyen res. Una aportació posterior d'Izan, després de recarregar, dona +10, però cap objectiu més. |
+| **GC-33** | Escenari Lisboa | Izan retira `1000` de `pot-04` | −10 XP a Izan, la seva aportació del pas 4. Els XP de l'usuari 1 i d'Alicia no canvien. |
+| **GC-34** | Escenari Lisboa | `leave` com a Izan | La resposta porta `xp` amb un canvi `loss` de `10`, «Retirada de Viatge a Lisboa», i `total: 0`. |
 | **GC-35** | Quan la US-21 sigui a `develop`. GC-01 fet | `POST /api/pots/pot-04/auto-contribution` com a usuari 1, i `GET` a la mateixa ruta | `422 AUTO_CONTRIBUTION_NOT_ALLOWED`; el `GET` respon `{ "autoContribution": null }`. |
 | **GC-36** | Test de Firestore (`tests/test_firestore.py`) | Llegir una entrada de `pot_movements` sense `user_id` i una guardiola sense `shared` | L'entrada és de qui va crear la guardiola, i la guardiola té `shared: false`. |
 
