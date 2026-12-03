@@ -40,6 +40,11 @@ class FirestorePotRepository:
         _tx.create(self._pots.document(pot.id), pot_to_dict(pot, number))
         return pot
 
+    def remove(self, pot: Pot) -> None:
+        """Com `remove_movement`: dins d'una transacció no cal, perquè no es fa el commit."""
+        if not _tx.in_transaction():
+            _tx.delete(self._pots.document(pot.id))
+
     def get_by_user(self, user_id: int, pot_id: str) -> Pot | None:
         """None si no existeix o és d'un altre usuari, com a la memòria (§9.4)."""
         if not _tx.safe_doc_id(pot_id):
@@ -55,6 +60,9 @@ class FirestorePotRepository:
         if balance_cents < 0:
             raise ValueError("una guardiola no pot tenir saldo negatiu")
         _tx.update(self._pots.document(pot_id), {"balance": balance_cents})
+
+    def set_goal_xp_awarded(self, pot_id: str, awarded: bool) -> None:
+        _tx.update(self._pots.document(pot_id), {"goal_xp_awarded": awarded})
 
     def list_movements(self, pot_id: str) -> list[PotMovement]:
         """De la més recent a la més antiga; amb la mateixa data, primer la creada més tard (P4)."""
@@ -86,6 +94,7 @@ def pot_to_dict(pot: Pot, number: int) -> dict:
         "balance": pot.balance,
         "target": pot.target,
         "color": pot.color,
+        "goal_xp_awarded": pot.goal_xp_awarded,
     }
 
 
@@ -97,6 +106,8 @@ def pot_from_dict(data: dict) -> Pot:
         balance=data["balance"],
         target=data.get("target"),
         color=data["color"],
+        # Una guardiola desada abans de la T23.2 no té la marca: encara no ha donat l'objectiu.
+        goal_xp_awarded=data.get("goal_xp_awarded", False),
     )
 
 
