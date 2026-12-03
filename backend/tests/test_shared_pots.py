@@ -141,7 +141,7 @@ def test_gc01_create_a_shared_pot_with_three_invitees(client: TestClient) -> Non
     response = _create(client, LISBON)
 
     assert response.status_code == 201
-    assert response.json() == {
+    assert response.json()["pot"] == {
         "id": "pot-04",
         "name": "Viatge a Lisboa",
         "balance": 0,
@@ -265,7 +265,7 @@ def test_gc14_a_normal_pot_has_the_values_of_a_not_shared_one(client: TestClient
     # GC-14 (§23.1)
     response = _create(client, {"name": "Viatge", "target": 30000, "color": "teal"})
 
-    body = response.json()
+    body = response.json()["pot"]
     assert response.status_code == 201
     assert (body["shared"], body["isCreator"], body["myContribution"], body["members"]) == (False, True, None, None)
     assert _pots(client, DEMO)["invitations"] == []

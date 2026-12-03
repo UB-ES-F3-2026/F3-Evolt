@@ -1,5 +1,8 @@
 """Endpoints de les guardioles (US-17 a US-19, docs/api.md §9.2 a §9.5 i §11.2) i de les
-compartides (US-32, §23)."""
+compartides (US-32, §23).
+
+Des de la T23.2, crear, aportar i retirar porten també la clau `xp` (§20.3).
+"""
 
 from typing import Annotated, Literal
 
@@ -7,8 +10,15 @@ from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
-from app.models import POT_COLORS, PotMovement
-from app.repositories import AccountRepository, MovementRepository, OutboxRepository, PotRepository, UserRepository
+from app.models import POT_COLORS, PotMovement, XpEntry
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+    XpRepository,
+)
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
@@ -18,6 +28,7 @@ from app.routers.dependencies import (
     outbox_repository,
     pot_repository,
     user_repository,
+    xp_repository,
 )
 from app.routers.schemas import MovementResponse
 from app.routers.users import UserSummaryResponse
@@ -26,6 +37,7 @@ from app.services.pot_service import (
     ContributionResult,
     LeaveResult,
     MemberView,
+    PotCreationResult,
     PotInvitation,
     PotView,
     WithdrawalResult,
@@ -38,6 +50,7 @@ from app.services.pot_service import (
     reject_invitation,
     withdraw,
 )
+from app.services.xp_service import XpResult
 
 router = APIRouter(tags=["pots"])
 
@@ -102,6 +115,44 @@ class PotResponse(BaseModel):
             my_contribution=view.my_contribution,
             members=None if view.members is None else [PotMemberResponse.from_member(m) for m in view.members],
         )
+
+
+class XpEntryResponse(BaseModel):
+    """Objecte `XpEntry` (§20.1), sense els camps interns `user_id`, `seq`, `pot_id` i `reversed`."""
+
+    id: str
+    amount: int
+    type: str
+    reason: str
+    concept: str
+    date: str
+
+    @classmethod
+    def from_entry(cls, entry: XpEntry) -> "XpEntryResponse":
+        return cls(
+            id=entry.id,
+            amount=entry.amount,
+            type=entry.type,
+            reason=entry.reason,
+            concept=entry.concept,
+            # isoformat() conserva el desplaçament de Madrid que demana §1.
+            date=entry.date.isoformat(),
+        )
+
+
+class XpResponse(BaseModel):
+    """La clau `xp` de les accions (§20.3): els canvis que ha fet la petició i el total nou.
+
+    `changes` va en l'ordre en què han passat i és buit si no n'hi ha cap. El `level`
+    i el `levelUp` els afegeix la T24.1.
+    """
+
+    changes: list[XpEntryResponse]
+    total: int
+
+    @classmethod
+    def from_result(cls, result: XpResult) -> "XpResponse":
+        return cls(changes=[XpEntryResponse.from_entry(entry) for entry in result.changes], total=result.total)
 
 
 class PotInvitationResponse(BaseModel):
@@ -191,6 +242,21 @@ class CreatePotRequest(BaseModel):
         return color
 
 
+class PotCreatedResponse(BaseModel):
+    """Cos de la resposta `201` de `POST /api/pots`: `{ pot, xp }` (§20.8, P136).
+
+    Abans de la T23.2 era el `Pot` sol. Ara crear una guardiola pot canviar dues
+    coses, la guardiola i els XP, com l'aportació, que respon diverses claus.
+    """
+
+    pot: PotResponse
+    xp: XpResponse
+
+    @classmethod
+    def from_result(cls, result: PotCreationResult) -> "PotCreatedResponse":
+        return cls(pot=PotResponse.from_view(result.pot), xp=XpResponse.from_result(result.xp))
+
+
 class ContributionRequest(BaseModel):
     """Cos de la petició: `{ amount }` en cèntims (§9.4).
 
@@ -201,11 +267,12 @@ class ContributionRequest(BaseModel):
 
 
 class ContributionResponse(BaseModel):
-    """Cos de la resposta `201`: `{ balance, pot, movement }` (§9.4)."""
+    """Cos de la resposta `201`: `{ balance, pot, movement, xp }` (§9.4 i §20.3)."""
 
     balance: int
     pot: PotResponse
     movement: MovementResponse
+    xp: XpResponse
 
     @classmethod
     def from_result(cls, result: ContributionResult) -> "ContributionResponse":
@@ -213,6 +280,7 @@ class ContributionResponse(BaseModel):
             balance=result.balance,
             pot=PotResponse.from_view(result.pot),
             movement=MovementResponse.from_movement(result.movement),
+            xp=XpResponse.from_result(result.xp),
         )
 
 
@@ -223,11 +291,12 @@ class WithdrawalRequest(BaseModel):
 
 
 class WithdrawalResponse(BaseModel):
-    """Cos de la resposta `201`: `{ balance, pot, movement }` (§11.2)."""
+    """Cos de la resposta `201`: `{ balance, pot, movement, xp }` (§11.2 i §20.3)."""
 
     balance: int
     pot: PotResponse
     movement: MovementResponse
+    xp: XpResponse
 
     @classmethod
     def from_result(cls, result: WithdrawalResult) -> "WithdrawalResponse":
@@ -235,6 +304,7 @@ class WithdrawalResponse(BaseModel):
             balance=result.balance,
             pot=PotResponse.from_view(result.pot),
             movement=MovementResponse.from_movement(result.movement),
+            xp=XpResponse.from_result(result.xp),
         )
 
 
@@ -285,10 +355,11 @@ def post_pot(
     pots: Annotated[PotRepository, Depends(pot_repository)],
     users: Annotated[UserRepository, Depends(user_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     run: Annotated[Atomic, Depends(atomic)],
-) -> PotResponse:
-    # Amb Firestore, el comptador dels ids, la guardiola, els convidats i els avisos van junts.
-    view = run.run(
+) -> PotCreatedResponse:
+    # Amb Firestore, els comptadors, la guardiola, els convidats, els avisos i els XP van junts.
+    result = run.run(
         lambda: create_pot(
             user_id,
             body.name,
@@ -297,11 +368,12 @@ def post_pot(
             pots,
             users,
             outbox,
+            xp_entries,
             shared=bool(body.shared),
             invitee_ids=body.invitee_ids,
         )
     )
-    return PotResponse.from_view(view)
+    return PotCreatedResponse.from_result(result)
 
 
 @router.post("/pots/{pot_id}/accept")
@@ -351,10 +423,11 @@ def post_contribution(
     pots: Annotated[PotRepository, Depends(pot_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     users: Annotated[UserRepository, Depends(user_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> ContributionResponse:
-    # Les quatre escriptures de l'aportació, tot o res (TR01.1).
-    result = run.run(lambda: contribute(user_id, pot_id, body.amount, accounts, pots, movements, users))
+    # Les escriptures de l'aportació i dels XP, tot o res (TR01.1, §20.4).
+    result = run.run(lambda: contribute(user_id, pot_id, body.amount, accounts, pots, movements, users, xp_entries))
     return ContributionResponse.from_result(result)
 
 
@@ -367,10 +440,11 @@ def post_withdrawal(
     pots: Annotated[PotRepository, Depends(pot_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     users: Annotated[UserRepository, Depends(user_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> WithdrawalResponse:
-    # Les quatre escriptures de la retirada, tot o res (TR01.1), com l'aportació.
-    result = run.run(lambda: withdraw(user_id, pot_id, body.amount, accounts, pots, movements, users))
+    # Les escriptures de la retirada i dels XP, tot o res (TR01.1), com l'aportació.
+    result = run.run(lambda: withdraw(user_id, pot_id, body.amount, accounts, pots, movements, users, xp_entries))
     return WithdrawalResponse.from_result(result)
 
 

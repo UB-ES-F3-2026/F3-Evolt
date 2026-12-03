@@ -124,8 +124,8 @@ def test_withdrawing_below_the_target_returns_the_pot_to_in_progress(client: Tes
 
 def test_new_pots_start_at_zero_or_without_progress(client: TestClient) -> None:
     # O-05: Viatge amb objectiu comença al 0 %; Fons, sense objectiu, no té progrés.
-    trip = client.post("/api/pots", json={"name": "Viatge", "target": 30000}).json()
-    fund = client.post("/api/pots", json={"name": "Fons"}).json()
+    trip = client.post("/api/pots", json={"name": "Viatge", "target": 30000}).json()["pot"]
+    fund = client.post("/api/pots", json={"name": "Fons"}).json()["pot"]
 
     assert (trip["percentage"], trip["goalStatus"]) == (0, "in_progress")
     assert (fund["percentage"], fund["goalStatus"]) == (None, None)
@@ -134,7 +134,7 @@ def test_new_pots_start_at_zero_or_without_progress(client: TestClient) -> None:
 def test_every_pot_answer_has_the_same_keys(client: TestClient) -> None:
     # O-06: la llista, la creació i l'aportació porten exactament les mateixes claus.
     listed = client.get("/api/pots").json()["items"]
-    created = client.post("/api/pots", json={"name": "Viatge"}).json()
+    created = client.post("/api/pots", json={"name": "Viatge"}).json()["pot"]
     contributed = _contribute(client, "pot-01", 100)
 
     assert all(set(pot) == POT_KEYS for pot in listed)

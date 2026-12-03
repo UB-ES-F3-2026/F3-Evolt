@@ -27,8 +27,9 @@ class Pot:
     """Guardiola (hucha). Imports en cèntims.
 
     Camps de l'API: id, name, balance, target, color (§9.1) i shared (§23.1).
-    Camp intern (mai a les respostes): user_id, qui l'ha creada. En una compartida,
-    `balance` és el total de tots els membres.
+    Camps interns (mai a les respostes): user_id, qui l'ha creada, i `goal_xp_awarded`,
+    que diu si la guardiola ja ha donat els XP de l'objectiu assolit (un sol cop, §20.4).
+    En una compartida, `balance` és el total de tots els membres.
     """
 
     id: str
@@ -38,6 +39,7 @@ class Pot:
     target: int | None
     color: str
     shared: bool = False
+    goal_xp_awarded: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:

@@ -34,6 +34,10 @@ altre usuari) no existeix: POT_NOT_FOUND, sempre amb el mateix cos.
 Amb Firestore, totes les lectures d'una operació van abans de la primera escriptura: per
 això la resposta d'una compartida es construeix amb el que s'ha llegit abans, més el que
 s'acaba d'escriure.
+
+XP (T23.2, §20.4): crear la primera guardiola, aportar i retirar també canvien els
+XP de l'usuari, a la mateixa operació. Les regles són a `xp_service`: aquí es
+decideixen amb les lectures, abans d'escriure res, i s'escriuen al final.
 """
 
 import threading
@@ -59,7 +63,14 @@ from app.models import (
     User,
     now_madrid,
 )
-from app.repositories import AccountRepository, MovementRepository, OutboxRepository, PotRepository, UserRepository
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+    XpRepository,
+)
 from app.services.errors import (
     CREATOR_CANNOT_LEAVE,
     INSUFFICIENT_BALANCE,
@@ -76,6 +87,7 @@ from app.services.errors import (
 from app.services.notifications import send_pot_invitation, send_pot_invitation_rejected
 from app.services.pot_shares import check_withdrawal_limit, contributed_by, ordered_members
 from app.services.user_search import UserSummary, find_active_user
+from app.services.xp_service import XpResult, apply, plan_contribution, plan_first_pot, plan_withdrawal
 
 # Les rutes síncrones de FastAPI corren en un pool de fils: sense aquest pany, dues
 # aportacions o retirades alhora podrien llegir el mateix saldo, deixar-lo negatiu o
@@ -127,12 +139,21 @@ class PotList:
 
 
 @dataclass(frozen=True)
+class PotCreationResult:
+    """Resultat de crear una guardiola: la guardiola i els XP (§20.8)."""
+
+    pot: PotView
+    xp: XpResult
+
+
+@dataclass(frozen=True)
 class ContributionResult:
     """Resultat de l'aportació. La forma JSON la decideix el router."""
 
     balance: int
     pot: PotView
     movement: Movement
+    xp: XpResult
 
 
 @dataclass(frozen=True)
@@ -142,6 +163,7 @@ class WithdrawalResult:
     balance: int
     pot: PotView
     movement: Movement
+    xp: XpResult
 
 
 @dataclass(frozen=True)
@@ -189,16 +211,18 @@ def create_pot(
     pots: PotRepository,
     users: UserRepository,
     outbox: OutboxRepository,
+    xp_entries: XpRepository,
     shared: bool = False,
     invitee_ids: list[str] | None = None,
     now: datetime | None = None,
-) -> PotView:
-    """Crea una guardiola de l'usuari amb saldo 0 (§9.3), compartida si cal (§23.3).
+) -> PotCreationResult:
+    """Crea una guardiola de l'usuari amb saldo 0 (§9.3), compartida si cal (§23.3), i +50 XP
+    si és la primera (§20.4).
 
     El nom es desa sense els espais del principi i del final, i es pot repetir.
     Sense `target` la guardiola no té objectiu; sense `color`, és `purple`.
     En una compartida, qui la crea n'és l'únic membre, cada convidat queda pendent i rep
-    un avís a la bústia. La guardiola, els convidats i els avisos, tot o res.
+    un avís a la bústia. La guardiola, els convidats, els avisos i els XP, tot o res.
     """
     clean_name = name.strip()
     if not clean_name:
@@ -214,6 +238,9 @@ def create_pot(
     date = now or now_madrid()
 
     with _POT_MONEY_LOCK:
+        # Els XP es decideixen abans de la primera escriptura (regla de Firestore).
+        xp_plan = plan_first_pot(user_id, bool(pots.list_by_user(user_id)), users)
+        members: list[PotMember] = []
         undo: list[Callable[[], None]] = []
         try:
             pot = pots.add(
@@ -225,21 +252,21 @@ def create_pot(
                 shared=shared,
             )
             undo.append(lambda: pots.remove(pot))
-            if not shared:
-                return PotView(pot=pot, is_creator=True, my_contribution=None, members=None)
-
-            members = [_add_member(pots, undo, pot.id, user_id, MEMBER_ACTIVE, date)]
-            for invitee in invitees:
-                members.append(_add_member(pots, undo, pot.id, invitee.id, MEMBER_PENDING, date))
-            for invitee in invitees:
-                message = send_pot_invitation(creator, invitee, pot.name, date, outbox)
-                undo.append(lambda message=message: outbox.remove(message))
+            if shared:
+                members.append(_add_member(pots, undo, pot.id, user_id, MEMBER_ACTIVE, date))
+                for invitee in invitees:
+                    members.append(_add_member(pots, undo, pot.id, invitee.id, MEMBER_PENDING, date))
+                for invitee in invitees:
+                    message = send_pot_invitation(creator, invitee, pot.name, date, outbox)
+                    undo.append(lambda message=message: outbox.remove(message))
+            xp = apply(xp_plan, date, users, pots, xp_entries, undo, pot_id=pot.id)
         except Exception:
             _undo_all(undo)
             raise
 
     summaries = {user.id: UserSummary.from_user(user) for user in [creator, *invitees]}
-    return _view(user_id, pot, _SharedData(members=members, entries=[], summaries=summaries))
+    view = _view(user_id, pot, _SharedData(members=members, entries=[], summaries=summaries))
+    return PotCreationResult(pot=view, xp=xp)
 
 
 def accept_invitation(
@@ -288,12 +315,14 @@ def contribute(
     pots: PotRepository,
     movements: MovementRepository,
     users: UserRepository,
+    xp_entries: XpRepository,
     now: datetime | None = None,
 ) -> ContributionResult:
     """Passa `amount` cèntims del compte principal a una guardiola (§9.4 i §23.6).
 
     En una compartida, l'import suma al saldo i al que ha aportat qui aporta, i el moviment
-    només surt als moviments de qui aporta. `now` permet fixar el moment als tests.
+    només surt als moviments de qui aporta. Dona +10 XP fins al màxim diari, i +100 si arriba
+    a l'objectiu (§20.4). `now` permet fixar el moment als tests.
     """
     with _POT_MONEY_LOCK:
         pot = _visible_pot(user_id, pot_id, pots)
@@ -314,6 +343,8 @@ def contribute(
         previous_balance = account.balance
         previous_pot_balance = pot.balance
         date = now or now_madrid()
+        # Els XP es decideixen ara, abans de la primera escriptura (regla de Firestore).
+        xp_plan = plan_contribution(user_id, pot, previous_pot_balance + amount, date, users, xp_entries)
 
         # Cada escriptura feta deixa aquí com es desfà. Si una falla, es desfan les
         # anteriors, de l'última a la primera, abans de deixar sortir l'error.
@@ -341,6 +372,8 @@ def contribute(
             accounts.set_balance(user_id, previous_balance - amount)
             undo.append(lambda: accounts.set_balance(user_id, previous_balance))
             pots.set_balance(pot.id, previous_pot_balance + amount)
+            undo.append(lambda: pots.set_balance(pot.id, previous_pot_balance))
+            xp = apply(xp_plan, date, users, pots, xp_entries, undo)
         except Exception:
             _undo_all(undo)
             raise
@@ -353,6 +386,7 @@ def contribute(
             balance=previous_balance - amount,
             pot=_view(user_id, updated, replace(data, entries=[*data.entries, entry])),
             movement=movement,
+            xp=xp,
         )
 
 
@@ -364,12 +398,14 @@ def withdraw(
     pots: PotRepository,
     movements: MovementRepository,
     users: UserRepository,
+    xp_entries: XpRepository,
     now: datetime | None = None,
 ) -> WithdrawalResult:
     """Passa `amount` cèntims d'una guardiola al compte principal (§11.2 i §23.6).
 
     És l'aportació al revés. D'una normal es pot retirar tot el saldo; d'una compartida,
-    com a màxim el que hi ha aportat qui retira. `now` permet fixar el moment als tests.
+    com a màxim el que hi ha aportat qui retira. Resta els XP de l'última aportació a la
+    guardiola si fa menys de 7 dies (§20.4). `now` permet fixar el moment als tests.
     """
     with _POT_MONEY_LOCK:
         pot = _visible_pot(user_id, pot_id, pots)
@@ -391,9 +427,11 @@ def withdraw(
         # Els saldos d'abans es guarden ara: en memòria, `account` i `pot` són els objectes
         # vius, i canvien en escriure.
         out = _MoveOut(user_id, account.id, account.balance, pot, pot.balance, amount, now or now_madrid())
+        xp_plan = plan_withdrawal(user_id, pot, out.date, users, xp_entries)
         undo: list[Callable[[], None]] = []
         try:
             movement, entry = _move_out(out, accounts, pots, movements, undo)
+            xp = apply(xp_plan, out.date, users, pots, xp_entries, undo)
         except Exception:
             _undo_all(undo)
             raise
@@ -403,6 +441,7 @@ def withdraw(
             balance=out.previous_balance + amount,
             pot=_view(user_id, updated, replace(data, entries=[*data.entries, entry])),
             movement=movement,
+            xp=xp,
         )
 
 
