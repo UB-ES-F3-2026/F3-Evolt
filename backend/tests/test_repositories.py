@@ -334,11 +334,11 @@ def test_add_user_gets_a_new_id_and_is_findable(seed):
     ana = _new_user(users)
     pau = _new_user(users, "pau@x.com")
 
-    # El seed té 8 usuaris (T13.2).
-    assert (ana.id, pau.id) == (9, 10)
+    # El seed té 9 usuaris (T13.2 i el premium de la T29.1).
+    assert (ana.id, pau.id) == (10, 11)
     assert users.get(ana.id) is ana
     assert users.find_by_identifier("pau@x.com") is pau
-    assert seed.next_user_id == 11
+    assert seed.next_user_id == 12
 
 
 def test_get_unknown_user_is_none(seed):

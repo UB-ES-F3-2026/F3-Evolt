@@ -12,6 +12,7 @@ from app.repositories.firestore.movement_report import FirestoreMovementReportRe
 from app.repositories.firestore.outbox import FirestoreOutboxRepository
 from app.repositories.firestore.password_reset import FirestorePasswordResetTokenRepository
 from app.repositories.firestore.pot import FirestorePotRepository
+from app.repositories.firestore.premium_usage import FirestorePremiumUsageRepository
 from app.repositories.firestore.session import FirestoreSessionRepository
 from app.repositories.firestore.split_expense import FirestoreSplitExpenseRepository
 from app.repositories.firestore.subaccount import FirestoreSubaccountRepository
@@ -27,6 +28,7 @@ __all__ = [
     "FirestoreOutboxRepository",
     "FirestorePasswordResetTokenRepository",
     "FirestorePotRepository",
+    "FirestorePremiumUsageRepository",
     "FirestoreSessionRepository",
     "FirestoreSplitExpenseRepository",
     "FirestoreSubaccountRepository",

@@ -251,6 +251,7 @@ def test_history_is_newest_first_and_a_tie_goes_to_the_one_created_later(client:
         "concept": "Canvi EUR → JPY",
         "date": when.isoformat(),
         "type": "income",
+        "commission": None,
     }
 
 

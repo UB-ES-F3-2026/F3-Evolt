@@ -73,6 +73,7 @@ class FirestoreMovementRepository:
         kind: str,
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
+        commission: int | None = None,
     ) -> Movement:
         """Crea el moviment amb el següent número i `seq`.
 
@@ -91,6 +92,7 @@ class FirestoreMovementRepository:
             counterparty=counterparty,
             status=status,
             reference=movement_reference(0),
+            commission=commission,
         )
         number = _tx.allocate(self._client, NUMBER_COUNTER)
         seq = _tx.allocate(self._client, SEQ_COUNTER)
@@ -147,6 +149,7 @@ def movement_to_dict(movement: Movement) -> dict:
         "counterparty": movement.counterparty,
         "status": movement.status,
         "reference": movement.reference,
+        "commission": movement.commission,
     }
 
 
@@ -164,4 +167,6 @@ def movement_from_dict(movement_id_: str, data: dict) -> Movement:
         counterparty=data.get("counterparty"),
         status=data["status"],
         reference=data["reference"],
+        # Els moviments desats abans de la T29.1 no en tenen: `None` (§21.4).
+        commission=data.get("commission"),
     )

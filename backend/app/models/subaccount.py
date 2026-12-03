@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.models.currency import CURRENCIES, MAIN_CURRENCY
-from app.models.movement import TYPES
+from app.models.movement import TYPES, check_commission
 
 
 @dataclass
@@ -42,7 +42,7 @@ class SubaccountMovement:
     """Entrada de l'historial d'un subcompte en divisa (US-26, docs/api.md §12.6).
 
     Com l'historial de les guardioles (`PotMovement`, §9.8).
-    Camps de l'API: id, amount, concept, date, type. `amount` és en la unitat
+    Camps de l'API: id, amount, concept, date, type, commission. `amount` és en la unitat
     menor de la divisa del subcompte, i `type` és des del punt de vista del
     subcompte: si hi entren diners, income.
     Camps interns (mai a les respostes):
@@ -51,6 +51,8 @@ class SubaccountMovement:
       - seq: ordre de creació (creixent). Desempata quan dues dates coincideixen:
         va primer el de seq més gran (P4).
     Les entrades les crea el canvi (T27.1); la T26.1 només les llegeix.
+    `commission`: la comissió inclosa a l'`amount`, en la unitat menor de la divisa, a
+    l'entrada del subcompte que és l'origen d'un canvi (§21.4, P154, T29.1); `None` a la resta.
     """
 
     id: str
@@ -60,6 +62,7 @@ class SubaccountMovement:
     date: datetime
     type: str
     seq: int
+    commission: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -74,6 +77,7 @@ class SubaccountMovement:
             raise ValueError("date ha de portar zona horària")
         if self.date.microsecond != 0:
             raise ValueError("date ha de tenir precisió de segons (P7)")
+        check_commission(self.commission, self.amount)
 
     def sort_key(self) -> tuple[datetime, int]:
         """Clau d'ordenació. Fes servir reverse=True: més recent primer."""

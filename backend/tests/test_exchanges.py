@@ -18,7 +18,13 @@ from app.data.seed import DEMO_IDENTIFIER, DEMO_USER_ID, SEED_PASSWORD, SeedData
 from app.main import create_app
 from app.models import MADRID_TZ, commission, convert, reaches_one_unit
 from app.models.currency import minimum_commission
-from app.repositories import AccountRepository, MovementRepository, SubaccountRepository
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    PremiumUsageRepository,
+    SubaccountRepository,
+    UserRepository,
+)
 from app.repositories.atomic import MemoryAtomic
 from app.services.errors import INSUFFICIENT_BALANCE, ApiError
 from app.services.exchange_service import exchange
@@ -101,6 +107,8 @@ def test_cv01_euros_to_dollars(client: TestClient) -> None:
         "amount": 10000,
         "commission": 150,
         "received": 10961,
+        # §21.8 (T29.1): la resposta guanya `premium`, `null` per al client estàndard.
+        "premium": None,
     }
 
 
@@ -431,7 +439,15 @@ def test_cv19_two_exchanges_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPa
     run = MemoryAtomic()
     run.run(
         lambda: exchange(
-            DEMO_USER_ID, "EUR", "USD", 10000, AccountRepository(seed), subaccounts, MovementRepository(seed)
+            DEMO_USER_ID,
+            "EUR",
+            "USD",
+            10000,
+            AccountRepository(seed),
+            subaccounts,
+            MovementRepository(seed),
+            users=UserRepository(seed),
+            usage=PremiumUsageRepository(seed),
         )
     )  # CV-01
     original_add_movement = SubaccountRepository.add_movement
@@ -456,6 +472,8 @@ def test_cv19_two_exchanges_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPa
                     AccountRepository(seed),
                     SubaccountRepository(seed),
                     MovementRepository(seed),
+                    users=UserRepository(seed),
+                    usage=PremiumUsageRepository(seed),
                 )
             )
             outcomes.append("ok")
