@@ -107,6 +107,8 @@ def test_cv01_euros_to_dollars(client: TestClient) -> None:
         "amount": 10000,
         "commission": 150,
         "received": 10961,
+        # §21.8 (T29.1): la resposta guanya `premium`, `null` per al client estàndard.
+        "premium": None,
     }
 
 

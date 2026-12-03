@@ -95,6 +95,7 @@ class SubaccountRepository:
         concept: str,
         date: datetime,
         type: str,
+        commission: int | None = None,
     ) -> SubaccountMovement:
         """Crea i desa una entrada de l'historial, i la retorna (la fa servir el canvi, T27.1).
 
@@ -110,6 +111,7 @@ class SubaccountRepository:
             date=date,
             type=type,
             seq=number,
+            commission=commission,
         )
         self._seed.next_subaccount_movement_number = number + 1
         self._seed.subaccount_movements.append(entry)

@@ -75,6 +75,7 @@ class MovementRepository:
         kind: str,
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
+        commission: int | None = None,
     ) -> Movement:
         """Crea i desa un moviment, i retorna l'objecte desat (T07.4).
 
@@ -101,6 +102,7 @@ class MovementRepository:
             counterparty=counterparty,
             status=status,
             reference=movement_reference(number),
+            commission=commission,
         )
         # Només després de construir-lo correctament es consumeixen els
         # comptadors i es desa: així una entrada invàlida no deixa forats.

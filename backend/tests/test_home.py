@@ -13,7 +13,8 @@ from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData
 from app.models import Movement
 
 HOME_KEYS = {"balance", "totalSaved", "lastMovements"}
-MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference"}
+# `commission` des de la T29.1 (§21.4, P154).
+MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference", "commission"}
 
 
 def _seed(client: TestClient) -> SeedData:
@@ -39,6 +40,7 @@ def _as_contract(movement: Movement) -> dict[str, object]:
         "counterparty": movement.counterparty,
         "status": movement.status,
         "reference": movement.reference,
+        "commission": movement.commission,
     }
 
 

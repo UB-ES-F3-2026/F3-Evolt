@@ -133,7 +133,10 @@ def exchange(
     # `pot_service.contribute`). Primer els dos moviments i després els dos saldos.
     undo: list[Callable[[], None]] = []
     try:
-        _add_movement(main_account_id, origin, charge, concept, date, TYPE_EXPENSE, subaccounts, movements, undo)
+        # La comissió va dins del moviment d'origen (§12.8) i es mostra a part (§21.4).
+        _add_movement(
+            main_account_id, origin, charge, concept, date, TYPE_EXPENSE, subaccounts, movements, undo, commission=fee
+        )
         _add_movement(
             main_account_id, destination, received, concept, date, TYPE_INCOME, subaccounts, movements, undo
         )
@@ -264,11 +267,13 @@ def _add_movement(
     subaccounts: SubaccountRepository,
     movements: MovementRepository,
     undo: list[Callable[[], None]],
+    commission: int | None = None,
 ) -> None:
     """El moviment d'un costat del canvi (§12.8).
 
     Al compte principal, un `Movement` normal, que surt a Inici i a la llista. A un
     subcompte, una entrada del seu historial (T26.1), que només surt allà.
+    `commission` és la de l'origen, en la seva unitat menor; el destí no en porta (§21.4).
     """
     if account.is_main:
         movement = movements.add(
@@ -279,11 +284,12 @@ def _add_movement(
             type=type,
             icon=EXCHANGE_ICON,
             kind=KIND_OTHER,
+            commission=commission,
         )
         undo.append(lambda: movements.remove(movement))
     else:
         entry = subaccounts.add_movement(
-            subaccount_id=account.id, amount=amount, concept=concept, date=date, type=type
+            subaccount_id=account.id, amount=amount, concept=concept, date=date, type=type, commission=commission
         )
         undo.append(lambda: subaccounts.remove_movement(entry))
 

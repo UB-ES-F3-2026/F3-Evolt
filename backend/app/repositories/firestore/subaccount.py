@@ -74,7 +74,14 @@ class FirestoreSubaccountRepository:
         return sorted(entries, key=SubaccountMovement.sort_key, reverse=True)
 
     def add_movement(
-        self, *, subaccount_id: str, amount: int, concept: str, date: datetime, type: str
+        self,
+        *,
+        subaccount_id: str,
+        amount: int,
+        concept: str,
+        date: datetime,
+        type: str,
+        commission: int | None = None,
     ) -> SubaccountMovement:
         # Es valida abans de gastar cap número del comptador, com a la memòria.
         entry = SubaccountMovement(
@@ -85,6 +92,7 @@ class FirestoreSubaccountRepository:
             date=date,
             type=type,
             seq=0,
+            commission=commission,
         )
         number = _tx.allocate(self._client, SUBACCOUNT_MOVEMENT_COUNTER)
         entry.id, entry.seq = subaccount_movement_id(number), number
@@ -125,6 +133,7 @@ def subaccount_movement_to_dict(entry: SubaccountMovement) -> dict:
         "date": entry.date,
         "type": entry.type,
         "seq": entry.seq,
+        "commission": entry.commission,
     }
 
 
@@ -137,4 +146,6 @@ def subaccount_movement_from_dict(entry_id: str, data: dict) -> SubaccountMoveme
         date=_tx.to_madrid(data["date"]),
         type=data["type"],
         seq=data["seq"],
+        # Les entrades desades abans de la T29.1 no en tenen: `None` (§21.4).
+        commission=data.get("commission"),
     )

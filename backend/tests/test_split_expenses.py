@@ -162,9 +162,9 @@ def test_a_participant_cannot_be_repeated(client: TestClient, seed: SeedData) ->
 
 
 def test_unknown_or_pending_participant_saves_nothing(client: TestClient, seed: SeedData) -> None:
-    # DD-09: usr-99 i un compte pendent de verificar (usr-09).
+    # DD-09: usr-99 i un compte pendent de verificar (usr-10).
     client.post("/api/auth/register", json={"identifier": "anna@x.com", "password": PASSWORD, "acceptedTerms": True})
-    for unknown in ("usr-99", "usr-09"):
+    for unknown in ("usr-99", "usr-10"):
         before = _state(seed)
         body = _with(parts=[{"toUserId": IZAN, "amount": 1500}, {"toUserId": ALICIA, "amount": 1500}, {"toUserId": unknown, "amount": 1500}])
 

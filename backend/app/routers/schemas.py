@@ -21,6 +21,8 @@ class MovementResponse(BaseModel):
     counterparty: str | None
     status: str
     reference: str
+    # §21.4 (P154, T29.1): la comissió inclosa a l'`amount` d'un canvi des dels euros, o `null`.
+    commission: int | None
 
     @classmethod
     def from_movement(cls, movement: Movement) -> "MovementResponse":
@@ -35,4 +37,5 @@ class MovementResponse(BaseModel):
             counterparty=movement.counterparty,
             status=movement.status,
             reference=movement.reference,
+            commission=movement.commission,
         )
