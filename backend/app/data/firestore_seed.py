@@ -1,8 +1,8 @@
 """Seed i reinici a Firestore (TR01.1, docs/api.md §4.4 i §8.13).
 
 Les dades són les mateixes de `build_seed()`: usuaris, comptes, guardioles amb el
-seu historial, moviments, subcomptes en divisa i el seu historial (cap, T25.2 i T26.1), i
-els comptadors per als ids nous.
+seu historial, moviments, subcomptes en divisa i el seu historial (cap, T25.2 i
+T26.1), l'historial d'XP (T23.2) i els comptadors per als ids nous.
 
 - `ensure_seeded`: a l'arrencada, només si la base de dades és buida. Les dades
   es conserven entre reinicis del backend.
@@ -52,6 +52,7 @@ from app.repositories.firestore.user import (
     user_to_dict,
 )
 from app.repositories.firestore.verification_code import VERIFICATION_CODES
+from app.repositories.firestore.xp import XP_COUNTER, XP_ENTRIES, xp_entry_to_dict
 
 COLLECTIONS = (
     USERS,
@@ -70,6 +71,7 @@ COLLECTIONS = (
     SUBACCOUNTS,
     SUBACCOUNT_MOVEMENTS,
     AUTO_CONTRIBUTIONS,
+    XP_ENTRIES,
     _tx.COUNTERS,
 )
 
@@ -119,6 +121,8 @@ def write_seed(client: firestore.Client, seed: SeedData) -> None:
         batch.set(client.collection(SUBACCOUNTS).document(subaccount.id), subaccount_to_dict(subaccount))
     for entry in seed.subaccount_movements:
         batch.set(client.collection(SUBACCOUNT_MOVEMENTS).document(entry.id), subaccount_movement_to_dict(entry))
+    for entry in seed.xp_entries:
+        batch.set(client.collection(XP_ENTRIES).document(entry.id), xp_entry_to_dict(entry))
     batch.set(
         _tx.counters_ref(client),
         {
@@ -132,6 +136,7 @@ def write_seed(client: firestore.Client, seed: SeedData) -> None:
             MONEY_REQUEST_COUNTER: seed.next_money_request_number,
             SUBACCOUNT_COUNTER: seed.next_subaccount_number,
             SUBACCOUNT_MOVEMENT_COUNTER: seed.next_subaccount_movement_number,
+            XP_COUNTER: seed.next_xp_number,
         },
     )
     batch.commit()
