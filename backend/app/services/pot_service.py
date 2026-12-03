@@ -20,6 +20,10 @@ Ordre de les validacions en retirar (T19.2, §11.2):
   3. `amount ≤ 0` → aquí, INVALID_AMOUNT.
   4. `amount` més gran que el saldo de la guardiola → aquí, INSUFFICIENT_POT_BALANCE.
 Una retirada també fa quatre escriptures, i també tot o res.
+
+XP (T23.2, §20.4): crear la primera guardiola, aportar i retirar també canvien els
+XP de l'usuari, a la mateixa operació. Les regles són a `xp_service`: aquí es
+decideixen amb les lectures, abans d'escriure res, i s'escriuen al final.
 """
 
 import threading
@@ -48,6 +52,7 @@ from app.repositories import (
     OutboxRepository,
     PotRepository,
     UserRepository,
+    XpRepository,
 )
 from app.services.auto_schedule import pause_for_goal, reaches_goal
 from app.services.errors import (
@@ -59,6 +64,7 @@ from app.services.errors import (
     POT_NOT_FOUND,
     ApiError,
 )
+from app.services.xp_service import XpResult, apply, plan_contribution, plan_first_pot, plan_withdrawal
 
 # Les rutes síncrones de FastAPI corren en un pool de fils: sense aquest pany, dues
 # aportacions o retirades alhora podrien llegir el mateix saldo, deixar-lo negatiu o
@@ -70,12 +76,21 @@ _POT_MONEY_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
+class PotCreationResult:
+    """Resultat de crear una guardiola: la guardiola i els XP (§20.8)."""
+
+    pot: Pot
+    xp: XpResult
+
+
+@dataclass(frozen=True)
 class ContributionResult:
     """Resultat de l'aportació. La forma JSON la decideix el router."""
 
     balance: int
     pot: Pot
     movement: Movement
+    xp: XpResult
 
 
 @dataclass(frozen=True)
@@ -104,6 +119,7 @@ class WithdrawalResult:
     balance: int
     pot: Pot
     movement: Movement
+    xp: XpResult
 
 
 def list_pots(user_id: int, pots: PotRepository) -> list[Pot]:
@@ -120,8 +136,11 @@ def create_pot(
     target: int | None,
     color: str | None,
     pots: PotRepository,
-) -> Pot:
-    """Crea una guardiola de l'usuari amb saldo 0 (§9.3).
+    users: UserRepository,
+    xp_entries: XpRepository,
+    now: datetime | None = None,
+) -> PotCreationResult:
+    """Crea una guardiola de l'usuari amb saldo 0 (§9.3), i +50 XP si és la primera (§20.4).
 
     El nom es desa sense els espais del principi i del final, i es pot repetir.
     Sense `target` la guardiola no té objectiu; sense `color`, és `purple`.
@@ -132,13 +151,25 @@ def create_pot(
     if target is not None and target <= 0:
         raise ApiError(INVALID_TARGET)
 
-    return pots.add(
-        user_id=user_id,
-        name=clean_name,
-        balance=0,
-        target=target,
-        color=color or DEFAULT_POT_COLOR,
-    )
+    xp_plan = plan_first_pot(user_id, bool(pots.list_by_user(user_id)), users)
+    date = now or now_madrid()
+
+    undo: list[Callable[[], None]] = []
+    try:
+        pot = pots.add(
+            user_id=user_id,
+            name=clean_name,
+            balance=0,
+            target=target,
+            color=color or DEFAULT_POT_COLOR,
+        )
+        undo.append(lambda: pots.remove(pot))
+        xp = apply(xp_plan, date, users, pots, xp_entries, undo, pot_id=pot.id)
+    except Exception:
+        for undo_write in reversed(undo):
+            undo_write()
+        raise
+    return PotCreationResult(pot=pot, xp=xp)
 
 
 def contribute(
@@ -149,14 +180,16 @@ def contribute(
     pots: PotRepository,
     movements: MovementRepository,
     users: UserRepository,
+    xp_entries: XpRepository,
     autos: AutoContributionRepository,
     outbox: OutboxRepository,
     now: datetime | None = None,
 ) -> ContributionResult:
     """Passa `amount` cèntims del compte principal a una guardiola (§9.4).
 
-    Si arriba a l'objectiu i la guardiola té una aportació automàtica activa, aquesta es
-    pausa, dins de la mateixa operació (§19.7). `now` permet fixar el moment als tests.
+    Dona +10 XP fins al màxim diari, i +100 si arriba a l'objectiu (§20.4). Si arriba a
+    l'objectiu i la guardiola té una aportació automàtica activa, aquesta es pausa, dins
+    de la mateixa operació (§19.7). `now` permet fixar el moment als tests.
     """
     with _POT_MONEY_LOCK:
         pot = pots.get_by_user(user_id, pot_id)
@@ -176,10 +209,12 @@ def contribute(
         previous_balance = account.balance
         previous_pot_balance = pot.balance
         date = now or now_madrid()
-        # Es decideix abans d'escriure: en memòria, `pot` és l'objecte viu.
+        # Es decideix abans d'escriure: en memòria, `pot` és l'objecte viu. Els XP també,
+        # abans de la primera escriptura (regla de Firestore).
         auto = autos.get(pot.id)
         pause = auto is not None and auto.status == AUTO_ACTIVE and reaches_goal(pot, previous_pot_balance + amount)
         user = users.get(user_id) if pause else None
+        xp_plan = plan_contribution(user_id, pot, previous_pot_balance + amount, date, users, xp_entries)
         write = ContributionWrite(
             user_id=user_id,
             account_id=account.id,
@@ -199,6 +234,7 @@ def contribute(
             movement = write_contribution(write, accounts, pots, movements, undo)
             if pause and auto is not None and user is not None:
                 pause_for_goal(auto, user, pot.name, date, autos, outbox, undo)
+            xp = apply(xp_plan, date, users, pots, xp_entries, undo)
         except Exception:
             for undo_write in reversed(undo):
                 undo_write()
@@ -211,6 +247,7 @@ def contribute(
             balance=previous_balance - amount,
             pot=replace(pot, balance=previous_pot_balance + amount),
             movement=movement,
+            xp=xp,
         )
 
 
@@ -265,12 +302,15 @@ def withdraw(
     accounts: AccountRepository,
     pots: PotRepository,
     movements: MovementRepository,
+    users: UserRepository,
+    xp_entries: XpRepository,
     now: datetime | None = None,
 ) -> WithdrawalResult:
     """Passa `amount` cèntims d'una guardiola al compte principal (§11.2).
 
     És l'aportació al revés. Es pot retirar tot el saldo: la guardiola queda a 0.
-    `now` permet fixar el moment als tests. Retirar no dona ni treu XP en aquest sprint.
+    Resta els XP de l'última aportació a la guardiola si fa menys de 7 dies (§20.4).
+    `now` permet fixar el moment als tests.
     """
     with _POT_MONEY_LOCK:
         pot = pots.get_by_user(user_id, pot_id)
@@ -289,6 +329,7 @@ def withdraw(
         previous_balance = account.balance
         previous_pot_balance = pot.balance
         date = now or now_madrid()
+        xp_plan = plan_withdrawal(user_id, pot, date, users, xp_entries)
 
         # Com a l'aportació: si una escriptura falla, es desfan les anteriors.
         undo: list[Callable[[], None]] = []
@@ -316,6 +357,8 @@ def withdraw(
             accounts.set_balance(user_id, previous_balance + amount)
             undo.append(lambda: accounts.set_balance(user_id, previous_balance))
             pots.set_balance(pot.id, previous_pot_balance - amount)
+            undo.append(lambda: pots.set_balance(pot.id, previous_pot_balance))
+            xp = apply(xp_plan, date, users, pots, xp_entries, undo)
         except Exception:
             for undo_write in reversed(undo):
                 undo_write()
@@ -325,6 +368,7 @@ def withdraw(
             balance=previous_balance + amount,
             pot=replace(pot, balance=previous_pot_balance - amount),
             movement=movement,
+            xp=xp,
         )
 
 

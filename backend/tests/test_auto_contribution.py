@@ -100,7 +100,7 @@ def _outbox(client: TestClient, to: str, type: str) -> list[dict]:
 def _new_pot(client: TestClient, name: str, headers: dict | None = None, target: int | None = None) -> str:
     response = client.post("/api/pots", json={"name": name, "target": target}, headers=headers)
     assert response.status_code == 201
-    return response.json()["id"]
+    return response.json()["pot"]["id"]
 
 
 # --- Consultar i programar (§19.2 i §19.3) ----------------------------------------------

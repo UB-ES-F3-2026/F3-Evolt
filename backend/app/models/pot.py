@@ -19,7 +19,8 @@ class Pot:
     """Guardiola (hucha). Imports en cèntims.
 
     Camps de l'API: id, name, balance, target, color (§9.1).
-    Camp intern (mai a les respostes): user_id.
+    Camps interns (mai a les respostes): user_id, i `goal_xp_awarded`, que diu si
+    la guardiola ja ha donat els XP de l'objectiu assolit (un sol cop, §20.4).
     """
 
     id: str
@@ -28,6 +29,7 @@ class Pot:
     balance: int
     target: int | None
     color: str
+    goal_xp_awarded: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
