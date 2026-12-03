@@ -103,6 +103,13 @@ export function mockReceivedMoneyRequests(now: Date = new Date()): ReceivedMoney
  * POST /api/money-requests — validations in the order of §14.2: body format → RECIPIENT_NOT_FOUND →
  * SELF_REQUEST → INVALID_AMOUNT → AMOUNT_OVER_LIMIT → INVALID_CONCEPT. Nothing is saved on an error.
  */
+/** A request as it reads now (its status can have expired, §14.5); for the parts of a split expense. */
+export function mockMoneyRequest(requestId: string, now: Date = new Date()): MoneyRequestJson {
+  const request = requests.find((candidate) => candidate.id === requestId)
+  if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud no existeix.')
+  return toJson(request, now)
+}
+
 export function mockCreateMoneyRequest(
   body: { toUserId?: unknown; amount?: unknown; concept?: unknown },
   currentEmail: string | null = mockCurrentUser(),

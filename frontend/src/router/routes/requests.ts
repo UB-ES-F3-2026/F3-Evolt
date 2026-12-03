@@ -10,6 +10,13 @@ const routes: RouteRecordRaw[] = [
     name: 'received-money-requests',
     component: () => import('@/views/requests/ReceivedMoneyRequestsView.vue'),
   },
+  // US-31: the detail of a split expense, from its card in «Sol·licituds enviades».
+  {
+    path: '/requests/split/:splitId',
+    name: 'split-expense',
+    component: () => import('@/views/requests/SplitExpenseView.vue'),
+    props: true,
+  },
 ]
 
 export { routes }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
 import type { MoneyRequest } from '@/models/moneyRequest'
+import type { SplitExpense } from '@/models/splitExpense'
 import { useMoneyRequestsViewModel, type MoneyRequestsDependencies } from './useMoneyRequestsViewModel'
 
 const pending: MoneyRequest = {
@@ -24,6 +25,7 @@ const expired: MoneyRequest = {
 function setUp(overrides: Partial<MoneyRequestsDependencies> = {}) {
   const dependencies = {
     getMoneyRequests: vi.fn(() => Promise.resolve([pending, expired])),
+    getSplitExpenses: vi.fn(() => Promise.resolve<SplitExpense[]>([])),
     cancelMoneyRequest: vi.fn((_id: string) => Promise.resolve()),
     ...overrides,
   }
@@ -90,4 +92,54 @@ describe('useMoneyRequestsViewModel', () => {
       expect(dependencies.getMoneyRequests).toHaveBeenCalledTimes(2)
     },
   )
+
+  describe('with a split expense (US-31)', () => {
+    const split: SplitExpense = {
+      id: 'split-01',
+      concept: "Sopar d'aniversari",
+      total: 6000,
+      myShare: 1500,
+      createdAt: '2026-11-24T21:30:00+01:00',
+      status: 'pending',
+      people: 4,
+      paidCount: 1,
+      pendingAmount: 3000,
+      parts: [],
+    }
+    const older: MoneyRequest = { ...pending, id: 'req-05', createdAt: '2026-11-20T10:00:00+01:00' }
+
+    it('SGP-01: the split expense is one more card, and all of them go by date, the newest first', async () => {
+      const { viewModel } = setUp({
+        getMoneyRequests: vi.fn(() => Promise.resolve([pending, older])),
+        getSplitExpenses: vi.fn(() => Promise.resolve([split])),
+      })
+
+      await viewModel.load()
+
+      expect(viewModel.entries.value.map((entry) => (entry.kind === 'split' ? entry.split.id : entry.request.id))).toEqual([
+        'split-01',
+        'req-02',
+        'req-05',
+      ])
+    })
+
+    it('a person with only split expenses does not see the empty list', async () => {
+      const { viewModel } = setUp({
+        getMoneyRequests: vi.fn(() => Promise.resolve([])),
+        getSplitExpenses: vi.fn(() => Promise.resolve([split])),
+      })
+
+      await viewModel.load()
+
+      expect(viewModel.isEmpty.value).toBe(false)
+    })
+
+    it('if the split expenses cannot be read, the error with «Reintentar» as for the list', async () => {
+      const { viewModel } = setUp({ getSplitExpenses: vi.fn(() => Promise.reject({ code: 'INTERNAL_ERROR', message: 'x' })) })
+
+      await viewModel.load()
+
+      expect(viewModel.loadError.value).toBe(messageForCode('INTERNAL_ERROR'))
+    })
+  })
 })
