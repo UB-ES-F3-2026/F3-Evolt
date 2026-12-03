@@ -24,6 +24,7 @@ Contracte compartit entre el backend (FastAPI) i el frontend per a les històrie
 14. [Sol·licituds de diners (US-15)](#14-sol·licituds-de-diners-us-15)
 15. [Sol·licituds rebudes: veure, pagar i rebutjar (US-16, US-39 i US-40)](#15-sol·licituds-rebudes-veure-pagar-i-rebutjar-us-16-us-39-i-us-40)
 16. [Dades del compte (US-12)](#16-dades-del-compte-us-12)
+17. [Despeses dividides (US-30 i US-31)](#17-despeses-dividides-us-30-i-us-31)
 20. [XP, nivells i historial (US-23 i US-24)](#20-xp-nivells-i-historial-us-23-i-us-24)
 
 ---
@@ -191,6 +192,10 @@ Exemple:
 | `POST /api/money-requests/{requestId}/reject` | `200` | US-40 · [15.4](#154-post-apimoney-requestsrequestidreject) |
 | `GET /api/account` | `200` | US-12 · [16.1](#161-get-apiaccount) |
 | `POST /api/dev/incoming-transfers` | `201` | US-12 · [16.3](#163-post-apidevincoming-transfers) |
+| `POST /api/split-expenses` | `201` | US-30 · [17.2](#172-post-apisplit-expenses) |
+| `GET /api/split-expenses` | `200` | US-31 · [17.3](#173-get-apisplit-expenses) |
+| `GET /api/split-expenses/{splitId}` | `200` | US-31 · [17.4](#174-get-apisplit-expensessplitid) |
+| `POST /api/split-expenses/{splitId}/parts/{userId}/resend` | `201` | US-31 · [17.5](#175-post-apisplit-expensessplitidpartsuseridresend) |
 | `GET /api/xp` | `200` | US-24 · [20.6](#206-get-apixp) |
 | `GET /api/xp/history` | `200` | US-24 · [20.7](#207-get-apixphistory) |
 
@@ -630,6 +635,18 @@ Codis de les sol·licituds (Sprint 2, [apartat 14](#14-sol·licituds-de-diners-u
 
 `RECIPIENT_NOT_FOUND`, `INVALID_AMOUNT` i `AMOUNT_OVER_LIMIT` (amb el límit d'1.000.000,00 €) també surten a `POST /api/money-requests`, i a l'eina de desenvolupament `POST /api/dev/incoming-transfers` ([16.3](#163-post-apidevincoming-transfers)). `INSUFFICIENT_BALANCE` i `TRANSFER_LIMIT_EXCEEDED` també surten en pagar una sol·licitud ([15.3](#153-post-apimoney-requestsrequestidpay)).
 
+Codis de les despeses dividides (Sprint 3, [apartat 17](#17-despeses-dividides-us-30-i-us-31)):
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `INVALID_SHARE` | 422 | Alguna part d'una despesa dividida, o la meva, és `≤ 0` | — |
+| `SHARES_DO_NOT_MATCH` | 422 | Les parts d'una despesa dividida no sumen el total | — |
+| `SPLIT_NOT_FOUND` | 404 | La despesa dividida no existeix o és d'un altre usuari | — |
+| `PART_NOT_FOUND` | 404 | L'usuari no és cap dels participants de la despesa | — |
+| `PART_NOT_RESENDABLE` | 422 | «Tornar a enviar» una part que no està rebutjada ni caducada | — |
+
+`VALIDATION_ERROR`, `RECIPIENT_NOT_FOUND`, `SELF_REQUEST`, `INVALID_AMOUNT`, `AMOUNT_OVER_LIMIT` i `INVALID_CONCEPT` també surten a `POST /api/split-expenses`.
+
 ### Exemples
 
 `INVALID_AMOUNT`:
@@ -857,7 +874,7 @@ Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perqu
 |---|---|---|
 | P133 | [20.1](#201-objecte-xpentry) | `XpEntry` té `id` (`xp-01`…), `amount` (`> 0`), `type` (`gain` o `loss`), `reason` (`first_pot`, `contribution`, `goal_achieved`, `withdrawal` o `budget_month`), `concept` (desat en el moment del canvi) i `date`. Les aportacions automàtiques tenen el `concept` «Aportació automàtica a <nom>». |
 | P134 | [20.2](#202-objecte-xpstatus) | `XpStatus` té `total`, `level`, `nextLevel`, `nextLevelXp`, `remainingXp` i `percentage`. Al nivell 5, els tres del nivell següent són `null` i `percentage` és `100`. |
-| P135 | [20.3](#203-xp-a-les-respostes-de-les-accions) | L'aportació i la retirada afegeixen `xp: { changes, total, level, levelUp }` a la resposta. `changes` va en l'ordre en què han passat els canvis i és buit si no n'hi ha cap. |
+| P135 | [20.3](#203-xp-a-les-respostes-de-les-accions) | L'aportació i la retirada afegeixen `xp` a la resposta: ara `{ changes, total }`, i `level` i `levelUp` amb la T24.1. `changes` va en l'ordre en què han passat els canvis i és buit si no n'hi ha cap. |
 | P136 | [20.8](#208-efecte-sobre-altres-rutes) | `POST /api/pots` respon `{ pot, xp }` en lloc del `Pot` sol. La T23.2 adapta `createPot` del frontend a la mateixa PR. |
 | P137 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | «Primera guardiola» vol dir que l'usuari no en té cap en crear-la, perquè les guardioles no es poden eliminar. |
 | P138 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | El màxim de 3 aportacions amb XP es compta per dia natural de Madrid de la data de l'aportació, amb les automàtiques, i una aportació restada continua comptant. |
@@ -869,6 +886,20 @@ Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perqu
 | P144 | [20.8](#208-efecte-sobre-altres-rutes) | `GET /api/home` guanya `xp`, amb l'`XpStatus`, i `pendingXp`, amb els XP dels pressupostos complerts que encara no s'han avisat, amb la forma de l'`xp` de 20.3. Cada `GET /api/home` els dona una sola vegada. |
 | P145 | [20.11](#2011-fitxer-de-configuració) | El fitxer de configuració dels XP i els nivells és `backend/app/models/xp_rules.py`. |
 | P146 | [20.13](#2013-model-intern) | Seed: l'usuari 1 manté els 120 XP, amb el nivell 2 i un historial que hi quadra, «Primera guardiola» (+50) i 7 aportacions (+10) de fa més de 7 dies (decisió del PO, 29/11); la resta d'usuaris, 0 XP i l'historial buit. |
+
+Propostes de les despeses dividides (T30.1, US-30 i US-31). Comencen a la P98 perquè les P86–P92 són de les sol·licituds rebudes (#357) i les P93–P97, de les dades del compte (#358):
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P98 | [17.1](#171-objecte-splitexpense) | `SplitExpense` amb `id` (`split-01`), `concept`, `total`, `myShare`, `createdAt`, `status`, `people`, `paidCount`, `pendingAmount` i `parts` (`requestId`, `to`, `amount`, `status`). |
+| P99 | [17.2](#172-post-apisplit-expenses) | `POST /api/split-expenses` amb `{ concept, total, myShare, parts }`. La pantalla calcula les parts (també «Parts iguals») i el servidor només comprova que quadren. |
+| P100 | [17.2](#172-post-apisplit-expenses) | Ordre de les validacions: format → `RECIPIENT_NOT_FOUND` → `SELF_REQUEST` → `INVALID_AMOUNT` → `AMOUNT_OVER_LIMIT` → `INVALID_CONCEPT` → `INVALID_SHARE` → `SHARES_DO_NOT_MATCH`. |
+| P101 | [17.2](#172-post-apisplit-expenses) | «Cada part ha de ser més gran que 0» també val per a la meva part: la fila «Jo» és una part. Decisió del PO (26/11, #364). |
+| P102 | [17.3](#173-get-apisplit-expenses) | `GET /api/split-expenses` → `{ items }`, i «Sol·licituds enviades» l'ajunta per data amb `GET /api/money-requests`. |
+| P103 | [17.5](#175-post-apisplit-expensessplitidpartsuseridresend) | «Tornar a enviar» és `POST /api/split-expenses/{splitId}/parts/{userId}/resend`, que crea una sol·licitud nova i respon la `SplitExpense`; si la part no està rebutjada ni caducada, `PART_NOT_RESENDABLE`. |
+| P104 | [17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14) | `GET /api/money-requests` ja no inclou les sol·licituds d'una despesa dividida. |
+| P105 | [17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14) | Cancel·lar una sol·licitud d'una despesa dividida respon `REQUEST_NOT_FOUND`. Decisió del PO (26/11, #364). |
+| P106 | [17.9](#179-model-intern) | `MoneyRequest` té un camp nou `split_id`, i el seed no té cap despesa dividida. |
 
 ---
 
@@ -1445,12 +1476,12 @@ Crea una guardiola (US-17).
 | `target` | integer \| `null` | Opcional. Objectiu en cèntims. Si no s'envia, o val `null`, la guardiola no té objectiu. |
 | `color` | string | Opcional. Un dels valors de [9.1](#91-objecte-pot). Si no s'envia, o val `null`, és `purple`. |
 
-**Resposta `201`:** l'objecte `Pot` creat, sol.
+**Resposta `201`:** `{ pot, xp }`
 
-> Des de la US-23, la resposta és `{ pot, xp }`: crear la primera guardiola dona XP ([20.3](#203-xp-a-les-respostes-de-les-accions) i [20.8](#208-efecte-sobre-altres-rutes)).
+> Fins a la US-23 la resposta era el `Pot` sol. Ara crear una guardiola pot canviar dues coses, la guardiola i els XP ([20.3](#203-xp-a-les-respostes-de-les-accions) i [20.8](#208-efecte-sobre-altres-rutes)).
 
 - La guardiola neix amb `balance: 0`.
-- Es retorna l'objecte sol perquè només hi ha una cosa a retornar, i és exactament el mateix objecte que surt a `GET /api/pots`. La recàrrega i l'aportació retornen un objecte amb diverses claus perquè canvien més d'una cosa (el saldo i el moviment).
+- El `pot` és exactament el mateix objecte que surt a `GET /api/pots`. La recàrrega i l'aportació retornen un objecte amb diverses claus perquè canvien més d'una cosa (el saldo i el moviment).
 
 **Ordre de les validacions.** S'aturen al primer error:
 
@@ -1503,13 +1534,14 @@ Aporta diners del compte principal a una guardiola (US-18).
 |---|---|---|
 | `amount` | integer | Import de l'aportació en cèntims. Obligatori. Enter JSON estricte, com a P5. |
 
-**Resposta `201`:** `{ balance, pot, movement }`
+**Resposta `201`:** `{ balance, pot, movement, xp }`
 
 | Camp | Tipus | Descripció |
 |---|---|---|
 | `balance` | integer | Saldo **nou** del compte principal, en cèntims. |
 | `pot` | `Pot` | La guardiola amb el saldo nou. |
 | `movement` | `Movement` | El moviment que s'ha creat al compte principal. |
+| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els canvis d'XP que ha fet l'aportació i el total nou. |
 
 Amb aquesta resposta, el frontend pot pintar el tic verd «Has aportat X € a <nom>» i actualitzar els dos saldos sense tornar a demanar res.
 
@@ -2113,13 +2145,14 @@ Retira diners d'una guardiola al compte principal (US-19). És l'operació inver
 |---|---|---|
 | `amount` | integer | Import de la retirada en cèntims. Obligatori. Enter JSON estricte, com a P5. |
 
-**Resposta `201`:** `{ balance, pot, movement }`
+**Resposta `201`:** `{ balance, pot, movement, xp }`
 
 | Camp | Tipus | Descripció |
 |---|---|---|
 | `balance` | integer | Saldo **nou** del compte principal, en cèntims. |
 | `pot` | `Pot` | La guardiola amb el saldo nou i el progrés recalculat ([11.1](#111-progrés-de-pot)). |
 | `movement` | `Movement` | El moviment que s'ha creat al compte principal. |
+| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els canvis d'XP que ha fet la retirada i el total nou. |
 
 Amb aquesta resposta, el frontend pinta el tic verd «Has retirat 30,00 € de Vacances» i «Saldo disponible: 3.825,21 € · Vacances: 120,00 €» sense tornar a demanar res.
 
@@ -3074,7 +3107,7 @@ Content-Type: application/json
 
 ### 14.3 `GET /api/money-requests`
 
-Les sol·licituds **enviades** per l'usuari de la sessió (US-15). Les rebudes són de la US-16.
+Les sol·licituds **enviades** per l'usuari de la sessió (US-15), sense les que formen part d'una despesa dividida ([17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14)). Les rebudes són de la US-16.
 
 **Resposta `200`:** `{ items }`, una llista de `MoneyRequest`.
 
@@ -3599,6 +3632,236 @@ Aquest apartat és per al backend. El frontend no en depèn.
 
 ---
 
+## 17. Despeses dividides (US-30 i US-31)
+
+Dividir una despesa en sol·licituds de diners (US-30) i seguir qui ha pagat la seva part (US-31). Tasca: T30.1 (issue #326). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-30.md` i `docs/us/US-31.md`); les proves d'acceptació, a [`docs/proves-despeses.md`](proves-despeses.md).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T30.2 (backend, #327) | [17.1](#171-objecte-splitexpense), [17.2](#172-post-apisplit-expenses), el canvi de [17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14) i el model de [17.9](#179-model-intern) |
+| T30.3 (frontend, #328) | «Dividir una despesa» a «Demanar diners» (`/requests/new`) |
+| T31.1 (backend, #330) | [17.3](#173-get-apisplit-expenses), [17.4](#174-get-apisplit-expensessplitid), [17.5](#175-post-apisplit-expensessplitidpartsuseridresend) i els estats de [17.7](#177-estats) |
+| T31.2 (frontend, #331) | La targeta de la despesa dividida a «Sol·licituds enviades» i el seu detall |
+
+Totes les rutes són **protegides** ([8.2](#82-sessió)). Una despesa dividida és un grup de sol·licituds de diners de l'[apartat 14](#14-sol·licituds-de-diners-us-15), una per participant: cada participant la veu i la paga o la rebutja com qualsevol altra sol·licitud rebuda (US-16, US-39 i US-40). No mou cap diner.
+
+### 17.1 Objecte `SplitExpense`
+
+L'objecte que pinten la targeta de «Sol·licituds enviades» i el detall (US-31), i l'èxit de la US-30. (P98)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `id` | string | Identificador opac amb el format `split-01`. |
+| `concept` | string | El concepte comú de totes les sol·licituds. |
+| `total` | integer | Import total de la despesa, en cèntims, comptant la meva part. |
+| `myShare` | integer | La meva part, en cèntims. No genera cap sol·licitud. |
+| `createdAt` | string | Quan es va dividir, ISO 8601 amb el desplaçament de Madrid. |
+| `status` | `"pending"` \| `"completed"` \| `"closed"` | «Pendent», «Completada» o «Tancada» ([17.7](#177-estats)). |
+| `people` | integer | Persones de la despesa, comptant-me a mi: «Despesa dividida · 4 persones». |
+| `paidCount` | integer | Participants que han pagat: «1 de 3 han pagat». |
+| `pendingAmount` | integer | Suma de les parts `pending`, en cèntims: «Pendent: 30,00 €». Les rebutjades i caducades no hi compten. |
+| `parts` | llista | Una per participant, en l'ordre en què es van afegir. |
+
+Cada element de `parts`:
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `requestId` | string | La sol·licitud **més recent** d'aquell participant: després de «Tornar a enviar», la nova ([17.5](#175-post-apisplit-expensessplitidpartsuseridresend)). |
+| `to` | `UserSummary` | El participant ([13.1](#131-objecte-usersummary)). |
+| `amount` | integer | La seva part, en cèntims. |
+| `status` | `"pending"` \| `"paid"` \| `"rejected"` \| `"expired"` | L'estat de la seva sol·licitud, calculat en llegir ([14.5](#145-caducitat)). |
+
+- El frontend no calcula mai `status`, `paidCount` ni `pendingAmount`: pinta el que rep.
+- `paidCount` i «de 3» es compten sobre els participants; jo no hi compto.
+
+```json
+{
+  "id": "split-01",
+  "concept": "Sopar d'aniversari",
+  "total": 6000,
+  "myShare": 1500,
+  "createdAt": "2026-11-15T21:15:00+01:00",
+  "status": "pending",
+  "people": 4,
+  "paidCount": 0,
+  "pendingAmount": 4500,
+  "parts": [
+    { "requestId": "req-07", "to": { "id": "usr-05", "name": "Izan", "username": "izanfarreny47" }, "amount": 1500, "status": "pending" },
+    { "requestId": "req-08", "to": { "id": "usr-03", "name": "Alicia", "username": "aliciaa415" }, "amount": 1500, "status": "pending" },
+    { "requestId": "req-09", "to": { "id": "usr-08", "name": "Martí", "username": "sudo-itramplay" }, "amount": 1500, "status": "pending" }
+  ]
+}
+```
+
+Els ids de les sol·licituds dels exemples suposen el seed de [15.8](#158-model-intern): la primera sol·licitud nova és `req-07`.
+
+### 17.2 `POST /api/split-expenses`
+
+Divideix una despesa: crea una sol·licitud de diners per a cada participant, amb la seva part i el concepte comú (US-30). (P99, P100)
+
+**Cos de la petició:** `{ concept, total, myShare, parts }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `concept` | string | Obligatori, entre 1 i 140 caràcters després de treure els espais dels extrems, com a [14.2](#142-post-apimoney-requests). |
+| `total` | integer | Import total en cèntims, comptant la meva part. Enter JSON estricte (P5). |
+| `myShare` | integer | La meva part, en cèntims. |
+| `parts` | llista | D'1 a 9 elements `{ toUserId, amount }`, sense repetir cap `toUserId`. |
+
+Les parts les calcula la pantalla i les envia totes, també amb «Parts iguals». La regla de «Parts iguals» és: cada part és `total / persones` arrodonit cap avall, i els cèntims que sobren van a `myShare` (60,00 € entre 4 → 15,00 € cadascú; 100,00 € entre 3 → 33,33 € cada participant i 33,34 € per a mi). El servidor no la torna a aplicar: només comprova que les parts quadren.
+
+**Resposta `201`:** la `SplitExpense` creada ([17.1](#171-objecte-splitexpense)), amb totes les parts `pending`. Amb aquesta resposta, la pantalla mostra «Has enviat 3 sol·licituds» (el nombre de `parts`) i «Pendent de cobrar: 45,00 €» (`pendingAmount`).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format del cos: falta algun camp, no és del tipus de la taula, `parts` és buida, té més de 9 elements o repeteix un `toUserId` → `VALIDATION_ERROR`.
+2. Algun participant no existeix, està pendent de verificar o l'id té un format qualsevol → `RECIPIENT_NOT_FOUND` (`404`).
+3. Algun participant és l'usuari de la sessió → `SELF_REQUEST` (`422`).
+4. `total ≤ 0` → `INVALID_AMOUNT`.
+5. `total > 100000000` (1.000.000,00 €) → `AMOUNT_OVER_LIMIT`.
+6. Concepte buit o de més de 140 caràcters → `INVALID_CONCEPT`.
+7. Alguna part, o `myShare`, és `≤ 0` → `INVALID_SHARE` (`422`, «Cada part ha de ser més gran que 0.»). La fila «Jo» també és una part (P101, decisió del PO).
+8. `myShare` + la suma de `parts` no és `total` → `SHARES_DO_NOT_MATCH` (`422`, «La suma de les parts ha de ser igual al total.»).
+
+Si una validació falla, no es desa res ni s'envia cap avís.
+
+**Regles:**
+
+- **Tot o res.** Es creen la despesa dividida, totes les sol·licituds i tots els avisos, o res (US-30).
+- Cada sol·licitud és com les de [14.2](#142-post-apimoney-requests): `pending`, amb la data de la despesa, el concepte comú i la part del participant, i caduca als 7 dies.
+- Cada participant rep l'avís `money_request` de [14.6](#146-avís-a-la-bústia-simulada): «Usuari demo et demana 15,00 €: Sopar d'aniversari.».
+
+**Petició:**
+
+```http
+POST /api/split-expenses HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "concept": "Sopar d'aniversari",
+  "total": 6000,
+  "myShare": 1500,
+  "parts": [
+    { "toUserId": "usr-05", "amount": 1500 },
+    { "toUserId": "usr-03", "amount": 1500 },
+    { "toUserId": "usr-08", "amount": 1500 }
+  ]
+}
+```
+
+**Resposta `201`:** la despesa dividida de l'exemple de [17.1](#171-objecte-splitexpense).
+
+### 17.3 `GET /api/split-expenses`
+
+Les despeses dividides de l'usuari de la sessió (US-31). (P102)
+
+**Resposta `200`:** `{ items }`, una llista de `SplitExpense`, de la més recent a la més antiga per `createdAt`; si dues coincideixen, primer la creada més tard (P4). Sense paginació, com a [14.3](#143-get-apimoney-requests). Sense cap despesa dividida → `items: []`.
+
+«Sol·licituds enviades» demana aquesta ruta i `GET /api/money-requests` ([14.3](#143-get-apimoney-requests)) i les ajunta per data, la més nova a dalt: les sol·licituds d'una despesa dividida ja no surten soles ([17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14)).
+
+### 17.4 `GET /api/split-expenses/{splitId}`
+
+El detall d'una despesa dividida (US-31).
+
+**Resposta `200`:** la `SplitExpense` ([17.1](#171-objecte-splitexpense)).
+
+**Errors:** la despesa no existeix, és d'un altre usuari o l'id té un format qualsevol → `SPLIT_NOT_FOUND` (`404`). La pantalla mostra «S'ha produït un error inesperat. Torna-ho a provar més tard.» amb «Reintentar» (US-31).
+
+### 17.5 `POST /api/split-expenses/{splitId}/parts/{userId}/resend`
+
+«Tornar a enviar» la part d'un participant que l'ha rebutjada o a qui li ha caducat (US-31). Crea una sol·licitud nova, amb la mateixa part i el mateix concepte. (P103)
+
+**Cos de la petició:** cap. `userId` és l'`id` de l'`UserSummary` del participant (`usr-08`).
+
+**Resposta `201`:** la `SplitExpense` actualitzada, on aquella part ja té el `requestId` nou i `status: "pending"`. La pantalla mostra «Sol·licitud enviada a Martí.».
+
+**Ordre de les validacions:**
+
+1. La despesa no existeix, és d'un altre usuari o l'id té un format qualsevol → `SPLIT_NOT_FOUND` (`404`).
+2. `userId` no és cap dels participants → `PART_NOT_FOUND` (`404`).
+3. La sol·licitud més recent d'aquell participant no és `rejected` ni `expired` → `PART_NOT_RESENDABLE` (`422`, «Només es pot tornar a enviar una part rebutjada o caducada.»).
+
+**Regles:**
+
+- La sol·licitud nova és com les de [14.2](#142-post-apimoney-requests): `pending`, amb la data d'ara, i caduca als 7 dies. Té un id nou.
+- La rebutjada o caducada no canvia d'estat: es queda tal com estava, però el detall ja mostra la nova (US-31).
+- El participant rep l'avís `money_request` de [14.6](#146-avís-a-la-bústia-simulada).
+- La sol·licitud nova i l'avís van junts: tot o res.
+- Dos «Tornar a enviar» alhora de la mateixa part: un respon `201` i l'altre `PART_NOT_RESENDABLE`.
+
+### 17.6 Efecte sobre les sol·licituds de l'apartat 14
+
+- `GET /api/money-requests` ([14.3](#143-get-apimoney-requests)) **ja no inclou** les sol·licituds que formen part d'una despesa dividida: surten dins de la seva `SplitExpense` (US-31). (P104)
+- `POST /api/money-requests/{requestId}/cancel` ([14.4](#144-post-apimoney-requestsrequestidcancel)) amb una sol·licitud d'una despesa dividida respon `REQUEST_NOT_FOUND`, com si no existís: les parts no es poden cancel·lar (US-31), i la pantalla no les mostra soles. (P105, decisió del PO)
+- Per a qui rep la sol·licitud, no canvia res: la veu a «Sol·licituds rebudes» (US-16) i la paga o la rebutja com qualsevol altra (US-39 i US-40).
+
+### 17.7 Estats
+
+L'estat de la despesa es calcula en cada lectura a partir de la sol·licitud més recent de cada participant (US-31):
+
+| `status` | Quan | Etiqueta |
+|---|---|---|
+| `pending` | Alguna part és `pending` | «Pendent» (groc) |
+| `completed` | Totes les parts són `paid` | «Completada» (verd) |
+| `closed` | Cap part és `pending`, i alguna és `rejected` o `expired` | «Tancada» (gris) |
+
+Exemple de la US-31 (60,00 € entre Izan, Alicia, Martí i jo):
+
+| Què passa | `paidCount` | `pendingAmount` | `status` |
+|---|---|---|---|
+| En dividir-la | 0 | 4500 | `pending` |
+| Izan paga | 1 | 3000 | `pending` |
+| Martí la rebutja | 1 | 1500 | `pending` |
+| Alicia paga | 2 | 0 | `closed` |
+| Torno a enviar a Martí | 2 | 1500 | `pending` |
+| Martí paga | 3 | 0 | `completed` |
+
+- `expired` es calcula com a [14.5](#145-caducitat); `status` no es desa mai.
+- Un cop `completed`, no pot tornar enrere: una sol·licitud pagada no canvia més.
+
+### 17.8 Errors
+
+Els codis són a la taula de l'[apartat 5](#taula-de-codis). Els missatges són orientatius: el frontend decideix a partir del `code`.
+
+| `code` | HTTP | Ruta | Quan |
+|---|---|---|---|
+| `VALIDATION_ERROR` | 422 | `POST /api/split-expenses` | Cos mal format, sense parts, més de 9 o amb un participant repetit |
+| `RECIPIENT_NOT_FOUND` | 404 | `POST /api/split-expenses` | Algun participant no existeix o està pendent de verificar |
+| `SELF_REQUEST` | 422 | `POST /api/split-expenses` | Algun participant és l'usuari de la sessió |
+| `INVALID_AMOUNT` | 422 | `POST /api/split-expenses` | `total ≤ 0` |
+| `AMOUNT_OVER_LIMIT` | 422 | `POST /api/split-expenses` | `total > 100000000` |
+| `INVALID_CONCEPT` | 422 | `POST /api/split-expenses` | Concepte buit o de més de 140 caràcters |
+| `INVALID_SHARE` | 422 | `POST /api/split-expenses` | Alguna part o `myShare` és `≤ 0` |
+| `SHARES_DO_NOT_MATCH` | 422 | `POST /api/split-expenses` | Les parts no sumen el total |
+| `SPLIT_NOT_FOUND` | 404 | `GET /api/split-expenses/{splitId}`, `resend` | No existeix o és d'un altre usuari |
+| `PART_NOT_FOUND` | 404 | `resend` | L'usuari no és cap dels participants |
+| `PART_NOT_RESENDABLE` | 422 | `resend` | La part no està rebutjada ni caducada |
+
+Textos de les pantalles de US-30 i US-31, en vermell:
+
+| `code` | Text |
+|---|---|
+| `INVALID_SHARE` | «Cada part ha de ser més gran que 0.» (nou) |
+| `SHARES_DO_NOT_MATCH` | «La suma de les parts ha de ser igual al total.» (nou) |
+| `SPLIT_NOT_FOUND` | «No hem trobat aquesta despesa dividida.» (nou). La pantalla mostra el missatge genèric amb «Reintentar» (US-31) |
+| `PART_NOT_FOUND` | «Aquest usuari no forma part de la despesa.» (nou). La pantalla mostra el missatge genèric |
+| `PART_NOT_RESENDABLE` | «Només es pot tornar a enviar una part rebutjada o caducada.» (nou). La pantalla torna a carregar el detall: la part ja no té «Tornar a enviar» |
+| La resta | Els de [14.7](#147-errors), o «S'ha produït un error inesperat. Torna-ho a provar més tard.» / «No hi ha connexió amb el servidor. Torna-ho a provar.» |
+
+La pantalla ja no deixa enviar una despesa amb parts a 0 o que no quadren («Enviar sol·licituds» desactivat, US-30); el servidor ho torna a comprovar.
+
+### 17.9 Model intern
+
+Aquest apartat és per al backend. El frontend no en depèn.
+
+- **`SplitExpense`**: `id` (`split-01`, d'un comptador), `requester_id`, `concept`, `total`, `my_share`, `created_at`, `seq` (desempat de P4) i la llista ordenada dels participants amb la seva part. (P106)
+- **`MoneyRequest`** ([14.8](#148-model-intern)) té un camp nou, `split_id`: `null` per a les sol·licituds normals, i l'id de la despesa per a les seves. «Tornar a enviar» crea una sol·licitud nova amb el mateix `split_id`; la més recent d'un participant és la de `seq` més gran.
+- **Amb Firestore:** col·lecció `split_expenses`, un document per despesa, i el comptador `next_split_expense_number` al document `counters`. Crear la despesa, les sol·licituds i els avisos va dins d'una **transacció**; «Tornar a enviar», dins d'una altra. En memòria, el mateix codi amb el pany.
+- `POST /api/dev/reset` les esborra: el seed no té cap despesa dividida.
+
+---
+
 ## 20. XP, nivells i historial (US-23 i US-24)
 
 Guanyar i perdre XP amb les accions d'estalvi (US-23), i el nivell, el perfil i l'historial d'XP (US-24). Tasca: T23.1 (issue #303). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-23.md` i `docs/us/US-24.md`); les proves d'acceptació, a [`docs/proves-gamificacio.md`](proves-gamificacio.md).
@@ -3688,6 +3951,8 @@ Exemple, el del mockup `US-24-perfil` (180 XP):
 
 Les tres accions que poden canviar els XP afegeixen la clau `xp` a la resposta, perquè la pantalla pinti els avisos i la celebració sense tornar a demanar res (US-23, criteri 3; US-24, criteri 4). **[PROPOSTA — pendent de validar]** (P135, P136)
 
+> **[T24.1 — pendent]** Ara l'`xp` és només `{ changes, total }`: `level` i `levelUp` **encara no surten** a la resposta. Els afegeix la T24.1, amb els nivells de [20.5](#205-nivells); la taula i els exemples d'aquest apartat els porten ja afegits.
+
 | Ruta | Resposta |
 |---|---|
 | `POST /api/pots` ([9.3](#93-post-apipots)) | `{ pot, xp }`. Abans responia el `Pot` sol: vegeu [20.8](#208-efecte-sobre-altres-rutes). |
@@ -3700,10 +3965,10 @@ L'objecte `xp`:
 |---|---|---|
 | `changes` | `XpEntry[]` | Els canvis d'XP que ha fet aquesta petició, **en l'ordre en què han passat**: l'aportació abans que l'objectiu assolit (US-23, criteri 4). Llista buida si no n'hi ha cap, p. ex. a la quarta aportació del dia. Són les mateixes entrades de l'historial ([20.7](#207-get-apixphistory)), amb els mateixos `id`. |
 | `total` | integer | XP totals després de la petició. |
-| `level` | integer | Nivell després de la petició. |
-| `levelUp` | boolean | `true` si la petició ha fet pujar de nivell. Llavors, després dels avisos, la pantalla mostra la celebració amb `level` i `total` ([20.9](#209-avisos-i-textos-de-les-pantalles)). Si se'n pugen dos de cop, `level` ja és el final (US-24, criteri 4). |
+| `level` | integer | **[T24.1 — pendent]** Nivell després de la petició. |
+| `levelUp` | boolean | **[T24.1 — pendent]** `true` si la petició ha fet pujar de nivell. Llavors, després dels avisos, la pantalla mostra la celebració amb `level` i `total` ([20.9](#209-avisos-i-textos-de-les-pantalles)). Si se'n pugen dos de cop, `level` ja és el final (US-24, criteri 4). |
 
-- La clau `xp` hi és sempre, també quan no canvia res: `changes` buit i `levelUp: false`.
+- La clau `xp` hi és sempre, també quan no canvia res: `changes` buit (i, amb la T24.1, `levelUp: false`).
 - Si la petició acaba en error, els XP no canvien ([20.4](#204-quan-es-guanyen-i-es-perden-xp), tot o res).
 - Cap altra ruta porta `xp` a la resposta d'una acció. Els XP dels pressupostos complerts, que no surten d'una acció, arriben amb el `pendingXp` de `GET /api/home` ([20.8](#208-efecte-sobre-altres-rutes)), que té aquesta mateixa forma.
 
@@ -4008,8 +4273,8 @@ L'«Historial d'XP» (US-24, criteris 7 i 8). (P143)
 ### 20.8 Efecte sobre altres rutes
 
 - **`GET /api/home`** guanya dues claus, i la resposta passa a ser `{ balance, totalSaved, lastMovements, xp, pendingXp }`. (P144)
-  - `xp`: l'objecte `XpStatus` de [20.2](#202-objecte-xpstatus), per a «Nivell X» i «180 / 250 XP» d'Inici (US-24, criteri 5).
-  - `pendingXp`: els XP dels pressupostos complerts que encara no s'han avisat (P141), amb la mateixa forma que l'`xp` de les accions, `{ changes, total, level, levelUp }` ([20.3](#203-xp-a-les-respostes-de-les-accions)). Inici pinta els avisos i la celebració igual que després d'una acció ([20.9](#209-avisos-i-textos-de-les-pantalles)).
+  - `xp` **[T24.1 — pendent]**: l'objecte `XpStatus` de [20.2](#202-objecte-xpstatus), per a «Nivell X» i «180 / 250 XP» d'Inici (US-24, criteri 5).
+  - `pendingXp` **[T24.1 — pendent]**: els XP dels pressupostos complerts que encara no s'han avisat (P141), amb la mateixa forma que l'`xp` de les accions, `{ changes, total, level, levelUp }` ([20.3](#203-xp-a-les-respostes-de-les-accions)). Inici pinta els avisos i la celebració igual que després d'una acció ([20.9](#209-avisos-i-textos-de-les-pantalles)).
     - Cada `GET /api/home` els dona **una sola vegada**: quan surten a una resposta, queden avisats, i el `GET /api/home` següent porta `changes` buit i `levelUp: false`. La clau hi és sempre.
     - Només hi surten entrades `budget_month`, del mes més antic al més recent. Les aportacions automàtiques no s'avisen mai.
     - Si la primera petició del mes nou és la mateixa `GET /api/home`, els XP es donen i s'avisen a la mateixa resposta. Si és una altra ruta (p. ex. `GET /api/movements`), els XP es donen allà, i l'avís espera el `GET /api/home` següent.
