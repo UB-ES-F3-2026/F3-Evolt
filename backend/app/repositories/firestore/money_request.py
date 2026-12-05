@@ -65,6 +65,10 @@ class FirestoreMoneyRequestRepository:
         received = [money_request_from_dict(snapshot.id, snapshot.to_dict()) for snapshot in snapshots]
         return sorted(received, key=MoneyRequest.sort_key, reverse=True)
 
+    def set_status(self, request_id: str, status: str) -> None:
+        """Dins de la transacció de pagar o rebutjar (§15.8): l'escriptura va després de les lectures."""
+        _tx.update(self._requests.document(request_id), {"status": status})
+
     def list_by_split(self, split_id: str) -> list[MoneyRequest]:
         snapshots = _tx.query(self._requests.where(filter=FieldFilter("split_id", "==", split_id)))
         return sorted((money_request_from_dict(s.id, s.to_dict()) for s in snapshots), key=lambda r: r.seq)
