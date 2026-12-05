@@ -160,6 +160,11 @@ export function mockXpStatus(): XpStatusJson {
   }
 }
 
+/** The `pendingXp` of GET /api/home (§20.8). The mock holds no budget_month XP, so it is always the empty answer. */
+export function mockPendingXp(): XpChangesJson {
+  return { changes: [], total, level, levelUp: false }
+}
+
 /** GET /api/xp/history: every entry, newest first (docs/api.md §20.7). */
 export function mockXpHistory(): XpHistoryJson {
   const sorted = [...entries].sort((a, b) => b.at - a.at || b.seq - a.seq)
