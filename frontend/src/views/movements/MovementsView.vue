@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Search, SlidersHorizontal } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -9,12 +8,12 @@ import FormField from '@/components/FormField.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MovementRow from '@/components/MovementRow.vue'
 import { toCategory } from '@/models/movementCategory'
-import { queryText } from '@/router/queryText'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useMovementsViewModel } from '@/viewmodels/movements/useMovementsViewModel'
 
+const props = defineProps<{ from?: string; to?: string; category?: string }>()
+
 // US-34 criterion 5: Anàlisi opens this list with the category and the month pre-filtered.
-const route = useRoute()
 const {
   items,
   isLoading,
@@ -39,9 +38,9 @@ const {
   toggleFilters,
   clearFilters,
 } = useMovementsViewModel(undefined, {
-  dateFrom: queryText(route.query.from) ?? '',
-  dateTo: queryText(route.query.to) ?? '',
-  category: toCategory(queryText(route.query.category)) ?? 'all',
+  dateFrom: props.from ?? '',
+  dateTo: props.to ?? '',
+  category: toCategory(props.category) ?? 'all',
 })
 const { isHidden } = useBalanceVisibility()
 
