@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData
 from app.models import Movement
 
-HOME_KEYS = {"balance", "totalSaved", "lastMovements"}
+HOME_KEYS = {"balance", "totalSaved", "lastMovements", "xp", "pendingXp"}
 MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference"}
 
 
