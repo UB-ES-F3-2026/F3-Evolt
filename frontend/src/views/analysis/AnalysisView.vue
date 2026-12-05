@@ -43,7 +43,7 @@ onMounted(load)
             type="button"
             class="arrow"
             aria-label="Mes anterior"
-            :disabled="!canGoPrevious || isLoading"
+            :disabled="!canGoPrevious"
             @click="previousMonth"
           >
             ‹
@@ -53,7 +53,7 @@ onMounted(load)
             type="button"
             class="arrow"
             aria-label="Mes següent"
-            :disabled="!canGoNext || isLoading"
+            :disabled="!canGoNext"
             @click="nextMonth"
           >
             ›
@@ -66,9 +66,7 @@ onMounted(load)
         </div>
       </section>
 
-      <section v-if="isEmpty" class="card">
-        <EmptyState message="Aquest mes encara no tens despeses." />
-      </section>
+      <EmptyState v-if="isEmpty" message="Aquest mes encara no tens despeses." />
 
       <!-- A future budgets card goes here as its own section (US-35, out of this story). -->
       <section v-else class="card chart">
@@ -178,6 +176,9 @@ onMounted(load)
 .row-top {
   display: flex;
   justify-content: space-between;
+}
+
+.name {
   font-weight: 600;
 }
 
@@ -186,7 +187,7 @@ onMounted(load)
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: #e6ebf4;
+  background: var(--color-border);
 }
 
 .progress > span {
