@@ -40,7 +40,7 @@ export default tseslint.config(
   {
     // App TypeScript and the Vite config use the same TS program.
     // `extraFileExtensions` lets `.vue` imports be resolved by that program.
-    files: ['src/**/*.ts', 'vite.config.ts'],
+    files: ['src/**/*.ts', 'vite.config.ts', 'playwright.config.ts', 'e2e/**/*.ts'],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -54,8 +54,11 @@ export default tseslint.config(
   // Tests additionally get Node globals (`describe`, `it`, `process`, ...).
   { files: ['src/**/*.test.ts'], languageOptions: { globals: { ...globals.node } } },
 
-  // Config files run in Node, not in the browser.
-  { files: ['vite.config.ts', 'eslint.config.js'], languageOptions: { globals: { ...globals.node } } },
+  // Config files and the E2E (Playwright drives the browser from Node) run in Node.
+  {
+    files: ['vite.config.ts', 'eslint.config.js', 'playwright.config.ts', 'e2e/**/*.ts'],
+    languageOptions: { globals: { ...globals.node } },
+  },
 
   {
     // `eslint.config.js` is not part of tsconfig.json, so type-aware rules
