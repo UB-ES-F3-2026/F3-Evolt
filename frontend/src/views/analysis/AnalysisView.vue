@@ -62,7 +62,7 @@ onMounted(load)
         <div v-if="!isEmpty && totalLine" class="total">
           <span class="muted">Total gastat</span>
           <div class="big"><MoneyAmount :cents="totalLine.amount" :hidden="isHidden" /></div>
-          <span class="variation" :class="totalLine.kind">{{ isHidden ? '••••' : totalLine.text }}</span>
+          <span class="variation" :class="totalLine.kind">{{ totalLine.text }}</span>
         </div>
       </section>
 
@@ -84,7 +84,7 @@ onMounted(load)
             <MoneyAmount :cents="row.amount" :hidden="isHidden" />
           </span>
           <span class="progress"><span :style="{ width: row.barWidth + '%' }"></span></span>
-          <span class="subline">{{ isHidden ? '••••' : row.subLine }}</span>
+          <span class="subline">{{ row.subLine }}</span>
         </button>
       </section>
     </template>

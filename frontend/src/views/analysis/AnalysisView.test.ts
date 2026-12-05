@@ -96,18 +96,18 @@ describe('AnalysisView (US-34)', () => {
     expect(view.text()).toContain('Aquest mes encara no tens despeses.')
   })
 
-  it('US-07 · masks every figure when «Amagar imports» is on', async () => {
+  it('US-07 · masks the amounts but keeps the percents and the variation visible when «Amagar imports» is on', async () => {
     const { isHidden, toggle } = useBalanceVisibility()
     toggle()
     try {
       const view = await mountView(analysis)
 
       expect(isHidden.value).toBe(true)
-      // The total and the category amount: no euro figure reaches the screen.
+      // Only the amounts are hidden (PO 2026-12-02): no euro figure reaches the screen.
       expect(plain(view.text())).not.toContain('612,40 €')
-      // The variation and the percent of the row are figures too.
-      expect(plain(view.text())).not.toContain('+8 % respecte a')
-      expect(view.text()).not.toContain('100 %')
+      // The variation and the percent are not amounts: they stay readable.
+      expect(plain(view.text())).toContain('+8 % respecte a')
+      expect(view.text()).toContain('100 %')
       expect(view.findAll('[aria-label="Import ocult"]')).toHaveLength(2)
       expect(view.text()).toContain('••••')
       // Only the figures are masked: the month and the categories stay readable.
