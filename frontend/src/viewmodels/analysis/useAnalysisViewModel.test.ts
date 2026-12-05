@@ -27,9 +27,9 @@ const analysis: MonthAnalysis = {
   total: 61240,
   changePercent: -5,
   categories: [
-    { category: 'food', amount: 23810, percentOfTotal: 39, changePercent: -5 },
-    { category: 'home', amount: 11905, percentOfTotal: 29, changePercent: 0 },
-    { category: 'other', amount: 5953, percentOfTotal: 7, changePercent: null },
+    { category: 'food', amount: 30620, percentOfTotal: 50, changePercent: -5 },
+    { category: 'home', amount: 15310, percentOfTotal: 25, changePercent: 0 },
+    { category: 'other', amount: 15310, percentOfTotal: 25, changePercent: null },
   ],
 }
 
@@ -68,13 +68,13 @@ describe('useAnalysisViewModel (US-34)', () => {
     expect(viewModel.rows.value[0]).toMatchObject({
       category: 'food',
       label: 'Menjar',
-      amount: 23810,
+      amount: 30620,
       barWidth: 100,
-      subLine: `39 % · −5 % respecte a ${monthNameLower(previous)}`,
+      subLine: `50 % · −5 % respecte a ${monthNameLower(previous)}`,
     })
     expect(viewModel.rows.value[1]?.barWidth).toBe(50)
-    expect(viewModel.rows.value[1]?.subLine).toBe(`29 % · igual que a ${monthNameLower(previous)}`)
-    expect(viewModel.rows.value[2]?.subLine).toBe('7 %')
+    expect(viewModel.rows.value[1]?.subLine).toBe(`25 % · igual que a ${monthNameLower(previous)}`)
+    expect(viewModel.rows.value[2]?.subLine).toBe('25 %')
     expect(viewModel.totalLine.value).toEqual({
       amount: 61240,
       text: `−5 % respecte a ${monthNameLower(previous)}`,
@@ -137,10 +137,11 @@ describe('useAnalysisViewModel (US-34)', () => {
     expect(getAnalysis).toHaveBeenLastCalledWith(current)
   })
 
-  it('refuses to step past the flags the API sends', async () => {
+  it('ANP-02 · refuses to step past the flags the API sends', async () => {
+    // The current month blocks «›» and the oldest one blocks «‹»: both flags come from the API.
     vi.mocked(getAnalysis).mockResolvedValue({
       ...analysis,
-      isCurrentMonth: false,
+      isCurrentMonth: true,
       isOldestMonth: true,
     })
     const viewModel = useAnalysisViewModel()
@@ -151,8 +152,9 @@ describe('useAnalysisViewModel (US-34)', () => {
     viewModel.nextMonth()
 
     expect(viewModel.canGoPrevious.value).toBe(false)
-    expect(viewModel.canGoNext.value).toBe(true)
-    expect(getAnalysis).not.toHaveBeenCalledWith(previous)
+    expect(viewModel.canGoNext.value).toBe(false)
+    expect(getAnalysis).not.toHaveBeenCalled()
+    expect(viewModel.month.value).toBe(current)
   })
 
   it('AC5 · a category opens the movements of that month filtered by it', async () => {
