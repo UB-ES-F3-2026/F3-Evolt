@@ -48,6 +48,10 @@ const API_ERROR_CODES = [
   // Split expenses (US-30, docs/api.md §17.8).
   'INVALID_SHARE',
   'SHARES_DO_NOT_MATCH',
+  // Following a split expense (US-31, docs/api.md §17.8).
+  'SPLIT_NOT_FOUND',
+  'PART_NOT_FOUND',
+  'PART_NOT_RESENDABLE',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
