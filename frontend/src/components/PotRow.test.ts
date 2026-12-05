@@ -13,6 +13,10 @@ function pot(overrides: Partial<Pot> = {}): Pot {
     color: 'blue',
     percentage: 15,
     goalStatus: 'in_progress',
+    shared: false,
+    isCreator: true,
+    myContribution: null,
+    members: null,
     ...overrides,
   }
 }
@@ -46,5 +50,24 @@ describe('PotRow', () => {
     expect(row.text()).not.toMatch(/\d+\s?%/)
     expect(row.text()).toContain('Emergències')
     expect(row.find('.balance').text()).toContain('150')
+  })
+
+  it('US-32 criterion 3: a shared pot carries the «Compartida» badge', () => {
+    const row = mount(PotRow, {
+      props: { pot: pot({ shared: true, isCreator: false, myContribution: 0, members: [] }) },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+
+    expect(row.find('.badge-shared').text()).toBe('Compartida')
+    expect(row.text()).toContain('Vacances')
+  })
+
+  it('US-32 criterion 3: a normal pot shows no badge, as before', () => {
+    const row = mount(PotRow, {
+      props: { pot: pot() },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    })
+
+    expect(row.find('.badge-shared').exists()).toBe(false)
   })
 })

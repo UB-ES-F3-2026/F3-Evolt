@@ -8,7 +8,17 @@ import WithdrawCancelledView from './WithdrawCancelledView.vue'
 
 vi.mock('@/viewmodels/pots/useWithdrawCancelledViewModel', () => ({ useWithdrawCancelledViewModel: vi.fn() }))
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 
 function viewModel() {
   return {

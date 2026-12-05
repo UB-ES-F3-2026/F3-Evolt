@@ -6,7 +6,17 @@ import type { Contribution, Pot } from '@/models/pot'
 import type { XpEntry } from '@/models/xp'
 import { useContributeViewModel, type ContributeDependencies } from './useContributeViewModel'
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
 const contributionXp: XpEntry = {
   id: 'xp-09',

@@ -1,9 +1,17 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
-import type { CreatePotRequest, PotCreated } from '@/models/pot'
+import { MAX_POT_MEMBERS, type CreatePotRequest, type PotCreated } from '@/models/pot'
+import type { UserSummary } from '@/models/user'
 import type { XpEntry } from '@/models/xp'
 import { useCreatePotViewModel, type CreatePotDependencies } from './useCreatePotViewModel'
+
+const alicia: UserSummary = { id: 'usr-03', name: 'Alicia', username: 'aliciaa415' }
+const huabin: UserSummary = { id: 'usr-04', name: 'Huabin', username: '123huabin123' }
+const izan: UserSummary = { id: 'usr-05', name: 'Izan', username: 'izanfarreny47' }
+const jiajun: UserSummary = { id: 'usr-06', name: 'Jiajun', username: 'yayuuun' }
+const junhao: UserSummary = { id: 'usr-07', name: 'Junhao', username: 'junhaozhang' }
+const found = [alicia, huabin, izan, jiajun, junhao]
 
 const firstPotXp: XpEntry = {
   id: 'xp-01',
@@ -14,7 +22,17 @@ const firstPotXp: XpEntry = {
   date: '2026-11-03T10:00:00+01:00',
 }
 const created: PotCreated = {
-  pot: { id: 'pot-04', name: 'Viatge', balance: 0, target: 30000, color: 'teal' },
+  pot: {
+    id: 'pot-04',
+    name: 'Viatge',
+    balance: 0,
+    target: 30000,
+    color: 'teal',
+    shared: false,
+    isCreator: true,
+    myContribution: null,
+    members: null,
+  },
   xp: { changes: [firstPotXp], total: 50 },
 }
 
@@ -22,6 +40,8 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
   const dependencies = {
     createPot: vi.fn((_request: CreatePotRequest) => Promise.resolve(created)),
     goToPots: vi.fn(() => Promise.resolve()),
+    searchUsers: vi.fn((_q: string) => Promise.resolve(found)),
+    wait: vi.fn(() => Promise.resolve()),
     showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
     ...overrides,
   }
@@ -31,6 +51,16 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
 async function type(field: { value: string }, text: string): Promise<void> {
   field.value = text
   await nextTick()
+}
+
+/** Types in «Convidar» and lets the 250 ms pause and the answer go by. */
+async function searchFor(
+  viewModel: ReturnType<typeof useCreatePotViewModel>,
+  text: string,
+): Promise<void> {
+  viewModel.query.value = text
+  await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
 describe('useCreatePotViewModel', () => {
@@ -204,5 +234,165 @@ describe('useCreatePotViewModel', () => {
     finish(created)
     await sending
     expect(viewModel.isSubmitting.value).toBe(false)
+  })
+
+  it('sends a shared pot with «shared» and the invited ids, and a normal one with none of those keys', async () => {
+    const { viewModel, dependencies } = setUp()
+    await type(viewModel.name, 'Viatge')
+    await type(viewModel.target, '300')
+    viewModel.color.value = 'teal'
+    viewModel.isShared.value = true
+    viewModel.pick(alicia)
+    viewModel.pick(izan)
+    await nextTick()
+
+    await viewModel.submit()
+
+    expect(dependencies.createPot).toHaveBeenCalledWith({
+      name: 'Viatge',
+      target: 30000,
+      color: 'teal',
+      shared: true,
+      inviteeIds: ['usr-03', 'usr-05'],
+    })
+
+    const normal = setUp()
+    await type(normal.viewModel.name, 'Fons')
+    await normal.viewModel.submit()
+
+    const createPot = normal.dependencies.createPot as Mock<(request: CreatePotRequest) => Promise<PotCreated>>
+    expect(Object.keys(createPot.mock.calls[0][0])).toEqual(['name', 'target', 'color'])
+  })
+
+  it('US-32 / P179: a shared pot with nobody invited keeps «Crear» off and says «Convida almenys una persona.»', async () => {
+    const { viewModel, dependencies } = setUp()
+    await type(viewModel.name, 'Viatge')
+
+    viewModel.isShared.value = true
+    await nextTick()
+
+    expect(viewModel.inviteError.value).toBe('Convida almenys una persona.')
+    expect(viewModel.canSubmit.value).toBe(false)
+    expect(await viewModel.submit()).toBe(false)
+    expect(dependencies.createPot).not.toHaveBeenCalled()
+
+    viewModel.pick(alicia)
+
+    expect(viewModel.inviteError.value).toBeNull()
+    expect(viewModel.canSubmit.value).toBe(true)
+  })
+
+  it('drops the invitees when «Compartida» is turned off, so a normal pot never carries them', async () => {
+    const { viewModel } = setUp()
+    await type(viewModel.name, 'Viatge')
+    viewModel.isShared.value = true
+    await nextTick()
+    viewModel.pick(alicia)
+    await searchFor(viewModel, 'iza')
+
+    viewModel.isShared.value = false
+    await nextTick()
+
+    expect(viewModel.invitees.value).toEqual([])
+    expect(viewModel.query.value).toBe('')
+    expect(viewModel.results.value).toEqual([])
+    expect(viewModel.inviteError.value).toBeNull()
+  })
+
+  it('invites each person once and stops at four, because the fifth member is who creates the pot', async () => {
+    const { viewModel } = setUp()
+    viewModel.isShared.value = true
+    await nextTick()
+
+    viewModel.pick(alicia)
+    viewModel.pick(alicia)
+    expect(viewModel.invitees.value).toEqual([alicia])
+    expect(viewModel.isPicked(alicia.id)).toBe(true)
+
+    viewModel.pick(huabin)
+    viewModel.pick(izan)
+    viewModel.pick(jiajun)
+
+    expect(viewModel.invitees.value).toHaveLength(MAX_POT_MEMBERS - 1)
+    expect(viewModel.isMembersFull.value).toBe(true)
+
+    viewModel.pick(junhao)
+    expect(viewModel.invitees.value.map((user) => user.id)).toEqual(['usr-03', 'usr-04', 'usr-05', 'usr-06'])
+
+    viewModel.removeInvitee(huabin.id)
+    expect(viewModel.isPicked(huabin.id)).toBe(false)
+    expect(viewModel.isMembersFull.value).toBe(false)
+  })
+
+  it('searches after a short pause, and only while the pot is shared', async () => {
+    const { viewModel, dependencies } = setUp()
+
+    await searchFor(viewModel, 'a')
+    expect(dependencies.searchUsers).not.toHaveBeenCalled()
+    expect(viewModel.results.value).toEqual([])
+
+    viewModel.isShared.value = true
+    await nextTick()
+    await searchFor(viewModel, 'izan')
+
+    expect(dependencies.wait).toHaveBeenCalledWith(250)
+    expect(dependencies.searchUsers).toHaveBeenLastCalledWith('izan')
+    expect(viewModel.results.value).toEqual(found)
+    expect(viewModel.hasLoaded.value).toBe(true)
+  })
+
+  it('drops an answer that arrives after a newer one, so the list matches what is typed', async () => {
+    let answerOld: (users: UserSummary[]) => void = () => undefined
+    const searchUsers = vi
+      .fn<(q: string) => Promise<UserSummary[]>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (answerOld = resolve)))
+      .mockImplementationOnce(() => Promise.resolve([huabin]))
+    const { viewModel } = setUp({ searchUsers })
+    viewModel.isShared.value = true
+    await nextTick()
+
+    await searchFor(viewModel, 'a') // its answer never arrives yet
+    await searchFor(viewModel, 'huabin')
+    expect(viewModel.results.value).toEqual([huabin])
+
+    answerOld(found)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(viewModel.results.value).toEqual([huabin])
+  })
+
+  it('shows «Màxim 5 membres» under the invite area when the backend answers TOO_MANY_MEMBERS', async () => {
+    const { viewModel } = setUp({
+      createPot: vi.fn(() => Promise.reject({ code: 'TOO_MANY_MEMBERS', message: 'x' })),
+    })
+    await type(viewModel.name, 'Viatge')
+    viewModel.isShared.value = true
+    viewModel.pick(alicia)
+    await nextTick()
+
+    await viewModel.submit()
+
+    expect(viewModel.inviteError.value).toBe('Màxim 5 membres')
+    expect(viewModel.submitError.value).toBeNull()
+
+    viewModel.pick(huabin)
+    await nextTick()
+    expect(viewModel.inviteError.value).toBeNull()
+  })
+
+  it('shows the generic validation text under the invite area for INVALID_INVITEES (§23.10)', async () => {
+    const { viewModel } = setUp({
+      createPot: vi.fn(() => Promise.reject({ code: 'INVALID_INVITEES', message: 'x' })),
+    })
+    await type(viewModel.name, 'Viatge')
+    viewModel.isShared.value = true
+    viewModel.pick(alicia)
+    await nextTick()
+
+    await viewModel.submit()
+
+    expect(viewModel.inviteError.value).toBe(messageForCode('VALIDATION_ERROR'))
+    expect(viewModel.submitError.value).toBeNull()
+    expect(viewModel.invitees.value).toEqual([alicia])
   })
 })
