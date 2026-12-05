@@ -87,7 +87,14 @@ from app.services.errors import (
 from app.services.notifications import send_pot_invitation, send_pot_invitation_rejected
 from app.services.pot_shares import check_withdrawal_limit, contributed_by, ordered_members
 from app.services.user_search import UserSummary, find_active_user
-from app.services.xp_service import XpResult, apply, plan_contribution, plan_first_pot, plan_withdrawal
+from app.services.xp_service import (
+    XpResult,
+    apply,
+    plan_contribution,
+    plan_first_pot,
+    plan_leave,
+    plan_withdrawal,
+)
 
 # Les rutes síncrones de FastAPI corren en un pool de fils: sense aquest pany, dues
 # aportacions o retirades alhora podrien llegir el mateix saldo, deixar-lo negatiu o
@@ -172,6 +179,7 @@ class LeaveResult:
 
     balance: int
     movement: Movement | None
+    xp: XpResult
 
 
 @dataclass(frozen=True)
@@ -451,12 +459,16 @@ def leave_pot(
     accounts: AccountRepository,
     pots: PotRepository,
     movements: MovementRepository,
+    users: UserRepository,
+    xp_entries: XpRepository,
     now: datetime | None = None,
 ) -> LeaveResult:
     """Un membre surt d'una compartida i recupera el que hi ha aportat (§23.7).
 
     Ordre: POT_NOT_FOUND (no n'és membre) → CREATOR_CANNOT_LEAVE. Si no hi havia aportat
-    res, no es mou cap import. El retorn, l'historial i la baixa, tot o res.
+    res, no es mou cap import ni es resta cap XP. Si en torna, els XP són com els d'una
+    retirada (P186): es resta la seva última aportació amb XP a la guardiola si fa menys
+    de 7 dies. El retorn, l'historial, la baixa i els XP, tot o res.
     """
     with _POT_MONEY_LOCK:
         pot = _visible_pot(user_id, pot_id, pots)
@@ -471,14 +483,17 @@ def leave_pot(
             raise LookupError(f"L'usuari {user_id} no és membre de {pot_id} o no té compte")
 
         out = _MoveOut(user_id, account.id, account.balance, pot, pot.balance, mine, now or now_madrid())
+        xp_plan = plan_leave(user_id, pot, mine, out.date, users, xp_entries)
         undo: list[Callable[[], None]] = []
         try:
             movement = _move_out(out, accounts, pots, movements, undo)[0] if mine > 0 else None
             pots.remove_member(member)
+            undo.append(lambda: pots.restore_member(member))
+            xp = apply(xp_plan, out.date, users, pots, xp_entries, undo)
         except Exception:
             _undo_all(undo)
             raise
-        return LeaveResult(balance=out.previous_balance + mine, movement=movement)
+        return LeaveResult(balance=out.previous_balance + mine, movement=movement, xp=xp)
 
 
 def list_pot_movements(user_id: int, pot_id: str, pots: PotRepository) -> list[PotMovement]:

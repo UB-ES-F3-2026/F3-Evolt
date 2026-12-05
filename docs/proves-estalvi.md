@@ -256,7 +256,7 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 | **GC-21** | Escenari Lisboa | `POST /api/pots/pot-04/leave` com a Izan | `200` amb la resposta de [23.7](api.md#237-post-apipotspotidleave): `balance: 15000` i el moviment «Retirada de Viatge a Lisboa» (`15000`, `income`, `savings`). `pot-04` queda a `30000` (`percentage: 25`), Izan ja no surt a `members` i el seu `GET /api/pots` té `items: []`. L'historial de `pot-04` té una entrada «Retirada» de `15000` (`expense`). |
 | **GC-22** | GC-21 fet | Com a Izan, aportar a `pot-04` i tornar a fer `leave` | `404 POT_NOT_FOUND` totes dues vegades. |
 | **GC-23** | Escenari Lisboa | `leave` de `pot-04` i de `pot-01` com a usuari 1 | `422 CREATOR_CANNOT_LEAVE` totes dues vegades. No canvia res. |
-| **GC-24** | GC-05 fet (Izan és membre i no hi ha aportat res) | `leave` com a Izan | `200` `{ balance: 0, movement: null }`. Cap moviment ni cap entrada nova a l'historial; Izan ja no surt a `members`. |
+| **GC-24** | GC-05 fet (Izan és membre i no hi ha aportat res) | `leave` com a Izan | `200` `{ balance: 0, movement: null, xp: { changes: [], total: 0 } }`. Cap moviment ni cap entrada nova a l'historial; Izan ja no surt a `members`. |
 | **GC-25** | Escenari Lisboa | `leave` com a Martí (pendent) | `404 POT_NOT_FOUND`. |
 | **GC-26** | Escenari Lisboa | Izan recarrega `500` i aporta `500` més a `pot-04`; abans i després, `GET /api/home` de l'usuari 1 | L'usuari 1 té el mateix `balance` i el mateix `totalSaved` abans i després: l'aportació d'un altre membre no canvia els seus números. |
 | **GC-27** | Escenari Lisboa | `GET /api/pots/pot-04/movements` com a Alicia | 3 entrades «Aportació», `income`: `10000`, `15000` i `20000`, de la més recent a la més antiga. Sumen `45000`, el `balance`. |
@@ -264,11 +264,12 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 | **GC-29** | Seed. Test amb `monkeypatch`: falla la segona escriptura d'un convidat | Pas 1 de l'escenari | `500 INTERNAL_ERROR`. No hi ha `pot-04`, cap convidat no té cap invitació i la bústia no té cap missatge nou. |
 | **GC-30** | Escenari Lisboa | Izan retira `15000` i fa `leave` alhora | S'apliquen un darrere l'altre: Izan recupera `15000` en total, mai `30000`, i `pot-04` queda a `30000`. |
 | **GC-31** | GC-07 fet | `POST /api/dev/reset`, i `GET /api/pots` com a usuari 1 i com a Izan | L'usuari 1 té les 3 guardioles del seed; Izan, `{ items: [], invitations: [] }`. |
-| **GC-32** | Quan la US-23 sigui a `develop`. Escenari Lisboa | Alicia recarrega `50000` i `25000` i aporta `75000` a `pot-04` | `pot-04` arriba a `120000`. Alicia guanya +10 i +100 («Objectiu assolit»); l'usuari 1 i Izan no guanyen res. Una aportació posterior d'Izan, després de recarregar, dona +10, però cap objectiu més. |
-| **GC-33** | Quan la US-23 sigui a `develop`. Escenari Lisboa | Izan retira `1000` de `pot-04` | −10 XP a Izan, la seva aportació del pas 4. Els XP de l'usuari 1 i d'Alicia no canvien. |
-| **GC-34** | Quan la US-23 sigui a `develop`. Escenari Lisboa | `leave` com a Izan | La resposta porta `xp` amb un canvi `loss` de `10`, «Retirada de Viatge a Lisboa», i `total: 0`. |
+| **GC-32** | Escenari Lisboa | Alicia recarrega `50000` i `25000` i aporta `75000` a `pot-04` | `pot-04` arriba a `120000`. Alicia guanya +10 i +100 («Objectiu assolit»); l'usuari 1 i Izan no guanyen res. Una aportació posterior d'Izan, després de recarregar, dona +10, però cap objectiu més. |
+| **GC-33** | Escenari Lisboa | Izan retira `1000` de `pot-04` | −10 XP a Izan, la seva aportació del pas 4. Els XP de l'usuari 1 i d'Alicia no canvien. |
+| **GC-34** | Escenari Lisboa | `leave` com a Izan | La resposta porta `xp` amb un canvi `loss` de `10`, «Retirada de Viatge a Lisboa», i `total: 0`. |
 | **GC-35** | Quan la US-21 sigui a `develop`. GC-01 fet | `POST /api/pots/pot-04/auto-contribution` com a usuari 1, i `GET` a la mateixa ruta | `422 AUTO_CONTRIBUTION_NOT_ALLOWED`; el `GET` respon `{ "autoContribution": null }`. |
 | **GC-36** | Test de Firestore (`tests/test_firestore.py`) | Llegir una entrada de `pot_movements` sense `user_id` i una guardiola sense `shared` | L'entrada és de qui va crear la guardiola, i la guardiola té `shared: false`. |
+| **GC-37** | Escenari Lisboa. Izan recarrega `1000`, hi aporta `1000` (+10) i retira `16000`, tot el que ha aportat (−10 de l'última aportació) | `leave` com a Izan | `200` `{ balance: 16000, movement: null, xp: { changes: [], total: 10 } }`: amb `myContribution` a `0` no se li resta res més, tampoc l'aportació del pas 4 (P186, decisió del PO del 5/12). |
 
 ### Pantalla (T32.3)
 
@@ -337,4 +338,4 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 
 Proves que no surten d'un criteri, sinó del contracte: P-12 i P-13 (format del cos), A-10 a A-13 (guardioles inexistents o d'altres usuaris), A-15 (aportar per sobre de l'objectiu), A-20 (els XP de l'aportació), A-21 (límit diari) i A-22 (reinici de dades); RE-10 a RE-13 (format i guardioles d'altres), RE-17 (retirades i aportacions alhora), RE-19 a RE-21 (límit diari, XP i reinici), REP-12 (cancel·lar, decisió del PO a US-19), O-06 (claus del `Pot`) i O-07 (arrodoniment i màxim de 99, decisió del PO).
 
-Proves de la US-32 que no surten d'un criteri, sinó del contracte: GC-09 i GC-25 (convidats pendents, P181), GC-14 (guardioles normals, P177), GC-31 (reinici de dades), GC-35 (aportació automàtica, P187) i GC-36 (documents de Firestore d'abans).
+Proves de la US-32 que no surten d'un criteri, sinó del contracte: GC-09 i GC-25 (convidats pendents, P181), GC-14 (guardioles normals, P177), GC-31 (reinici de dades), GC-35 (aportació automàtica, P187), GC-36 (documents de Firestore d'abans) i GC-37 (abandonar sense res aportat, P186).

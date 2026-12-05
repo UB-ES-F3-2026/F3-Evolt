@@ -196,6 +196,23 @@ def plan_withdrawal(
     return XpPlan(user_id=user_id, total_before=total, changes=(change,))
 
 
+def plan_leave(
+    user_id: int,
+    pot: Pot,
+    returned: int,
+    date: datetime,
+    users: UserRepository,
+    xp_entries: XpRepository,
+) -> XpPlan:
+    """Abandonar compta com una retirada del que torna (P186, decisió del PO del 5/12).
+
+    Si no torna res (`myContribution` a 0), no resta cap XP: una retirada de 0 € no existeix.
+    """
+    if returned <= 0:
+        return XpPlan(user_id=user_id, total_before=_total(user_id, users))
+    return plan_withdrawal(user_id, pot, date, users, xp_entries)
+
+
 def apply(
     plan: XpPlan,
     date: datetime,
