@@ -304,15 +304,18 @@ function weekdayLabel(day: number): string | undefined {
 
 /**
  * The line under the auto contribution card (docs/api.md §19.1). US-21 paints two states:
- * «El dia 1 · propera: 1 de des.» while active and «Objectiu assolit» when the goal paused it.
+ * «Els dimecres · propera: 3 de des.» (weekly) or «El dia 1 · propera: 1 de des.» (monthly)
+ * while active, and «Objectiu assolit» when the goal paused it.
  * A pause by the person belongs to US-41 (T41.2), so until that story it paints no line at all.
- * A monthly day is a number; a weekly one is the weekday name. `nextDate` is null while
- * paused, so only a running schedule announces its next contribution.
+ * A weekly plan names its weekday in plural (P-Q1); a monthly day is a number, and so is a
+ * day outside the weekdays. `nextDate` is null while paused, so only a running schedule
+ * announces its next contribution.
  */
 export function autoContributionSubtitle(ac: AutoContribution): string {
   if (ac.status !== 'active') return ac.pausedReason === 'goal_achieved' ? 'Objectiu assolit' : ''
-  // An unknown server value is not a weekday: the number itself instead of «El dia undefined».
-  const dayLabel = ac.frequency === 'weekly' ? (weekdayLabel(ac.day) ?? String(ac.day)) : String(ac.day)
-  const base = `El dia ${dayLabel}`
+  // A weekly plan reads «Els dimecres»; an unknown server value is not a weekday, so a
+  // number outside 1–7 keeps «El dia 8» instead of «Els undefined».
+  const weekday = ac.frequency === 'weekly' ? weekdayLabel(ac.day) : undefined
+  const base = weekday === undefined ? `El dia ${ac.day}` : `Els ${weekday}`
   return ac.nextDate !== null ? `${base} · propera: ${formatDay(ac.nextDate)}` : base
 }

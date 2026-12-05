@@ -173,10 +173,16 @@ describe('autoContributionSubtitle', () => {
     expect(autoContributionSubtitle(autoContribution())).toBe('El dia 1 · propera: 1 de des.')
   })
 
-  it('names the weekday of an active weekly contribution', () => {
+  it('names the weekday in plural of an active weekly contribution (P-Q1)', () => {
     const ac = autoContribution({ frequency: 'weekly', day: 3, nextDate: '2026-12-03T00:00:00+01:00' })
 
-    expect(autoContributionSubtitle(ac)).toBe('El dia dimecres · propera: 3 de des.')
+    expect(autoContributionSubtitle(ac)).toBe('Els dimecres · propera: 3 de des.')
+  })
+
+  it('reads a Monday plan in plural with its next date (P-Q1)', () => {
+    const ac = autoContribution({ frequency: 'weekly', day: 1, nextDate: '2026-12-07T00:00:00+01:00' })
+
+    expect(autoContributionSubtitle(ac)).toBe('Els dilluns · propera: 7 de des.')
   })
 
   it('prints the number of a weekly day outside the weekdays instead of «undefined»', () => {
