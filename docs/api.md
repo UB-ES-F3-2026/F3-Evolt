@@ -3200,8 +3200,8 @@ Les xifres de «Enviar» i «Confirmar» d'un pagament en divisa, calculades pel
 | `eurAmount` | integer | L'import en euros ([21.1](#211-origen-dun-pagament-en-divisa)), en cèntims. És el que compta per al límit diari ([21.5](#215-límit-diari-en-euros)). |
 | `source` | `"subaccount"` \| `"main"` \| `null` | L'origen que toca: `"subaccount"` si el subcompte en té prou; si no, `"main"` si el compte en euros té prou per al `charge`; si no, `null` («No tens prou saldo.», US-42 criteri 2). |
 | `subaccountBalance` | integer | El saldo del subcompte de la divisa, per a «Saldo en USD: 109,61 $» (US-28, criteri 2). |
-| `commission` | integer | La comissió si es paga des dels euros, en cèntims. `0` si el premium no passa el límit. |
-| `charge` | integer | `eurAmount + commission`: el «Se't descomptaran» de la US-42. |
+| `commission` | integer | La comissió si es paga des dels euros, en cèntims. `0` si el premium no passa el límit. `0` si `source` és `"subaccount"`. |
+| `charge` | integer | `eurAmount + commission`: el «Se't descomptaran» de la US-42. La comissió és `0` si `source` és `"subaccount"`. |
 | `premium` | objecte \| `null` | `null` per al client estàndard. Per al premium, `{ monthlyLimit, remainingThisMonth, overLimit }` de [21.7](#217-límit-mensual-sense-comissió-del-client-premium), calculat com si es pagués des dels euros. |
 
 - La pantalla de la US-28 (sense la US-42) mostra «No tens prou saldo en USD.» sempre que `source` no sigui `"subaccount"`. Amb la US-42, només quan és `null` mostra «No tens prou saldo.».
