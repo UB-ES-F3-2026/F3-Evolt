@@ -59,8 +59,8 @@ onMounted(() => {
           Total estalviat a guardioles:
           <MoneyAmount class="saved-amount" :cents="totalSaved" :hidden="isHidden" />
         </p>
-        <!-- US-24, criterion 5: under the balance, tappable to «Perfil». Hidden without
-             the `xp` of GET /api/home, which arrives with T24.1 (backend #307). -->
+        <!-- US-24, criterion 5: under the balance, tappable to «Perfil». Hidden only while
+             the summary has not loaded (`xp` is `null` before the first answer). -->
         <template v-if="xp">
           <router-link :to="{ name: 'profile' }" class="level-row">
             <span class="level-name">Nivell {{ xp.level }}</span>
