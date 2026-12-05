@@ -1,8 +1,9 @@
 /**
  * GET /api/analysis for the mocks (US-34, docs/api.md §18.5): the current month and
  * the 5 before it, with the same `VALIDATION_ERROR` out of that range as the backend.
- * The months are canned because the mock movements carry no expense category until
- * T33.3 classifies them; the numbers are the ones of the mockups US-34-analisi/buit.
+ * The canned amounts are the ones of the mockups US-34-analisi/buit; each
+ * `changePercent` is derived from the previous month's canned amount, so the
+ * sub-lines never contradict the bars.
  */
 
 import type { AnalysisCategoryJson, AnalysisJson } from '@/models/analysis'

@@ -58,11 +58,17 @@ describe('mockAnalysis (docs/api.md §18.5)', () => {
 
   it('varies each category against the same category one month older', () => {
     const oneBack = mockAnalysis(monthsBefore(current, 1))
+    const now = mockAnalysis(current)
 
     expect(oneBack.categories.find((category) => category.category === 'home')?.changePercent).toBe(-40)
     expect(oneBack.categories.find((category) => category.category === 'food')?.changePercent).toBe(109)
     expect(oneBack.categories.find((category) => category.category === 'leisure')?.changePercent).toBeNull()
     expect(oneBack.categories.find((category) => category.category === 'transport')?.changePercent).toBeNull()
+    // Offset 0 against offset 1: `other` has no month-older amount to vary against.
+    expect(now.categories.find((category) => category.category === 'leisure')?.changePercent).toBe(34)
+    expect(now.categories.find((category) => category.category === 'food')?.changePercent).toBe(-5)
+    expect(now.categories.find((category) => category.category === 'other')?.changePercent).toBeNull()
+    expect(now.changePercent).toBe(8)
   })
 
   it('AC6 · four and five months back are the empty state', () => {
