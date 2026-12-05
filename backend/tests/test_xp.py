@@ -1,7 +1,8 @@
 """Tests de la T23.2: XP per les accions d'estalvi (docs/api.md §20.1, §20.3, §20.4, §20.11 i §20.13).
 
 Proves XP-01 a XP-22 i XP-24 de docs/proves-gamificacio.md. XP-21 i XP-25 fan servir
-`GET /api/xp`, que és de la T24.1, i XP-23 necessita l'aportació automàtica (US-21).
+`GET /api/xp`, que és de la T24.1, i XP-23 és a test_auto_contribution.py, amb
+l'aportació automàtica (US-21).
 
 Els tests de l'API corren amb el rellotge real, perquè també passin amb Firestore: les
 entrades d'XP del seed són de fa 10 dies o més, així que avui es comporten com a T0.
@@ -166,7 +167,9 @@ def test_xp06_the_day_is_counted_in_madrid_time() -> None:
     for _ in range(3):
         contribute(DEMO_USER_ID, "pot-01", 100, *repositories, *_auto(seed), now=late)
 
-    result = contribute(DEMO_USER_ID, "pot-01", 100, *repositories, *_auto(seed), now=datetime(2026, 11, 4, 0, 30, tzinfo=MADRID_TZ))
+    result = contribute(
+        DEMO_USER_ID, "pot-01", 100, *repositories, *_auto(seed), now=datetime(2026, 11, 4, 0, 30, tzinfo=MADRID_TZ)
+    )
 
     assert [entry.amount for entry in result.xp.changes] == [10]
     assert result.xp.total == 160
