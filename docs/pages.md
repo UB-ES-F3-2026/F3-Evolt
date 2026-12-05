@@ -46,6 +46,7 @@ Full page map (all 29 routes):
 | `/pots/:potId/contribute` | `contribute` | `views/pots/ContributeView.vue` | `viewmodels/pots/useContributeViewModel.ts` |
 | `/pots/:potId/withdraw` | `withdraw` | `views/pots/WithdrawView.vue` | `viewmodels/pots/useWithdrawViewModel.ts` |
 | `/pots/:potId/withdraw/cancelled` | `withdraw-cancelled` | `views/pots/WithdrawCancelledView.vue` | `viewmodels/pots/useWithdrawCancelledViewModel.ts` |
+| `/pots/:potId/auto-contribution` | `auto-contribution` | `views/pots/AutoContributionView.vue` | `viewmodels/pots/useAutoContributionViewModel.ts` |
 
 ## Payments
 
