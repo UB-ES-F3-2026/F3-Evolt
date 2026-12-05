@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 28 routes):
+Full page map (all 29 routes):
 
 ## Home
 
@@ -62,6 +62,7 @@ Full page map (all 28 routes):
 | `/requests` | `money-requests` | `views/requests/MoneyRequestsView.vue` | `viewmodels/requests/useMoneyRequestsViewModel.ts` |
 | `/requests/new` | `new-money-request` | `views/requests/NewMoneyRequestView.vue` | `viewmodels/requests/useNewMoneyRequestViewModel.ts`, `viewmodels/requests/useSplitExpenseViewModel.ts` (US-30) |
 | `/requests/received` | `received-money-requests` | `views/requests/ReceivedMoneyRequestsView.vue` | `viewmodels/requests/useReceivedMoneyRequestsViewModel.ts` |
+| `/requests/received/:requestId/pay` | `pay-money-request` | `views/requests/PayMoneyRequestView.vue` | `viewmodels/requests/usePayMoneyRequestViewModel.ts` (US-39) |
 
 ## Account
 
