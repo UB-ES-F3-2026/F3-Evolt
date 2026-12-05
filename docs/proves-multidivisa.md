@@ -210,7 +210,7 @@ Proves de la T28.1 (issue #310), escrites a partir de `docs/us/US-28.md`, `US-42
 
 | Id | Situació inicial | Acció | Resultat esperat |
 |---|---|---|---|
-| **PD-01** | CV-01 fet | `GET /api/transfers/quote?currency=USD&amount=2000` | `200` `{ currency: "USD", amount: 2000, rateBps: 9123, eurAmount: 1825, source: "subaccount", subaccountBalance: 10961, commission: 50, charge: 1875, premium: null }`. |
+| **PD-01** | CV-01 fet | `GET /api/transfers/quote?currency=USD&amount=2000` | `200` `{ currency: "USD", amount: 2000, rateBps: 9123, eurAmount: 1825, source: "subaccount", subaccountBalance: 10961, commission: 0, charge: 1825, premium: null }`. |
 | **PD-02** | CV-01 fet | `POST /api/transfers` amb `{ toUserId: "usr-05", amount: 2000, concept: "Entrades del concert", currency: "USD", source: "subaccount" }` | `201` `{ balance: 369371, movement: null, recipient: { id: "usr-05", name: "Izan", username: "izanfarreny47" }, from: { id: "sub-01", currency: "USD", balance: 8961, isMain: false, rateBps: 9123 } }`. El compte principal no canvia. |
 | **PD-03** | PD-02 fet | `GET /api/subaccounts/sub-01/movements` | Dues entrades. La primera: `amount: 2000`, «Entrades del concert», `type: "expense"`, `counterparty: "Izan"`. La segona, `smov-01`, és la del canvi, amb `counterparty: null`. |
 | **PD-04** | PD-02 fet | Com a Izan, `GET /api/home` | `balance: 1825`. El primer moviment: `income`, `1825`, «Entrades del concert», `counterparty: "Usuari demo"`, `fx: { currency: "USD", amount: 2000, rateBps: 9123 }`, `commission: null`. |
