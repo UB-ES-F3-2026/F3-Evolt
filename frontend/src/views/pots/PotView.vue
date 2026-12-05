@@ -61,7 +61,7 @@ onMounted(load)
       </section>
 
       <!-- Its own card under the actions, as the US-21 mockups draw it. -->
-      <AutoContributionCard :pot-id="pot.id" :auto-contribution="autoContribution" />
+      <AutoContributionCard :pot-id="pot.id" :auto-contribution="autoContribution" :hidden="isHidden" />
 
       <section class="card">
         <h2 class="label">Historial</h2>

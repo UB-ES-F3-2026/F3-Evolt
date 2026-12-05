@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import { autoContributionSubtitle, type AutoContribution } from '@/models/pot'
-import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 
-defineProps<{
-  potId: string
-  /** The pot's plan, or null while none is scheduled (docs/api.md §19.1). */
-  autoContribution: AutoContribution | null
-}>()
-
-// The amount is painted on the card, so it hides with every other amount (T07.10).
-const { isHidden } = useBalanceVisibility()
+withDefaults(
+  defineProps<{
+    potId: string
+    /** The pot's plan, or null while none is scheduled (docs/api.md §19.1). */
+    autoContribution: AutoContribution | null
+    /** Masks the amount, like every other amount (T07.10). */
+    hidden?: boolean
+  }>(),
+  { hidden: false },
+)
 </script>
 
 <template>
@@ -33,7 +34,7 @@ const { isHidden } = useBalanceVisibility()
     <span class="card-title">Aportació automàtica</span>
     <div class="row">
       <div class="left">
-        <span class="line"><MoneyAmount :cents="autoContribution.amount" :hidden="isHidden" /> cada {{ autoContribution.frequency === 'weekly' ? 'setmana' : 'mes' }}</span>
+        <span class="line"><MoneyAmount :cents="autoContribution.amount" :hidden="hidden" /> cada {{ autoContribution.frequency === 'weekly' ? 'setmana' : 'mes' }}</span>
         <span class="sub">{{ autoContributionSubtitle(autoContribution) }}</span>
       </div>
       <span class="badge" :class="autoContribution.status">
