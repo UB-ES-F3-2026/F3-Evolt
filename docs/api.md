@@ -885,25 +885,6 @@ Propostes de les dades del compte (T12.1, US-12). Comencen a la P93 perquè les 
 | P95 | [16.1](#161-get-apiaccount) | El BIC és `EVOLESB1XXX` per a tothom (decisió D, 24/11). |
 | P96 | [16.3](#163-post-apidevincoming-transfers) | La transferència d'un altre banc es simula amb `POST /api/dev/incoming-transfers` `{ iban, amount, payer }`, només amb les rutes de desenvolupament actives. Crea un moviment «Transferència rebuda · <ordenant>» i l'avís `incoming_transfer`. Al desplegament no existeix. Decisió del PO (26/11, #358): la demo es fa a preproducció si la TR06.5 hi activa les rutes de desenvolupament, i si no, en local; a producció, mai. |
 | P97 | [16.3](#163-post-apidevincoming-transfers) | Ordre de les validacions: format → `RECIPIENT_NOT_FOUND` (IBAN que no és de cap usuari actiu) → `INVALID_AMOUNT` → `AMOUNT_OVER_LIMIT` (més d'1.000.000,00 €). |
-Propostes de categories, anàlisi i pressupostos (T33.1, US-33 a US-35). Comencen a la P107 perquè les P86–P106 són dels contractes de la T16.1, la T12.1 i la T30.1:
-
-| # | Apartat | Proposta |
-|---|---|---|
-| P107 | [18.1](#181-categories) | Identificadors de les categories: `food`, `transport`, `shopping`, `home`, `leisure` i `other`, sempre en aquest ordre. El nom (Menjar, Transport, Compres, Casa, Oci i Altres) el posa la pantalla. |
-| P108 | [18.1](#181-categories) | Tenen categoria les despeses (`type: "expense"`), excepte les aportacions a guardioles (`icon: "savings"`) i els canvis de divises (`kind` intern `"exchange"`); la resta, `category: null`. Un canvi de divises no és una despesa: els diners passen a un subcompte propi, com en una aportació (decisió del PO, 29/11). |
-| P109 | [18.2](#182-camp-nou-category-de-movement) | Les paraules clau es comparen amb les paraules senceres del concepte, sense majúscules ni accents (decisió del PO, 29/11), i les categories es miren en l'ordre de la P107: guanya la primera. |
-| P110 | [18.3](#183-post-apimovementsmovementidcategory) | Canvi a mà amb `POST /api/movements/{movementId}/category` i `{ category }`, que respon `200` amb el moviment. Ordre: format → `MOVEMENT_NOT_FOUND` → `CATEGORY_NOT_ALLOWED` (`422`, codi nou). Es desa com a triada a mà encara que coincideixi amb l'automàtica, i no es pot tornar a l'automàtica. |
-| P111 | [18.4](#184-filtre-category-a-get-apimovements) | Filtre `category` a `GET /api/movements`. Un valor que no és de la llista és `VALIDATION_ERROR`. |
-| P112 | [18.5](#185-get-apianalysis) | L'anàlisi és `GET /api/analysis?month=YYYY-MM` i respon `{ month, previousMonth, isCurrentMonth, isOldestMonth, total, changePercent, categories }`. |
-| P113 | [18.5](#185-get-apianalysis) | Arrodoniment mig cap amunt amb enters, també a les baixades (−2,5 % → −3 %). `changePercent: null` si el mes anterior no té despeses. Si dues categories han gastat el mateix, van en l'ordre de la P107. Amb el `changePercent` d'una categoria a `null`, la pantalla no en mostra la variació (decisió del PO, 29/11). |
-| P114 | [18.5](#185-get-apianalysis), [18.6](#186-objecte-budget-i-get-apibudgets) | Un `month` mal format, futur o més antic que el cinquè mes anterior és `VALIDATION_ERROR`, sense codi propi. |
-| P115 | [18.6](#186-objecte-budget-i-get-apibudgets), [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) | Pressupostos a `GET /api/budgets?month=` (sempre les 6 categories, també «Altres», en l'ordre de la història: decisió del PO, 29/11), `POST /api/budgets/{category}` amb `{ amount }`, sense màxim, i `POST /api/budgets/{category}/delete`, que respon `200` encara que no n'hi hagi cap. |
-| P116 | [18.6](#186-objecte-budget-i-get-apibudgets) | Un pressupost nou o canviat val per a tot el mes actual i els següents; els mesos anteriors conserven el seu. |
-| P117 | [18.6](#186-objecte-budget-i-get-apibudgets) | El `percent` del pressupost es trunca, i el `level` es calcula amb els imports exactes: `warning` del 80 % al 100 % inclòs, i `exceeded` per sobre. |
-| P118 | [18.8](#188-avisos-de-pressupost) | Avisos `budget_warning` i `budget_exceeded` a la bústia, que es miren després de cada despesa nova o canvi de categoria del mes actual. Si una despesa passa els dos llindars de cop, només surt `budget_exceeded`. Posar o canviar un pressupost no n'envia cap. |
-| P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. L'avís surt a dalt d'Inici amb el `pendingXp` de `GET /api/home` del contracte dels XP (T23.1), i no va a la bústia (decisió del PO, 29/11). |
-| P120 | [18.12](#1812-model-intern) | El seed no té categories triades a mà ni pressupostos. |
-
 Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perquè les P86–P106 són de les sol·licituds rebudes, les dades del compte i les despeses dividides (#357, #358 i T30.1), les P107–P120, de les categories (T33.1), i les P121–P132, de l'aportació automàtica (T21.1):
 
 | # | Apartat | Proposta |
@@ -936,6 +917,25 @@ Propostes de les despeses dividides (T30.1, US-30 i US-31). Comencen a la P98 pe
 | P104 | [17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14) | `GET /api/money-requests` ja no inclou les sol·licituds d'una despesa dividida. |
 | P105 | [17.6](#176-efecte-sobre-les-sol·licituds-de-lapartat-14) | Cancel·lar una sol·licitud d'una despesa dividida respon `REQUEST_NOT_FOUND`. Decisió del PO (26/11, #364). |
 | P106 | [17.9](#179-model-intern) | `MoneyRequest` té un camp nou `split_id`, i el seed no té cap despesa dividida. |
+
+Propostes de categories, anàlisi i pressupostos (T33.1, US-33 a US-35). Comencen a la P107 perquè les P86–P106 són dels contractes de la T16.1, la T12.1 i la T30.1:
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P107 | [18.1](#181-categories) | Identificadors de les categories: `food`, `transport`, `shopping`, `home`, `leisure` i `other`, sempre en aquest ordre. El nom (Menjar, Transport, Compres, Casa, Oci i Altres) el posa la pantalla. |
+| P108 | [18.1](#181-categories) | Tenen categoria les despeses (`type: "expense"`), excepte les aportacions a guardioles (`icon: "savings"`) i els canvis de divises (`kind` intern `"exchange"`); la resta, `category: null`. Un canvi de divises no és una despesa: els diners passen a un subcompte propi, com en una aportació (decisió del PO, 29/11). |
+| P109 | [18.2](#182-camp-nou-category-de-movement) | Les paraules clau es comparen amb les paraules senceres del concepte, sense majúscules ni accents (decisió del PO, 29/11), i les categories es miren en l'ordre de la P107: guanya la primera. |
+| P110 | [18.3](#183-post-apimovementsmovementidcategory) | Canvi a mà amb `POST /api/movements/{movementId}/category` i `{ category }`, que respon `200` amb el moviment. Ordre: format → `MOVEMENT_NOT_FOUND` → `CATEGORY_NOT_ALLOWED` (`422`, codi nou). Es desa com a triada a mà encara que coincideixi amb l'automàtica, i no es pot tornar a l'automàtica. |
+| P111 | [18.4](#184-filtre-category-a-get-apimovements) | Filtre `category` a `GET /api/movements`. Un valor que no és de la llista és `VALIDATION_ERROR`. |
+| P112 | [18.5](#185-get-apianalysis) | L'anàlisi és `GET /api/analysis?month=YYYY-MM` i respon `{ month, previousMonth, isCurrentMonth, isOldestMonth, total, changePercent, categories }`. |
+| P113 | [18.5](#185-get-apianalysis) | Arrodoniment mig cap amunt amb enters, també a les baixades (−2,5 % → −3 %). `changePercent: null` si el mes anterior no té despeses. Si dues categories han gastat el mateix, van en l'ordre de la P107. Amb el `changePercent` d'una categoria a `null`, la pantalla no en mostra la variació (decisió del PO, 29/11). |
+| P114 | [18.5](#185-get-apianalysis), [18.6](#186-objecte-budget-i-get-apibudgets) | Un `month` mal format, futur o més antic que el cinquè mes anterior és `VALIDATION_ERROR`, sense codi propi. |
+| P115 | [18.6](#186-objecte-budget-i-get-apibudgets), [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) | Pressupostos a `GET /api/budgets?month=` (sempre les 6 categories, també «Altres», en l'ordre de la història: decisió del PO, 29/11), `POST /api/budgets/{category}` amb `{ amount }`, sense màxim, i `POST /api/budgets/{category}/delete`, que respon `200` encara que no n'hi hagi cap. |
+| P116 | [18.6](#186-objecte-budget-i-get-apibudgets) | Un pressupost nou o canviat val per a tot el mes actual i els següents; els mesos anteriors conserven el seu. |
+| P117 | [18.6](#186-objecte-budget-i-get-apibudgets) | El `percent` del pressupost es trunca, i el `level` es calcula amb els imports exactes: `warning` del 80 % al 100 % inclòs, i `exceeded` per sobre. |
+| P118 | [18.8](#188-avisos-de-pressupost) | Avisos `budget_warning` i `budget_exceeded` a la bústia, que es miren després de cada despesa nova o canvi de categoria del mes actual. Si una despesa passa els dos llindars de cop, només surt `budget_exceeded`. Posar o canviar un pressupost no n'envia cap. |
+| P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. L'avís surt a dalt d'Inici amb el `pendingXp` de `GET /api/home` del contracte dels XP (T23.1), i no va a la bústia (decisió del PO, 29/11). |
+| P120 | [18.12](#1812-model-intern) | El seed no té categories triades a mà ni pressupostos. |
 
 ---
 
