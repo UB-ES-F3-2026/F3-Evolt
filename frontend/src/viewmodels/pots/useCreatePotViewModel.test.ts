@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { CreatePotRequest, PotCreated } from '@/models/pot'
-import type { XpEntry } from '@/models/xp'
+import type { XpChanges, XpEntry } from '@/models/xp'
 import { useCreatePotViewModel, type CreatePotDependencies } from './useCreatePotViewModel'
 
 const firstPotXp: XpEntry = {
@@ -15,7 +15,7 @@ const firstPotXp: XpEntry = {
 }
 const created: PotCreated = {
   pot: { id: 'pot-04', name: 'Viatge', balance: 0, target: 30000, color: 'teal' },
-  xp: { changes: [firstPotXp], total: 50 },
+  xp: { changes: [firstPotXp], total: 50, level: 1, levelUp: false },
 }
 
 function setUp(overrides: Partial<CreatePotDependencies> = {}) {
@@ -23,6 +23,7 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
     createPot: vi.fn((_request: CreatePotRequest) => Promise.resolve(created)),
     goToPots: vi.fn(() => Promise.resolve()),
     showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
+    showLevelUp: vi.fn((_answer: XpChanges) => undefined),
     ...overrides,
   }
   return { viewModel: useCreatePotViewModel(dependencies), dependencies }
@@ -119,9 +120,22 @@ describe('useCreatePotViewModel', () => {
     expect(calls).toEqual(['goToPots', 'showXpNotices'])
   })
 
+  it('US-24, criterion 4: queues the level-up celebration with the level and the total of the answer', async () => {
+    const leveled: PotCreated = {
+      ...created,
+      xp: { changes: [firstPotXp], total: 160, level: 2, levelUp: true },
+    }
+    const { viewModel, dependencies } = setUp({ createPot: vi.fn(() => Promise.resolve(leveled)) })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showLevelUp).toHaveBeenCalledWith(leveled.xp)
+  })
+
   it('XPP-01: a user who already had pots gets an empty list of notices', async () => {
     const { viewModel, dependencies } = setUp({
-      createPot: vi.fn(() => Promise.resolve({ ...created, xp: { changes: [], total: 120 } })),
+      createPot: vi.fn(() => Promise.resolve({ ...created, xp: { changes: [], total: 120, level: 2, levelUp: false } })),
     })
     await type(viewModel.name, 'Viatge')
 

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { fromApiXpChanges, xpNoticeText, type XpEntry, type XpEntryJson } from './xp'
+import {
+  fromApiXpChanges,
+  fromApiXpHistory,
+  fromApiXpStatus,
+  xpNoticeText,
+  type XpEntry,
+  type XpEntryJson,
+  type XpHistoryJson,
+  type XpStatusJson,
+} from './xp'
 
 const contribution: XpEntryJson = {
   id: 'xp-09',
@@ -11,17 +20,51 @@ const contribution: XpEntryJson = {
 }
 
 describe('fromApiXpChanges', () => {
-  it('keeps the changes in order and the total (docs/api.md §20.3)', () => {
+  it('keeps the changes in order, the total and the level up (docs/api.md §20.3)', () => {
     const goal: XpEntryJson = { ...contribution, id: 'xp-10', amount: 100, reason: 'goal_achieved' }
 
-    const result = fromApiXpChanges({ changes: [contribution, goal], total: 230 })
+    const result = fromApiXpChanges({ changes: [contribution, goal], total: 340, level: 3, levelUp: true })
 
     expect(result.changes.map((entry) => entry.id)).toEqual(['xp-09', 'xp-10'])
-    expect(result.total).toBe(230)
+    expect(result.total).toBe(340)
+    expect(result.level).toBe(3)
+    expect(result.levelUp).toBe(true)
   })
 
-  it('accepts an empty list of changes', () => {
-    expect(fromApiXpChanges({ changes: [], total: 120 })).toEqual({ changes: [], total: 120 })
+  it('accepts an empty list of changes with no level up', () => {
+    expect(fromApiXpChanges({ changes: [], total: 120, level: 2, levelUp: false })).toEqual({
+      changes: [],
+      total: 120,
+      level: 2,
+      levelUp: false,
+    })
+  })
+})
+
+describe('fromApiXpStatus', () => {
+  it('keeps the six keys of the contract (docs/api.md §20.2)', () => {
+    const json: XpStatusJson = { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 70, percentage: 53 }
+
+    expect(fromApiXpStatus(json)).toEqual(json)
+  })
+
+  it('keeps the nulls of the maximum level (US-24, criterion 3)', () => {
+    const json: XpStatusJson = { total: 720, level: 5, nextLevel: null, nextLevelXp: null, remainingXp: null, percentage: 100 }
+
+    expect(fromApiXpStatus(json)).toEqual(json)
+  })
+})
+
+describe('fromApiXpHistory', () => {
+  it('maps the items in the order the server sends them, newest first (docs/api.md §20.7)', () => {
+    const goal: XpEntryJson = { ...contribution, id: 'xp-10', amount: 100, reason: 'goal_achieved' }
+    const json: XpHistoryJson = { items: [goal, contribution] }
+
+    expect(fromApiXpHistory(json).map((entry) => entry.id)).toEqual(['xp-10', 'xp-09'])
+  })
+
+  it('accepts an empty history', () => {
+    expect(fromApiXpHistory({ items: [] })).toEqual([])
   })
 })
 

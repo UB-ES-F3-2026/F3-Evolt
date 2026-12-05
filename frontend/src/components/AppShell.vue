@@ -23,6 +23,8 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
           <Menu :size="20" />
         </summary>
         <div class="menu-list">
+          <!-- US-24: first item of the menu, as in the mockup US-24-acces-menu. -->
+          <router-link :to="{ name: 'profile' }" class="menu-item">Perfil</router-link>
           <!-- US-12: above «Sol·licituds enviades», as in the mockup US-12-acces-menu. -->
           <router-link :to="{ name: 'account-details' }" class="menu-item">Dades del compte</router-link>
           <!-- US-15: Inici → menú → «Sol·licituds enviades» (PO decision: no card in Inici). -->

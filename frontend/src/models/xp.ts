@@ -1,9 +1,11 @@
 /**
- * XP changes and the text of their notice: API JSON (docs/api.md §20.1 and §20.3) → app object.
+ * XP changes, levels and history: API JSON (docs/api.md §20) → app object.
  *
  * Contract invariants worth remembering:
  * - `amount` is always a positive integer; `type` gives the direction, never the sign.
  * - `changes` come in the order they happened: the contribution before its «objectiu assolit».
+ * - The level, the missing XP and the percentage come from the server (§20.2): the
+ *   frontend paints them and never computes them.
  */
 
 export type XpEntryType = 'gain' | 'loss'
@@ -23,15 +25,38 @@ export interface XpEntry {
 
 export type XpEntryJson = XpEntry
 
+/** Total XP, level and progress towards the next level (docs/api.md §20.2). */
+export interface XpStatus {
+  total: number
+  level: number
+  nextLevel: number | null
+  nextLevelXp: number | null
+  remainingXp: number | null
+  /** Part of the bar filled, 0–100; 100 at the maximum level. */
+  percentage: number
+}
+
+export type XpStatusJson = XpStatus
+
+/** `GET /api/xp/history` answer (docs/api.md §20.7): every change, newest first. */
+export interface XpHistoryJson {
+  items: XpEntryJson[]
+}
+
 export interface XpChanges {
   changes: XpEntry[]
   total: number
+  level: number
+  /** True when this answer took the user to a higher level (docs/api.md §20.3). */
+  levelUp: boolean
 }
 
-/** The `xp` key of the actions' answers (docs/api.md §20.3). `level` and `levelUp` come with T24.1. */
+/** The `xp` key of the actions' answers (docs/api.md §20.3). */
 export interface XpChangesJson {
   changes: XpEntryJson[]
   total: number
+  level: number
+  levelUp: boolean
 }
 
 export function fromApiXpEntry(json: XpEntryJson): XpEntry {
@@ -45,8 +70,28 @@ export function fromApiXpEntry(json: XpEntryJson): XpEntry {
   }
 }
 
+export function fromApiXpHistory(json: XpHistoryJson): XpEntry[] {
+  return json.items.map(fromApiXpEntry)
+}
+
+export function fromApiXpStatus(json: XpStatusJson): XpStatus {
+  return {
+    total: json.total,
+    level: json.level,
+    nextLevel: json.nextLevel,
+    nextLevelXp: json.nextLevelXp,
+    remainingXp: json.remainingXp,
+    percentage: json.percentage,
+  }
+}
+
 export function fromApiXpChanges(json: XpChangesJson): XpChanges {
-  return { changes: json.changes.map(fromApiXpEntry), total: json.total }
+  return {
+    changes: json.changes.map(fromApiXpEntry),
+    total: json.total,
+    level: json.level,
+    levelUp: json.levelUp,
+  }
 }
 
 /** «+10 XP · Aportació a Vacances», or «−10 XP · …» for a loss (U+2212, not a hyphen). */

@@ -8,11 +8,13 @@ import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import MovementRow from '@/components/MovementRow.vue'
+import XpLevelBar from '@/components/XpLevelBar.vue'
+import XpProgressLine from '@/components/XpProgressLine.vue'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useCurrenciesViewModel } from '@/viewmodels/currencies/useCurrenciesViewModel'
 import { useHomeViewModel } from '@/viewmodels/home/useHomeViewModel'
 
-const { balance, totalSaved, lastMovements, hasMovements, isLoading, error, load } = useHomeViewModel()
+const { balance, totalSaved, lastMovements, xp, hasMovements, isLoading, error, load } = useHomeViewModel()
 const { isHidden, toggle } = useBalanceVisibility()
 const {
   rows: currencyRows,
@@ -57,6 +59,15 @@ onMounted(() => {
           Total estalviat a guardioles:
           <MoneyAmount class="saved-amount" :cents="totalSaved" :hidden="isHidden" />
         </p>
+        <!-- US-24, criterion 5: under the balance, tappable to «Perfil». Hidden only while
+             the summary has not loaded (`xp` is `null` before the first answer). -->
+        <template v-if="xp">
+          <router-link :to="{ name: 'profile' }" class="level-row">
+            <span class="level-name">Nivell {{ xp.level }}</span>
+            <span class="level-xp"><XpProgressLine :status="xp" :hidden="isHidden" /></span>
+          </router-link>
+          <XpLevelBar class="level-bar" compact :percentage="xp.percentage" />
+        </template>
         <div class="actions">
           <router-link :to="{ name: 'topup' }" class="add-money">
             <Plus :size="18" />
@@ -168,6 +179,29 @@ onMounted(() => {
 .saved-amount {
   color: var(--color-text);
   font-weight: 600;
+}
+
+.level-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0 0.25rem;
+}
+
+.level-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.level-xp {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+.level-bar {
+  margin-bottom: 0.25rem;
 }
 
 .actions {

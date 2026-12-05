@@ -57,7 +57,7 @@ describe('mockCreatePot (docs/api.md §9.3)', () => {
     const { pot, xp } = mockCreatePot({ name: '  Viatge  ', target: 30000 })
 
     // The demo user already has pots, so there is no «Primera guardiola» XP (§20.4).
-    expect(xp).toEqual({ changes: [], total: 120 })
+    expect(xp).toEqual({ changes: [], total: 120, level: 2, levelUp: false })
     // The errors above did not use any id (P-15).
     expect(pot).toEqual({
       id: 'pot-04',
@@ -268,6 +268,6 @@ describe('mockWithdraw (docs/api.md §11.2)', () => {
     const result = mockWithdraw('pot-01', { amount: 1 })
 
     // 350 − 10 (Vacances) − 10 (Regal d'aniversari) = 330.
-    expect(result.xp).toEqual({ changes: [], total: 330 })
+    expect(result.xp).toEqual({ changes: [], total: 330, level: 3, levelUp: false })
   })
 })
