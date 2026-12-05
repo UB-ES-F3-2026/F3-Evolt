@@ -33,6 +33,7 @@ describe('each mock account sees its own data', () => {
       totalSaved: 0,
       lastMovements: [],
       xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+      pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
     })
     expect(mockMovements().items).toEqual([])
     expect(mockPots().items).toEqual([])
@@ -47,6 +48,7 @@ describe('each mock account sees its own data', () => {
       totalSaved: 0,
       lastMovements: [],
       xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+      pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
     })
   })
 

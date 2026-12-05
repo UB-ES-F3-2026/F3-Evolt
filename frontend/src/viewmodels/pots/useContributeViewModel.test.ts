@@ -7,7 +7,13 @@ import type { XpChanges, XpEntry } from '@/models/xp'
 import { useContributeViewModel, type ContributeDependencies } from './useContributeViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [], xp: null }
+const home: Home = {
+  balance: 379521,
+  totalSaved: 30000,
+  lastMovements: [],
+  xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+  pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+}
 const contributionXp: XpEntry = {
   id: 'xp-09',
   amount: 10,

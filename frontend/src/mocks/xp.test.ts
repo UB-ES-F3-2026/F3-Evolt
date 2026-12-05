@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setMockCurrentUser } from './mockUser'
-import { mockXpHistory, mockXpStatus, xpForContribution, xpForCreatedPot, xpForWithdrawal, type PotForXp } from './xp'
+import { mockPendingXp, mockXpHistory, mockXpStatus, xpForContribution, xpForCreatedPot, xpForWithdrawal, type PotForXp } from './xp'
 
 const DEMO = 'demo@evolt.test'
 const EMPTY = 'buit@evolt.test'
@@ -206,6 +206,10 @@ describe('xp mock: status and levels (docs/api.md §20.5 and §20.6)', () => {
     startAs(EMPTY)
 
     expect(mockXpStatus()).toEqual({ total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 })
+  })
+
+  it('the pending XP of GET /api/home is always the empty answer: the mock gives no budget_month XP (§20.8)', () => {
+    expect(mockPendingXp()).toEqual({ changes: [], total: 120, level: 2, levelUp: false })
   })
 
   it('raises the level, and says so, when a gain crosses the next minimum', () => {

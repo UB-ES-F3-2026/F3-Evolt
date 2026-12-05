@@ -24,10 +24,12 @@ const levelTwo: Home = {
   totalSaved: 30000,
   lastMovements: [],
   xp: { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 70, percentage: 53 },
+  pendingXp: { changes: [], total: 180, level: 2, levelUp: false },
 }
 const levelFive: Home = {
   ...levelTwo,
   xp: { total: 720, level: 5, nextLevel: null, nextLevelXp: null, remainingXp: null, percentage: 100 },
+  pendingXp: { changes: [], total: 720, level: 5, levelUp: false },
 }
 
 /** The whitespace of the templates collapses in the browser; the assertions ignore it. */
@@ -83,12 +85,5 @@ describe('HomeView level row (US-24, criterion 5)', () => {
     expect(flat(wrapper.find('.level-xp'))).toBe('720 XP')
     expect(flat(wrapper.find('.level-xp'))).not.toContain('/')
     expect(wrapper.find('.level-bar').attributes('aria-valuenow')).toBe('100')
-  })
-
-  it('no level row without the `xp` of GET /api/home (it arrives with T24.1, #307)', async () => {
-    vi.mocked(getHome).mockResolvedValue({ ...levelTwo, xp: null })
-    const wrapper = await mountView()
-
-    expect(wrapper.find('a.level-row').exists()).toBe(false)
   })
 })
