@@ -6,16 +6,20 @@ import {
   mockCancelMoneyRequest,
   mockCreateMoneyRequest,
   mockMoneyRequests,
+  mockPayMoneyRequest,
   mockReceivedMoneyRequests,
 } from '@/mocks/moneyRequests'
 import {
   fromApiMoneyRequest,
   fromApiMoneyRequests,
+  fromApiPaidMoneyRequest,
   fromApiReceivedMoneyRequests,
   type MoneyRequest,
   type MoneyRequestJson,
   type MoneyRequestsJson,
   type NewMoneyRequest,
+  type PaidMoneyRequest,
+  type PaidMoneyRequestJson,
   type ReceivedMoneyRequest,
   type ReceivedMoneyRequestsJson,
 } from '@/models/moneyRequest'
@@ -45,4 +49,13 @@ export async function cancelMoneyRequest(requestId: string): Promise<void> {
   if (useMocks()) mockCancelMoneyRequest(requestId)
   // The cancel has no body (§14.4).
   else await apiPost<{ status: string }>(`/api/money-requests/${encodeURIComponent(requestId)}/cancel`, undefined)
+}
+
+/** «Pagar»: a US-14 transfer tied to the request, all or nothing (docs/api.md §15.3). */
+export async function payMoneyRequest(requestId: string): Promise<PaidMoneyRequest> {
+  const json = useMocks()
+    ? mockPayMoneyRequest(requestId)
+    : // No body: the amount, the recipient and the concept are the request's (§15.3).
+      await apiPost<PaidMoneyRequestJson>(`/api/money-requests/${encodeURIComponent(requestId)}/pay`, undefined)
+  return fromApiPaidMoneyRequest(json)
 }
