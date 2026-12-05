@@ -10,6 +10,13 @@ const routes: RouteRecordRaw[] = [
     name: 'received-money-requests',
     component: () => import('@/views/requests/ReceivedMoneyRequestsView.vue'),
   },
+  // US-39: «Pagar» on a pending received request opens «Confirmar» with its data.
+  {
+    path: '/requests/received/:requestId/pay',
+    name: 'pay-money-request',
+    component: () => import('@/views/requests/PayMoneyRequestView.vue'),
+    props: true,
+  },
 ]
 
 export { routes }

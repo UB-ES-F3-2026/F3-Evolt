@@ -51,6 +51,9 @@ dist/
 *.local
 .DS_Store
 *.tsbuildinfo
+# Playwright E2E output (TQA.2): screenshots, traces and the HTML report
+test-results/
+playwright-report/
 
 # graphify knowledge graph output (local analysis, never pushed)
 graphify-out/
