@@ -185,10 +185,10 @@ describe('autoContributionSubtitle', () => {
     expect(autoContributionSubtitle(ac)).toBe('El dia 8 · propera: 8 de des.')
   })
 
-  it('says only the day when the person paused it, with no next run', () => {
+  it('says nothing while the plan is paused by the person (that state is US-41 T41.2)', () => {
     const ac = autoContribution({ status: 'paused', pausedReason: 'user', nextDate: null })
 
-    expect(autoContributionSubtitle(ac)).toBe('El dia 1')
+    expect(autoContributionSubtitle(ac)).toBe('')
   })
 
   it('says the goal was reached when the goal paused it (US-21 AC8 / AUP-08)', () => {

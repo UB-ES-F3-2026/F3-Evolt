@@ -303,15 +303,16 @@ function weekdayLabel(day: number): string | undefined {
 }
 
 /**
- * The line under the auto contribution card (docs/api.md §19.1): «El dia 1 · propera: 1 de
- * des.» while active, «El dia 1» when paused, and «Objectiu assolit» when the goal paused it.
+ * The line under the auto contribution card (docs/api.md §19.1). US-21 paints two states:
+ * «El dia 1 · propera: 1 de des.» while active and «Objectiu assolit» when the goal paused it.
+ * A pause by the person belongs to US-41 (T41.2), so until that story it paints no line at all.
  * A monthly day is a number; a weekly one is the weekday name. `nextDate` is null while
  * paused, so only a running schedule announces its next contribution.
  */
 export function autoContributionSubtitle(ac: AutoContribution): string {
-  if (ac.status === 'paused' && ac.pausedReason === 'goal_achieved') return 'Objectiu assolit'
+  if (ac.status !== 'active') return ac.pausedReason === 'goal_achieved' ? 'Objectiu assolit' : ''
   // An unknown server value is not a weekday: the number itself instead of «El dia undefined».
   const dayLabel = ac.frequency === 'weekly' ? (weekdayLabel(ac.day) ?? String(ac.day)) : String(ac.day)
   const base = `El dia ${dayLabel}`
-  return ac.status === 'active' && ac.nextDate !== null ? `${base} · propera: ${formatDay(ac.nextDate)}` : base
+  return ac.nextDate !== null ? `${base} · propera: ${formatDay(ac.nextDate)}` : base
 }

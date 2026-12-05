@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import { autoContributionSubtitle, type AutoContribution } from '@/models/pot'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     potId: string
     /** The pot's plan, or null while none is scheduled (docs/api.md §19.1). */
@@ -12,12 +13,29 @@ withDefaults(
   }>(),
   { hidden: false },
 )
+
+/**
+ * The badge of the two states US-21 paints: «Activa» while the plan runs and «Pausada»
+ * once the goal paused it. A pause by the person belongs to US-41 (T41.2), so until that
+ * story the card shows no badge for it.
+ */
+const badge = computed(() => {
+  const ac = props.autoContribution
+  if (ac === null) return null
+  if (ac.status === 'active') return { label: 'Activa', state: 'active' }
+  return ac.pausedReason === 'goal_achieved' ? { label: 'Pausada', state: 'paused' } : null
+})
+
+/** The line under the amount, empty while the model has nothing to announce (models/pot.ts). */
+const subtitle = computed(() =>
+  props.autoContribution === null ? '' : autoContributionSubtitle(props.autoContribution),
+)
 </script>
 
 <template>
-  <!-- Two states (US-21). Without a plan the whole card is the tap target that opens
-       the form; with a plan the card only paints what the backend answers, and the
-       pause/edit/delete actions arrive with US-41. -->
+  <!-- Without a plan the whole card is the tap target that opens the form; with a plan the
+       card paints only the two US-21 states (running, or paused by the reached goal), and
+       the pause/edit/delete actions arrive with US-41. -->
   <router-link
     v-if="autoContribution === null"
     class="card auto-card"
@@ -35,11 +53,9 @@ withDefaults(
     <div class="row">
       <div class="left">
         <span class="line"><MoneyAmount :cents="autoContribution.amount" :hidden="hidden" /> cada {{ autoContribution.frequency === 'weekly' ? 'setmana' : 'mes' }}</span>
-        <span class="sub">{{ autoContributionSubtitle(autoContribution) }}</span>
+        <span v-if="subtitle" class="sub">{{ subtitle }}</span>
       </div>
-      <span class="badge" :class="autoContribution.status">
-        {{ autoContribution.status === 'active' ? 'Activa' : 'Pausada' }}
-      </span>
+      <span v-if="badge" class="badge" :class="badge.state">{{ badge.label }}</span>
     </div>
   </section>
 </template>

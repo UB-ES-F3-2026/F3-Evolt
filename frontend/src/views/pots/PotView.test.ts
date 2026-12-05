@@ -134,7 +134,7 @@ describe('PotView', () => {
     expect(card.find('.sub').text()).toBe('Objectiu assolit')
   })
 
-  it('shows a plan paused by the user with «Pausada» and its day, without a next date (US-41-pausada display)', async () => {
+  it('paints no badge and no line while the plan is paused by the person (that state is US-41 T41.2)', async () => {
     const wrapper = await mountView(vacances, {
       ...monthly,
       status: 'paused',
@@ -143,8 +143,7 @@ describe('PotView', () => {
     })
 
     const card = wrapper.find('.auto-card')
-    expect(card.find('.badge').text()).toBe('Pausada')
-    // nextDate is null while paused, so no «propera:» is announced.
-    expect(card.find('.sub').text()).toBe('El dia 1')
+    expect(card.find('.badge').exists()).toBe(false)
+    expect(card.find('.sub').exists()).toBe(false)
   })
 })
