@@ -5,33 +5,10 @@
  * screen and the backend can never disagree. Amounts are integer cents.
  */
 
-export type ExpenseCategory = 'food' | 'transport' | 'shopping' | 'home' | 'leisure' | 'other'
-
-const CATEGORIES: readonly ExpenseCategory[] = [
-  'food',
-  'transport',
-  'shopping',
-  'home',
-  'leisure',
-  'other',
-]
-
-export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
-  food: 'Menjar',
-  transport: 'Transport',
-  shopping: 'Compres',
-  home: 'Casa',
-  leisure: 'Oci',
-  other: 'Altres',
-}
-
-/** A closed list: an unknown category from the API reads as `other`, like `icon` in movements. */
-export function isExpenseCategory(value: string): value is ExpenseCategory {
-  return (CATEGORIES as readonly string[]).includes(value)
-}
+import { toCategory, type MovementCategory } from './movementCategory'
 
 export interface AnalysisCategory {
-  category: ExpenseCategory
+  category: MovementCategory
   /** Integer cents. */
   amount: number
   /** Whole percent, already rounded by the backend. */
@@ -80,7 +57,9 @@ export function fromApiAnalysis(json: AnalysisJson): MonthAnalysis {
     total: json.total,
     changePercent: json.changePercent,
     categories: json.categories.map((category) => ({
-      category: isExpenseCategory(category.category) ? category.category : 'other',
+      // A closed list (docs/api.md §18.1): an unknown category from the API reads
+      // as `other`, like `icon` in movements.
+      category: toCategory(category.category) ?? 'other',
       amount: category.amount,
       percentOfTotal: category.percentOfTotal,
       changePercent: category.changePercent,

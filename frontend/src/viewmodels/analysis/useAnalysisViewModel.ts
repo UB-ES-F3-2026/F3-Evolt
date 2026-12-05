@@ -3,20 +3,19 @@ import { useRouter } from 'vue-router'
 import {
   categorySubLine,
   currentMadridMonth,
-  EXPENSE_CATEGORY_LABELS,
   monthLabel as formatMonthLabel,
   monthRange,
   monthsBefore,
   variationLine,
-  type ExpenseCategory,
   type MonthAnalysis,
   type VariationKind,
 } from '@/models/analysis'
 import { toUserMessage } from '@/models/errorMessages'
+import { CATEGORY_LABELS, type MovementCategory } from '@/models/movementCategory'
 import { getAnalysis } from '@/services/analysis/analysisService'
 
 export interface AnalysisRow {
-  category: ExpenseCategory
+  category: MovementCategory
   label: string
   /** Integer cents, so the View can paint it with MoneyAmount and mask it. */
   amount: number
@@ -57,7 +56,7 @@ export function useAnalysisViewModel() {
     const maxAmount = Math.max(...data.categories.map((category) => category.amount))
     return data.categories.map((category) => ({
       category: category.category,
-      label: EXPENSE_CATEGORY_LABELS[category.category],
+      label: CATEGORY_LABELS[category.category],
       amount: category.amount,
       barWidth: maxAmount === 0 ? 0 : (category.amount / maxAmount) * 100,
       subLine: categorySubLine(
@@ -104,7 +103,7 @@ export function useAnalysisViewModel() {
   }
 
   /** AC5: a category opens «Moviments» filtered by that category and that month. */
-  function selectCategory(category: ExpenseCategory): void {
+  function selectCategory(category: MovementCategory): void {
     const data = analysis.value
     if (data === null) return
     const { from, to } = monthRange(data.month)
