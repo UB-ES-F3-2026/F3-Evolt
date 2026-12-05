@@ -69,6 +69,7 @@ from app.models.pot import (
     PotMovement,
 )
 from app.models.session import Session
+from app.models.split_expense import MAX_SPLIT_PARTS, SplitExpense, SplitPart
 from app.models.subaccount import Subaccount, SubaccountMovement
 from app.models.text import fold_text
 from app.models.user import (
@@ -83,8 +84,43 @@ from app.models.user import (
     User,
 )
 from app.models.verification import CODE_LENGTH, VerificationCode
+from app.models.xp import (
+    AUTOMATIC_CONTRIBUTION_CONCEPT,
+    CONTRIBUTION_CONCEPT,
+    FIRST_POT_CONCEPT,
+    GOAL_ACHIEVED_CONCEPT,
+    WITHDRAWAL_CONCEPT,
+    XP_BUDGET_MONTH,
+    XP_CONTRIBUTION,
+    XP_FIRST_POT,
+    XP_GAIN,
+    XP_GOAL_ACHIEVED,
+    XP_LOSS,
+    XP_REASONS,
+    XP_TYPES,
+    XP_WITHDRAWAL,
+    XpEntry,
+)
 
 __all__ = [
+    "MAX_SPLIT_PARTS",
+    "SplitExpense",
+    "SplitPart",
+    "AUTOMATIC_CONTRIBUTION_CONCEPT",
+    "CONTRIBUTION_CONCEPT",
+    "FIRST_POT_CONCEPT",
+    "GOAL_ACHIEVED_CONCEPT",
+    "WITHDRAWAL_CONCEPT",
+    "XP_BUDGET_MONTH",
+    "XP_CONTRIBUTION",
+    "XP_FIRST_POT",
+    "XP_GAIN",
+    "XP_GOAL_ACHIEVED",
+    "XP_LOSS",
+    "XP_REASONS",
+    "XP_TYPES",
+    "XP_WITHDRAWAL",
+    "XpEntry",
     "MAX_REQUEST_AMOUNT",
     "MAX_REQUEST_CONCEPT",
     "MESSAGE_INCOMING_TRANSFER",
