@@ -16,6 +16,7 @@ from fastapi import Request
 from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
+    AutoContributionRepository,
     ClosedOutboxRepository,
     MoneyRequestRepository,
     MovementReportRepository,
@@ -24,9 +25,11 @@ from app.repositories import (
     PasswordResetTokenRepository,
     PotRepository,
     SessionRepository,
+    SplitExpenseRepository,
     SubaccountRepository,
     UserRepository,
     VerificationCodeRepository,
+    XpRepository,
 )
 from app.repositories.atomic import Atomic
 
@@ -60,6 +63,14 @@ def pot_repository(request: Request) -> PotRepository:
 
         return FirestorePotRepository(client)
     return PotRepository(request.app.state.seed)
+
+
+def auto_contribution_repository(request: Request) -> AutoContributionRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreAutoContributionRepository
+
+        return FirestoreAutoContributionRepository(client)
+    return AutoContributionRepository(request.app.state.seed)
 
 
 def subaccount_repository(request: Request) -> SubaccountRepository:
@@ -127,6 +138,22 @@ def money_request_repository(request: Request) -> MoneyRequestRepository:
 
         return FirestoreMoneyRequestRepository(client)
     return MoneyRequestRepository(request.app.state.seed)
+
+
+def split_expense_repository(request: Request) -> SplitExpenseRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreSplitExpenseRepository
+
+        return FirestoreSplitExpenseRepository(client)
+    return SplitExpenseRepository(request.app.state.seed)
+
+
+def xp_repository(request: Request) -> XpRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreXpRepository
+
+        return FirestoreXpRepository(client)
+    return XpRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:

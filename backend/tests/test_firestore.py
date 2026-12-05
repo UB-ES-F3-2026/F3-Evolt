@@ -37,18 +37,29 @@ from app.data.seed import (  # noqa: E402
     build_seed,
 )
 from app.main import create_app  # noqa: E402
-from app.models import KIND_TOPUP, TYPE_INCOME, MovementFilters, OutboxMessage  # noqa: E402
+from app.models import (  # noqa: E402
+    AUTO_ACTIVE,
+    FREQUENCY_MONTHLY,
+    KIND_TOPUP,
+    TYPE_INCOME,
+    AutoContribution,
+    MovementFilters,
+    OutboxMessage,
+)
 from app.repositories import (  # noqa: E402
     AccountRepository,
+    AutoContributionRepository,
     MovementRepository,
     OutboxRepository,
     PotRepository,
     SubaccountRepository,
     UserRepository,
+    XpRepository,
 )
 from app.repositories.atomic import FirestoreAtomic  # noqa: E402
 from app.repositories.firestore import (  # noqa: E402
     FirestoreAccountRepository,
+    FirestoreAutoContributionRepository,
     FirestoreMovementReportRepository,
     FirestoreMovementRepository,
     FirestoreOutboxRepository,
@@ -58,7 +69,10 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreSubaccountRepository,
     FirestoreUserRepository,
     FirestoreVerificationCodeRepository,
+    FirestoreXpRepository,
 )
+from app.services import auto_contribution_service  # noqa: E402
+from app.services.auto_schedule import paused_for_goal  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
@@ -148,6 +162,24 @@ def test_pots_and_history_match_memory(db, seed) -> None:
     assert pots.get_by_user(DEMO_USER_ID, "pot-01") == memory.get_by_user(DEMO_USER_ID, "pot-01")
     assert pots.get_by_user(EMPTY_USER_ID, "pot-01") is None
     assert pots.list_movements("pot-01") == memory.list_movements("pot-01")
+
+
+def test_xp_history_matches_memory(db, seed) -> None:
+    # T23.2: les 8 entrades del seed de l'usuari 1 (P146), i cap de l'usuari 2.
+    entries = FirestoreXpRepository(db)
+
+    assert entries.list_by_user(DEMO_USER_ID) == XpRepository(seed).list_by_user(DEMO_USER_ID)
+    assert entries.list_by_user(EMPTY_USER_ID) == []
+
+
+def test_documents_from_before_the_xp_are_read_with_the_defaults(db) -> None:
+    # §20.13: una guardiola sense `goal_xp_awarded` encara no ha donat l'objectiu, i una
+    # entrada sense `reversed` no s'ha restat.
+    db.collection("pots").document("pot-03").update({"goal_xp_awarded": firestore.DELETE_FIELD})
+    db.collection("xp_entries").document("xp-08").update({"reversed": firestore.DELETE_FIELD})
+
+    assert FirestorePotRepository(db).get_by_user(DEMO_USER_ID, "pot-03").goal_xp_awarded is False
+    assert FirestoreXpRepository(db).list_by_user(DEMO_USER_ID)[0].reversed is False
 
 
 @pytest.mark.parametrize("pot_id", ["pot-99", "a/b", "..", "__x__", "", "x" * 1501, "é" * 751])
@@ -385,6 +417,20 @@ def test_contribution_moves_the_money_and_keeps_the_history(app_client) -> None:
     assert home["lastMovements"][0]["id"] == body["movement"]["id"]
 
 
+def test_contribution_writes_the_xp_in_the_same_transaction(app_client) -> None:
+    # T23.2 (XP-07): l'aportació, els XP i la marca de l'objectiu queden escrits junts.
+    headers = _login(app_client)
+
+    response = app_client.post("/api/pots/pot-03/contributions", json={"amount": 3000}, headers=headers)
+
+    assert response.status_code == 201
+    assert [change["reason"] for change in response.json()["xp"]["changes"]] == ["contribution", "goal_achieved"]
+    client = app_client.app.state.firestore
+    assert FirestoreUserRepository(client).get(DEMO_USER_ID).xp == 230
+    assert [entry.id for entry in FirestoreXpRepository(client).list_by_user(DEMO_USER_ID)[:2]] == ["xp-10", "xp-09"]
+    assert FirestorePotRepository(client).get_by_user(DEMO_USER_ID, "pot-03").goal_xp_awarded is True
+
+
 def test_simultaneous_contributions_never_leave_a_negative_balance(app_client) -> None:
     headers = _login(app_client)
     balance = app_client.get("/api/home", headers=headers).json()["balance"]
@@ -521,3 +567,48 @@ def test_simultaneous_deletions_of_a_subaccount_only_one_wins(app_client) -> Non
 
     assert sorted(codes) == [200, 404, 404, 404]
     assert [item["id"] for item in app_client.get("/api/subaccounts", headers=headers).json()["items"]] == ["main"]
+
+
+# --- Aportació automàtica (T21.2, §19.11) ----------------------------------------------
+
+
+def test_auto_contributions_match_memory(db, seed) -> None:
+    # §19.11: un document per guardiola, amb l'id de la guardiola; es desa i es llegeix igual.
+    autos, memory = FirestoreAutoContributionRepository(db), AutoContributionRepository(seed)
+    auto = AutoContribution(
+        pot_id="pot-01",
+        user_id=DEMO_USER_ID,
+        amount=2500,
+        frequency=FREQUENCY_MONTHLY,
+        day=1,
+        status=AUTO_ACTIVE,
+        paused_reason=None,
+        next_date=datetime(2026, 12, 1, tzinfo=MADRID_TZ),
+    )
+
+    for repository in (autos, memory):
+        repository.add(auto)
+        repository.save(paused_for_goal(auto))
+
+    assert autos.get("pot-01") == memory.get("pot-01") == paused_for_goal(auto)
+    assert autos.list_by_user(DEMO_USER_ID) == memory.list_by_user(DEMO_USER_ID)
+    assert (autos.get("pot-99"), autos.get("a/b"), autos.list_by_user(EMPTY_USER_ID)) == (None, None, [])
+
+
+def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkeypatch) -> None:
+    # §19.6 i §19.11: programar a T1 i, a la primera petició de l'1/12, fer-la una sola vegada.
+    clock = {"now": datetime(2026, 11, 25, 10, 0, 0, tzinfo=MADRID_TZ)}
+    monkeypatch.setattr(auto_contribution_service, "now_madrid", lambda: clock["now"])
+    headers = _login(app_client)
+    scheduled = app_client.post(
+        "/api/pots/pot-01/auto-contribution", json={"amount": 2500, "frequency": "monthly", "day": 1}, headers=headers
+    )
+    clock["now"] = datetime(2026, 12, 1, 0, 0, 0, tzinfo=MADRID_TZ)
+
+    pots = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    again = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    auto = app_client.get("/api/pots/pot-01/auto-contribution", headers=headers).json()["autoContribution"]
+
+    assert scheduled.status_code == 201
+    assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
+    assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"

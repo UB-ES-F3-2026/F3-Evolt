@@ -48,6 +48,9 @@ const API_ERROR_CODES = [
   // Auto contribution (US-21 and US-41, docs/api.md §19).
   'AUTO_CONTRIBUTION_EXISTS',
   'AUTO_CONTRIBUTION_NOT_FOUND',
+  // Split expenses (US-30, docs/api.md §17.8).
+  'INVALID_SHARE',
+  'SHARES_DO_NOT_MATCH',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

@@ -5,6 +5,18 @@ La conversió a la forma de l'API (camelCase, sense `kind` ni `seq`) es fa als r
 """
 
 from app.models.account import Account
+from app.models.auto_contribution import (
+    AUTO_ACTIVE,
+    AUTO_CONTRIBUTION_ENTRY_CONCEPT,
+    AUTO_CONTRIBUTION_MOVEMENT_CONCEPT,
+    AUTO_PAUSED,
+    FREQUENCY_MONTHLY,
+    FREQUENCY_WEEKLY,
+    PAUSED_BY_USER,
+    PAUSED_GOAL_ACHIEVED,
+    AutoContribution,
+    last_day,
+)
 from app.models.clock import MADRID_TZ, now_madrid
 from app.models.currency import (
     CURRENCIES,
@@ -50,6 +62,8 @@ from app.models.outbox import (
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_AUTO_CONTRIBUTION_FAILED,
+    MESSAGE_AUTO_CONTRIBUTION_PAUSED,
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_PASSWORD_RESET,
@@ -69,6 +83,7 @@ from app.models.pot import (
     PotMovement,
 )
 from app.models.session import Session
+from app.models.split_expense import MAX_SPLIT_PARTS, SplitExpense, SplitPart
 from app.models.subaccount import Subaccount, SubaccountMovement
 from app.models.text import fold_text
 from app.models.user import (
@@ -83,8 +98,43 @@ from app.models.user import (
     User,
 )
 from app.models.verification import CODE_LENGTH, VerificationCode
+from app.models.xp import (
+    AUTOMATIC_CONTRIBUTION_CONCEPT,
+    CONTRIBUTION_CONCEPT,
+    FIRST_POT_CONCEPT,
+    GOAL_ACHIEVED_CONCEPT,
+    WITHDRAWAL_CONCEPT,
+    XP_BUDGET_MONTH,
+    XP_CONTRIBUTION,
+    XP_FIRST_POT,
+    XP_GAIN,
+    XP_GOAL_ACHIEVED,
+    XP_LOSS,
+    XP_REASONS,
+    XP_TYPES,
+    XP_WITHDRAWAL,
+    XpEntry,
+)
 
 __all__ = [
+    "MAX_SPLIT_PARTS",
+    "SplitExpense",
+    "SplitPart",
+    "AUTOMATIC_CONTRIBUTION_CONCEPT",
+    "CONTRIBUTION_CONCEPT",
+    "FIRST_POT_CONCEPT",
+    "GOAL_ACHIEVED_CONCEPT",
+    "WITHDRAWAL_CONCEPT",
+    "XP_BUDGET_MONTH",
+    "XP_CONTRIBUTION",
+    "XP_FIRST_POT",
+    "XP_GAIN",
+    "XP_GOAL_ACHIEVED",
+    "XP_LOSS",
+    "XP_REASONS",
+    "XP_TYPES",
+    "XP_WITHDRAWAL",
+    "XpEntry",
     "MAX_REQUEST_AMOUNT",
     "MAX_REQUEST_CONCEPT",
     "MESSAGE_INCOMING_TRANSFER",
@@ -100,6 +150,18 @@ __all__ = [
     "MAIN_CURRENCY",
     "MAIN_SUBACCOUNT_ID",
     "Subaccount",
+    "AutoContribution",
+    "AUTO_ACTIVE",
+    "AUTO_CONTRIBUTION_ENTRY_CONCEPT",
+    "AUTO_CONTRIBUTION_MOVEMENT_CONCEPT",
+    "AUTO_PAUSED",
+    "FREQUENCY_MONTHLY",
+    "FREQUENCY_WEEKLY",
+    "PAUSED_BY_USER",
+    "PAUSED_GOAL_ACHIEVED",
+    "last_day",
+    "MESSAGE_AUTO_CONTRIBUTION_FAILED",
+    "MESSAGE_AUTO_CONTRIBUTION_PAUSED",
     "SubaccountMovement",
     "commission",
     "convert",

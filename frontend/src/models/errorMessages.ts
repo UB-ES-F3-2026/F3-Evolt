@@ -56,6 +56,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Auto contribution (US-21 and US-41, docs/api.md §19).
   AUTO_CONTRIBUTION_EXISTS: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
   AUTO_CONTRIBUTION_NOT_FOUND: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+  // Split expenses (US-30, docs/api.md §17.8).
+  INVALID_SHARE: 'Cada part ha de ser més gran que 0.',
+  SHARES_DO_NOT_MATCH: 'La suma de les parts ha de ser igual al total.',
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
