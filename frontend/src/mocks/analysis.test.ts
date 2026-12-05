@@ -41,7 +41,7 @@ describe('mockAnalysis (docs/api.md §18.5)', () => {
     expect(analysis.isOldestMonth).toBe(true)
   })
 
-  it('AC3 · four months back there is a month with the same total as the one before', () => {
+  it('AC3 · two months back there is a month with the same total as the one before', () => {
     const twoBack = mockAnalysis(monthsBefore(current, 2))
 
     expect(twoBack.total).toBe(52000)
@@ -54,6 +54,15 @@ describe('mockAnalysis (docs/api.md §18.5)', () => {
     expect(threeBack.total).toBe(52000)
     expect(threeBack.changePercent).toBeNull()
     expect(threeBack.categories.every((category) => category.changePercent === null)).toBe(true)
+  })
+
+  it('varies each category against the same category one month older', () => {
+    const oneBack = mockAnalysis(monthsBefore(current, 1))
+
+    expect(oneBack.categories.find((category) => category.category === 'home')?.changePercent).toBe(-40)
+    expect(oneBack.categories.find((category) => category.category === 'food')?.changePercent).toBe(109)
+    expect(oneBack.categories.find((category) => category.category === 'leisure')?.changePercent).toBeNull()
+    expect(oneBack.categories.find((category) => category.category === 'transport')?.changePercent).toBeNull()
   })
 
   it('AC6 · four and five months back are the empty state', () => {

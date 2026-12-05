@@ -33,7 +33,7 @@ const CANNED: Record<number, CannedMonth> = {
     categories: [
       { category: 'food', amount: 23810, percentOfTotal: 39, changePercent: -5 },
       { category: 'home', amount: 18000, percentOfTotal: 29, changePercent: 0 },
-      { category: 'leisure', amount: 9630, percentOfTotal: 16, changePercent: 32 },
+      { category: 'leisure', amount: 9630, percentOfTotal: 16, changePercent: 34 },
       { category: 'transport', amount: 5800, percentOfTotal: 9, changePercent: -10 },
       { category: 'other', amount: 4000, percentOfTotal: 7, changePercent: null },
     ],
@@ -42,10 +42,10 @@ const CANNED: Record<number, CannedMonth> = {
     total: 56700,
     changePercent: 9,
     categories: [
-      { category: 'food', amount: 25060, percentOfTotal: 44, changePercent: 2 },
-      { category: 'home', amount: 18000, percentOfTotal: 32, changePercent: 0 },
-      { category: 'leisure', amount: 7200, percentOfTotal: 13, changePercent: -20 },
-      { category: 'transport', amount: 6440, percentOfTotal: 11, changePercent: -8 },
+      { category: 'food', amount: 25060, percentOfTotal: 44, changePercent: 109 },
+      { category: 'home', amount: 18000, percentOfTotal: 32, changePercent: -40 },
+      { category: 'leisure', amount: 7200, percentOfTotal: 13, changePercent: null },
+      { category: 'transport', amount: 6440, percentOfTotal: 11, changePercent: null },
     ],
   },
   2: {
