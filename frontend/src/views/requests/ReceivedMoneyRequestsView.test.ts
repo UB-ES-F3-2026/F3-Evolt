@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '@/models/date'
 import type { ReceivedMoneyRequest } from '@/models/moneyRequest'
@@ -43,7 +43,7 @@ beforeEach(() => {
 async function mountView(): Promise<VueWrapper> {
   const wrapper = mount(ReceivedMoneyRequestsView, {
     // The shell only provides the header and the menu; its slot is what this view renders.
-    global: { stubs: { AppShell: { template: '<div><slot /></div>' } } },
+    global: { stubs: { AppShell: { template: '<div><slot /></div>' }, RouterLink: RouterLinkStub } },
   })
   await flushPromises()
   return wrapper
@@ -113,4 +113,15 @@ describe('ReceivedMoneyRequestsView', () => {
 
     expect(wrapper.findAll('.request')).toHaveLength(4)
   })
+
+  it('PGP-01: only the pending request has «Pagar», and it opens «Confirmar» for that request', async () => {
+    vi.mocked(getReceivedMoneyRequests).mockResolvedValue(seed)
+
+    const wrapper = await mountView()
+
+    const pay = wrapper.findAllComponents(RouterLinkStub).filter((link) => link.text() === 'Pagar')
+    expect(pay).toHaveLength(1)
+    expect(pay[0].props('to')).toEqual({ name: 'pay-money-request', params: { requestId: 'req-06' } })
+  })
 })
+

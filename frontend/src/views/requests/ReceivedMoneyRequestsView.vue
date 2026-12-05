@@ -28,7 +28,7 @@ onMounted(load)
       <EmptyState message="Encara no has rebut cap sol·licitud." />
     </section>
 
-    <!-- «Pagar» (US-39) and «Rebutjar» (US-40) go at the bottom of the pending cards; until then, no button. -->
+    <!-- «Pagar» (US-39) and, next to it, «Rebutjar» (US-40) go at the bottom of the pending cards only. -->
     <ul v-else class="requests">
       <li v-for="request in requests" :key="request.id" class="card request">
         <div class="top">
@@ -42,6 +42,11 @@ onMounted(load)
             <MoneyAmount class="amount" :cents="request.amount" />
             <span class="status" :class="request.status">{{ MONEY_REQUEST_STATUS_LABELS[request.status] }}</span>
           </div>
+        </div>
+        <div v-if="request.status === 'pending'" class="actions">
+          <router-link :to="{ name: 'pay-money-request', params: { requestId: request.id } }" class="action pay">
+            Pagar
+          </router-link>
         </div>
       </li>
     </ul>
@@ -125,5 +130,25 @@ onMounted(load)
 .status.expired {
   background: var(--color-status-expired-bg);
   color: var(--color-status-expired-text);
+}
+.actions {
+  display: flex;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+}
+
+.action {
+  flex: 1;
+  padding: 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.action.pay {
+  background: var(--color-primary);
+  color: var(--color-surface);
 }
 </style>
