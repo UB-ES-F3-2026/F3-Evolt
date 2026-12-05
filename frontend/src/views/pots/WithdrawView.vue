@@ -59,14 +59,16 @@ watch(amountInput, (input) => input?.focus())
 
     <form v-else-if="pot" class="card" novalidate @submit.prevent="submit">
       <dl class="balances">
-        <!-- Above the balance: in a shared pot the ceiling is what this person brought, not the pot. -->
+        <div class="balance-row">
+          <!-- In a shared pot the mockup shows the pot total first («Total de la guardiola»),
+               so both figures are read top-down before the person's own contribution. -->
+          <dt>{{ isShared ? 'Total de la guardiola' : 'Saldo de la guardiola' }}</dt>
+          <dd><MoneyAmount :cents="pot.balance" :hidden="isHidden" /></dd>
+        </div>
+        <!-- Below the total: what this person brought, so the ceiling they may withdraw is at hand. -->
         <div v-if="isShared && hasContributedLine" class="balance-row">
           <dt>Has aportat</dt>
           <dd><MoneyAmount :cents="pot.myContribution ?? 0" :hidden="isHidden" /></dd>
-        </div>
-        <div class="balance-row">
-          <dt>Saldo de la guardiola</dt>
-          <dd><MoneyAmount :cents="pot.balance" :hidden="isHidden" /></dd>
         </div>
       </dl>
 

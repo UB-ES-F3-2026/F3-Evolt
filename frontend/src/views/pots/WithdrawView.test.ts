@@ -118,11 +118,14 @@ describe('WithdrawView', () => {
     const screen = mountWith(viewModel())
 
     expect(screen.find('.hint').exists()).toBe(false)
+    const rows = screen.findAll('.balance-row')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].text()).toMatch(/^Saldo de la guardiola\s*150,00\s€$/)
+    expect(screen.text()).not.toContain('Total de la guardiola')
     expect(screen.text()).not.toContain('Has aportat')
-    expect(screen.findAll('.balance-row')).toHaveLength(1)
   })
 
-  it('US-32 CA6: a shared pot adds «Has aportat» above the pot balance', () => {
+  it('US-32 CA6: a shared pot shows «Total de la guardiola» first and «Has aportat» below', () => {
     const screen = mountWith(
       viewModel({
         pot: viatge,
@@ -133,9 +136,10 @@ describe('WithdrawView', () => {
 
     const rows = screen.findAll('.balance-row')
     expect(rows).toHaveLength(2)
-    expect(rows[0].text()).toMatch(/^Has aportat\s*200,00\s€$/)
-    expect(rows[0].find('.money').text()).toMatch(/^200,00\s€$/)
-    expect(rows[1].text()).toMatch(/^Saldo de la guardiola\s*450,00\s€$/)
+    expect(rows[0].text()).toMatch(/^Total de la guardiola\s*450,00\s€$/)
+    expect(rows[0].find('.money').text()).toMatch(/^450,00\s€$/)
+    expect(rows[1].text()).toMatch(/^Has aportat\s*200,00\s€$/)
+    expect(rows[1].find('.money').text()).toMatch(/^200,00\s€$/)
   })
 
   it('US-32 CA6: the ceiling goes under the field in muted text, before a red error', () => {
