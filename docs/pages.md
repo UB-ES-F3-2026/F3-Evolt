@@ -60,8 +60,9 @@ Full page map (all 29 routes):
 | Route path | Route name | View file | ViewModel file |
 |------------|-----------|-----------|----------------|
 | `/requests` | `money-requests` | `views/requests/MoneyRequestsView.vue` | `viewmodels/requests/useMoneyRequestsViewModel.ts` |
-| `/requests/new` | `new-money-request` | `views/requests/NewMoneyRequestView.vue` | `viewmodels/requests/useNewMoneyRequestViewModel.ts` |
+| `/requests/new` | `new-money-request` | `views/requests/NewMoneyRequestView.vue` | `viewmodels/requests/useNewMoneyRequestViewModel.ts`, `viewmodels/requests/useSplitExpenseViewModel.ts` (US-30) |
 | `/requests/received` | `received-money-requests` | `views/requests/ReceivedMoneyRequestsView.vue` | `viewmodels/requests/useReceivedMoneyRequestsViewModel.ts` |
+| `/requests/received/:requestId/pay` | `pay-money-request` | `views/requests/PayMoneyRequestView.vue` | `viewmodels/requests/usePayMoneyRequestViewModel.ts` (US-39) |
 
 ## Account
 

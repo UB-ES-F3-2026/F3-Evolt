@@ -8,6 +8,7 @@ from datetime import datetime
 
 from app.data.seed import SeedData, money_request_id
 from app.models import REQUEST_PENDING, MoneyRequest
+from app.models.money_request import STORED_REQUEST_STATUSES
 
 
 class MoneyRequestRepository:
@@ -24,6 +25,7 @@ class MoneyRequestRepository:
         amount: int,
         concept: str,
         created_at: datetime,
+        split_id: str | None = None,
     ) -> MoneyRequest:
         """Crea i desa una sol·licitud pendent amb un id nou, i la retorna.
 
@@ -40,6 +42,7 @@ class MoneyRequestRepository:
             created_at=created_at,
             status=REQUEST_PENDING,
             seq=number,
+            split_id=split_id,
         )
         self._seed.next_money_request_number = number + 1
         self._seed.money_requests.append(request)
@@ -58,6 +61,19 @@ class MoneyRequestRepository:
         """Les rebudes per un usuari, de la més recent a la més antiga (§15.2, P4)."""
         received = [request for request in self._seed.money_requests if request.recipient_id == recipient_id]
         return sorted(received, key=MoneyRequest.sort_key, reverse=True)
+
+    def set_status(self, request_id: str, status: str) -> None:
+        """Desa l'estat nou d'una sol·licitud: `paid` o `rejected` (§15.5)."""
+        request = self.get(request_id)
+        if request is None:
+            raise LookupError(f"La sol·licitud {request_id} no existeix")
+        if status not in STORED_REQUEST_STATUSES:
+            raise ValueError(f"status no vàlid per desar: {status!r}")
+        request.status = status
+
+    def list_by_split(self, split_id: str) -> list[MoneyRequest]:
+        """Les sol·licituds d'una despesa dividida, en l'ordre de creació (§17.9)."""
+        return sorted((r for r in self._seed.money_requests if r.split_id == split_id), key=lambda r: r.seq)
 
     def delete(self, request_id: str) -> None:
         """Esborra una sol·licitud cancel·lada (§14.4). El seu id no es torna a fer servir."""
