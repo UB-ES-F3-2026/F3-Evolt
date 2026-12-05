@@ -761,6 +761,24 @@ def test_gc34_leaving_seven_days_later_takes_away_no_xp(client: TestClient, monk
     assert response.json()["xp"] == {"changes": [], "total": 10}
 
 
+def test_gc37_leaving_with_nothing_contributed_takes_away_no_xp(client: TestClient) -> None:
+    # GC-37 (P186, decisió del PO del 5/12): abandonar només resta XP si torna diners.
+    _lisbon(client)
+    _top_up(client, IZAN, 1000)
+    assert _contribute(client, IZAN, 1000).status_code == 201
+    withdrawn = _withdraw(client, IZAN, 16000).json()
+    assert (_xp_changes(withdrawn), withdrawn["xp"]["total"]) == (
+        [("withdrawal", "loss", 10, "Retirada de Viatge a Lisboa")],
+        10,
+    )
+
+    response = _leave(client, IZAN)
+
+    assert response.status_code == 200
+    assert response.json() == {"balance": 16000, "movement": None, "xp": {"changes": [], "total": 10}}
+    assert _xp_total(client, IZAN) == 10
+
+
 def test_p186_being_a_member_does_not_take_away_the_first_pot_xp(client: TestClient) -> None:
     # P186 (§23.12): «Primera guardiola» només compta les que l'usuari ha creat.
     _lisbon(client)

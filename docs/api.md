@@ -929,7 +929,7 @@ Propostes de les guardioles compartides (T32.1, US-32). Comencen a la P177, desp
 | P183 | [23.7](#237-post-apipotspotidleave) | `POST /api/pots/{potId}/leave` → `{ balance, movement }`, amb un moviment «Retirada de <nom>» per `myContribution` (`null` si és `0`). Qui l'ha creada rep `CREATOR_CANNOT_LEAVE`, també en una guardiola normal (decisió del PO, 1/12). |
 | P184 | [23.8](#238-efecte-sobre-altres-rutes) | El `totalSaved` de `GET /api/home` només compta el `myContribution` de les compartides (decisió del PO, 1/12). |
 | P185 | [23.9](#239-avisos-a-la-bústia-simulada) | Avisos `pot_invitation` (a cada convidat) i `pot_invitation_rejected` (a qui l'ha creada). Acceptar i abandonar no n'envien cap. |
-| P186 | [23.6](#236-aportar-i-retirar), [23.7](#237-post-apipotspotidleave) | XP: cada aportació dona XP a qui aporta; l'objectiu, a qui hi arriba; retirar i abandonar resten només aportacions de qui retira o abandona, i abandonar compta com una retirada. «Primera guardiola» només compta les guardioles creades (decisió del PO, 1/12). |
+| P186 | [23.6](#236-aportar-i-retirar), [23.7](#237-post-apipotspotidleave) | XP: cada aportació dona XP a qui aporta; l'objectiu, a qui hi arriba; retirar i abandonar resten només aportacions de qui retira o abandona, i abandonar compta com una retirada del que torna: si no torna res, no resta cap XP. «Primera guardiola» només compta les guardioles creades (decisions del PO, 1/12 i 5/12). |
 | P187 | [23.6](#236-aportar-i-retirar) | Programar l'aportació automàtica d'una compartida dona `AUTO_CONTRIBUTION_NOT_ALLOWED` (`422`). |
 | P188 | [23.12](#2312-model-intern) | `PotMember` intern i `user_id` a les entrades de l'historial; a Firestore, la col·lecció `pot_members`. El seed no té cap guardiola compartida (decisió del PO, 1/12). |
 
@@ -4663,7 +4663,7 @@ Abandonar una guardiola compartida (criteris 7 i 8). Sense cos. **[PROPOSTA — 
 - **Moviment del compte principal**, com el d'una retirada ([11.2](#112-post-apipotspotidwithdrawals)): `type: "income"`, `amount` igual a `myContribution`, `concept: "Retirada de Viatge a Lisboa"`, `icon: "savings"`, `counterparty: null`, `status: "completed"`, una `reference` nova i `kind` intern `"other"`.
 - **Entrada de l'historial de la guardiola:** `concept: "Retirada"` i `type: "expense"`, com a [11.3](#113-historial-de-la-guardiola).
 - No s'envia cap avís: la història no en demana cap.
-- **XP** (P186): abandonar compta com una retirada de `myContribution` (P140, apartat 20.4 del contracte de la T23.1). Si l'última aportació amb XP de qui abandona és de fa menys de 7 dies, se li resta. La resposta porta `xp`, com la de la retirada ([20.3](#203-xp-a-les-respostes-de-les-accions)).
+- **XP** (P186): abandonar compta com una retirada de `myContribution` (P140, apartat 20.4 del contracte de la T23.1). Si `myContribution` és més gran que 0 i l'última aportació amb XP de qui abandona és de fa menys de 7 dies, se li resta. Si no hi té res aportat, no se li resta res: una retirada de 0 € no existeix (decisió del PO, 5/12). La resposta porta `xp`, com la de la retirada ([20.3](#203-xp-a-les-respostes-de-les-accions)).
 - Qui abandona no hi pot tornar: no hi ha cap ruta per convidar-lo de nou.
 
 **Exemple** (US-32, casos especials). Després del pas 4, Izan (compte a `0`, `15000` aportats) abandona `pot-04`:

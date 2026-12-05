@@ -87,7 +87,14 @@ from app.services.errors import (
 from app.services.notifications import send_pot_invitation, send_pot_invitation_rejected
 from app.services.pot_shares import check_withdrawal_limit, contributed_by, ordered_members
 from app.services.user_search import UserSummary, find_active_user
-from app.services.xp_service import XpResult, apply, plan_contribution, plan_first_pot, plan_withdrawal
+from app.services.xp_service import (
+    XpResult,
+    apply,
+    plan_contribution,
+    plan_first_pot,
+    plan_leave,
+    plan_withdrawal,
+)
 
 # Les rutes síncrones de FastAPI corren en un pool de fils: sense aquest pany, dues
 # aportacions o retirades alhora podrien llegir el mateix saldo, deixar-lo negatiu o
@@ -459,9 +466,9 @@ def leave_pot(
     """Un membre surt d'una compartida i recupera el que hi ha aportat (§23.7).
 
     Ordre: POT_NOT_FOUND (no n'és membre) → CREATOR_CANNOT_LEAVE. Si no hi havia aportat
-    res, no es mou cap import. Els XP, com una retirada (P186): es resta la seva última
-    aportació amb XP a la guardiola si fa menys de 7 dies. El retorn, l'historial, la baixa
-    i els XP, tot o res.
+    res, no es mou cap import ni es resta cap XP. Si en torna, els XP són com els d'una
+    retirada (P186): es resta la seva última aportació amb XP a la guardiola si fa menys
+    de 7 dies. El retorn, l'historial, la baixa i els XP, tot o res.
     """
     with _POT_MONEY_LOCK:
         pot = _visible_pot(user_id, pot_id, pots)
@@ -476,7 +483,7 @@ def leave_pot(
             raise LookupError(f"L'usuari {user_id} no és membre de {pot_id} o no té compte")
 
         out = _MoveOut(user_id, account.id, account.balance, pot, pot.balance, mine, now or now_madrid())
-        xp_plan = plan_withdrawal(user_id, pot, out.date, users, xp_entries)
+        xp_plan = plan_leave(user_id, pot, mine, out.date, users, xp_entries)
         undo: list[Callable[[], None]] = []
         try:
             movement = _move_out(out, accounts, pots, movements, undo)[0] if mine > 0 else None
