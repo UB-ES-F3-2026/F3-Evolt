@@ -19,6 +19,7 @@ import {
   type GoalStatus,
   type PotColor,
   type PotInvitationJson,
+  type PotCreatedJson,
   type PotJson,
   type PotLeaveJson,
   type PotMemberJson,
@@ -32,6 +33,7 @@ import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { DEMO_POTS, hasDemoData } from './seed'
 import { mockUser, mockUserIdByEmail } from './users'
+import { xpForContribution, xpForCreatedPot, xpForWithdrawal } from './xp'
 
 interface StoredPotMovement {
   potId: string
@@ -306,7 +308,7 @@ export function mockCreatePot(body: {
   color?: unknown
   shared?: unknown
   inviteeIds?: unknown
-}): PotJson {
+}): PotCreatedJson {
   const { name, target = null, color = null, shared = null, inviteeIds = [] } = body
   const viewer = mockViewerId()
 
@@ -349,8 +351,10 @@ export function mockCreatePot(body: {
     creatorId: viewer,
     members: isShared ? invitedMembers(viewer, inviteeIds, now) : [],
   }
+  const hadPots = pots.length > 0
   pots.push(pot)
-  return withProgress(potAsSeenBy(pot, viewer))
+  // Since T23.2 the backend answers `{ pot, xp }` (docs/api.md §20.8).
+  return { pot: withProgress(potAsSeenBy(pot, viewer)), xp: xpForCreatedPot(hadPots, now) }
 }
 
 /** The creator as a member from the start, then each invitee pending, in the order chosen. */
@@ -435,10 +439,12 @@ export function mockContribute(potId: string, body: { amount?: unknown }): Contr
 
   const now = new Date()
   const { balance, movement } = recordAccountMovement(`Aportació a ${pot.name}`, 'expense', 'savings', amount, now)
+  const balanceBefore = pot.balance
   pot.balance += amount
   history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Aportació', amount, 'income', viewer))
+  const xp = xpForContribution(pot, balanceBefore, pot.balance, now)
   // US-20 (issue #150): the contribution answer carries the pot's fresh progress.
-  return { balance, pot: withProgress(potAsSeenBy(pot, viewer)), movement }
+  return { balance, pot: withProgress(potAsSeenBy(pot, viewer)), movement, xp }
 }
 
 /**
@@ -473,7 +479,8 @@ export function mockWithdraw(potId: string, body: { amount?: unknown }): Withdra
   const { balance, movement } = recordAccountMovement(`Retirada de ${pot.name}`, 'income', 'savings', amount, now)
   pot.balance -= amount
   history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Retirada', amount, 'expense', viewer))
-  return { balance, pot: withProgress(potAsSeenBy(pot, viewer)), movement }
+  const xp = xpForWithdrawal(pot, now)
+  return { balance, pot: withProgress(potAsSeenBy(pot, viewer)), movement, xp }
 }
 
 /**

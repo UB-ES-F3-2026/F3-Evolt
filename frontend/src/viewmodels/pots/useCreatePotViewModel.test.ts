@@ -1,8 +1,9 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
-import { MAX_POT_MEMBERS, type CreatePotRequest, type Pot } from '@/models/pot'
+import { MAX_POT_MEMBERS, type CreatePotRequest, type PotCreated } from '@/models/pot'
 import type { UserSummary } from '@/models/user'
+import type { XpEntry } from '@/models/xp'
 import { useCreatePotViewModel, type CreatePotDependencies } from './useCreatePotViewModel'
 
 const alicia: UserSummary = { id: 'usr-03', name: 'Alicia', username: 'aliciaa415' }
@@ -12,16 +13,27 @@ const jiajun: UserSummary = { id: 'usr-06', name: 'Jiajun', username: 'yayuuun' 
 const junhao: UserSummary = { id: 'usr-07', name: 'Junhao', username: 'junhaozhang' }
 const found = [alicia, huabin, izan, jiajun, junhao]
 
-const created: Pot = {
-  id: 'pot-04',
-  name: 'Viatge',
-  balance: 0,
-  target: 30000,
-  color: 'teal',
-  shared: false,
-  isCreator: true,
-  myContribution: null,
-  members: null,
+const firstPotXp: XpEntry = {
+  id: 'xp-01',
+  amount: 50,
+  type: 'gain',
+  reason: 'first_pot',
+  concept: 'Primera guardiola',
+  date: '2026-11-03T10:00:00+01:00',
+}
+const created: PotCreated = {
+  pot: {
+    id: 'pot-04',
+    name: 'Viatge',
+    balance: 0,
+    target: 30000,
+    color: 'teal',
+    shared: false,
+    isCreator: true,
+    myContribution: null,
+    members: null,
+  },
+  xp: { changes: [firstPotXp], total: 50 },
 }
 
 function setUp(overrides: Partial<CreatePotDependencies> = {}) {
@@ -30,6 +42,7 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
     goToPots: vi.fn(() => Promise.resolve()),
     searchUsers: vi.fn((_q: string) => Promise.resolve(found)),
     wait: vi.fn(() => Promise.resolve()),
+    showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
     ...overrides,
   }
   return { viewModel: useCreatePotViewModel(dependencies), dependencies }
@@ -122,6 +135,42 @@ describe('useCreatePotViewModel', () => {
     expect(dependencies.goToPots).toHaveBeenCalledOnce()
   })
 
+  it('XPP-01: shows the «Primera guardiola» notice once it has gone to the list', async () => {
+    const calls: string[] = []
+    const { viewModel, dependencies } = setUp({
+      goToPots: vi.fn(() => Promise.resolve(calls.push('goToPots'))),
+      showXpNotices: vi.fn(() => void calls.push('showXpNotices')),
+    })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).toHaveBeenCalledWith([firstPotXp])
+    expect(calls).toEqual(['goToPots', 'showXpNotices'])
+  })
+
+  it('XPP-01: a user who already had pots gets an empty list of notices', async () => {
+    const { viewModel, dependencies } = setUp({
+      createPot: vi.fn(() => Promise.resolve({ ...created, xp: { changes: [], total: 120 } })),
+    })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).toHaveBeenCalledWith([])
+  })
+
+  it('XPP-01: shows no notice when creating the pot fails', async () => {
+    const { viewModel, dependencies } = setUp({
+      createPot: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })),
+    })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).not.toHaveBeenCalled()
+  })
+
   it('creates a pot without target, with the default colour', async () => {
     const { viewModel, dependencies } = setUp()
     await type(viewModel.name, 'Fons')
@@ -172,9 +221,9 @@ describe('useCreatePotViewModel', () => {
   })
 
   it('disables "Crear" while the pot is being created', async () => {
-    let finish!: (pot: Pot) => void
+    let finish!: (result: PotCreated) => void
     const { viewModel } = setUp({
-      createPot: vi.fn(() => new Promise<Pot>((resolve) => (finish = resolve))),
+      createPot: vi.fn(() => new Promise<PotCreated>((resolve) => (finish = resolve))),
     })
     await type(viewModel.name, 'Viatge')
 
@@ -211,7 +260,7 @@ describe('useCreatePotViewModel', () => {
     await type(normal.viewModel.name, 'Fons')
     await normal.viewModel.submit()
 
-    const createPot = normal.dependencies.createPot as Mock<(request: CreatePotRequest) => Promise<Pot>>
+    const createPot = normal.dependencies.createPot as Mock<(request: CreatePotRequest) => Promise<PotCreated>>
     expect(Object.keys(createPot.mock.calls[0][0])).toEqual(['name', 'target', 'color'])
   })
 

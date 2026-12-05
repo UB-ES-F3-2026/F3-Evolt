@@ -16,6 +16,7 @@ import {
   fromApiContribution,
   fromApiLeave,
   fromApiPot,
+  fromApiPotCreated,
   fromApiPotMovements,
   fromApiPotsPage,
   fromApiWithdrawal,
@@ -23,6 +24,8 @@ import {
   type ContributionJson,
   type CreatePotRequest,
   type Pot,
+  type PotCreated,
+  type PotCreatedJson,
   type PotJson,
   type PotLeave,
   type PotLeaveJson,
@@ -40,9 +43,9 @@ export async function getPots(): Promise<PotsPage> {
   return fromApiPotsPage(json)
 }
 
-export async function createPot(request: CreatePotRequest): Promise<Pot> {
-  const json = useMocks() ? mockCreatePot(request) : await apiPost<PotJson>('/api/pots', request)
-  return fromApiPot(json)
+export async function createPot(request: CreatePotRequest): Promise<PotCreated> {
+  const json = useMocks() ? mockCreatePot(request) : await apiPost<PotCreatedJson>('/api/pots', request)
+  return fromApiPotCreated(json)
 }
 
 export async function getPotMovements(potId: string): Promise<PotMovement[]> {

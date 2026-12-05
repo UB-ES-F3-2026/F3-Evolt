@@ -52,6 +52,9 @@ const API_ERROR_CODES = [
   'WITHDRAWAL_OVER_CONTRIBUTION',
   'CREATOR_CANNOT_LEAVE',
   'AUTO_CONTRIBUTION_NOT_ALLOWED',
+  // Split expenses (US-30, docs/api.md §17.8).
+  'INVALID_SHARE',
+  'SHARES_DO_NOT_MATCH',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

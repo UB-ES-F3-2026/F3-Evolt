@@ -4,8 +4,10 @@ import { messageForCode, toUserMessage } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import { eurosToCents, formatCents } from '@/models/money'
 import { potAmountError, type Contribution, type Pot } from '@/models/pot'
+import type { XpEntry } from '@/models/xp'
 import { getHome } from '@/services/homeService'
 import { contribute, getPots } from '@/services/pots/potsService'
+import { showXpNotices } from '@/viewmodels/useXpNotices'
 
 // Long enough to read the confirmation before going back to the pot.
 const CONFIRMATION_MS = 1500
@@ -16,6 +18,7 @@ export interface ContributeDependencies {
   contribute: (potId: string, amountCents: number) => Promise<Contribution>
   goToPot: () => Promise<unknown>
   pause: (ms: number) => Promise<void>
+  showXpNotices: (changes: XpEntry[]) => void
 }
 
 /** «Aportar a <nom>» screen (US-18): the amount in euros, its checks, and moving it to the pot. */
@@ -73,8 +76,10 @@ export function useContributeViewModel(
     isSubmitting.value = true
     submitError.value = null
 
+    let xpChanges: XpEntry[]
     try {
       const result = await dependencies.contribute(potId, cents.value)
+      xpChanges = result.xp.changes
       // The answer has both new balances, so nothing has to be asked again (§9.4).
       balance.value = result.balance
       pot.value = result.pot
@@ -90,6 +95,8 @@ export function useContributeViewModel(
     await dependencies.pause(CONFIRMATION_MS)
     isSubmitting.value = false
     await dependencies.goToPot()
+    // After navigating, so the notice appears over the pot (US-23, criterion 3).
+    dependencies.showXpNotices(xpChanges)
     return true
   }
 
@@ -119,5 +126,6 @@ function defaultDependencies(potId: string): ContributeDependencies {
     // Replace: going back from the pot must not reopen a contribution that was already sent.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    showXpNotices,
   }
 }

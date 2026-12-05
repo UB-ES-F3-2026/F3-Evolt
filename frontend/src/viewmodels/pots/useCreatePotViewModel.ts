@@ -9,12 +9,14 @@ import {
   POT_COLOR_LABELS,
   POT_COLORS,
   type CreatePotRequest,
-  type Pot,
   type PotColor,
+  type PotCreated,
 } from '@/models/pot'
 import type { UserSummary } from '@/models/user'
+import type { XpEntry } from '@/models/xp'
 import { createPot } from '@/services/pots/potsService'
 import { searchUsers } from '@/services/usersService'
+import { showXpNotices } from '@/viewmodels/useXpNotices'
 
 // Waits this long after the last key before asking, so typing a phone is one request, not nine.
 const TYPING_PAUSE_MS = 250
@@ -23,10 +25,11 @@ const TYPING_PAUSE_MS = 250
 const INVITE_REQUIRED_MESSAGE = 'Convida almenys una persona.'
 
 export interface CreatePotDependencies {
-  createPot: (request: CreatePotRequest) => Promise<Pot>
+  createPot: (request: CreatePotRequest) => Promise<PotCreated>
   goToPots: () => Promise<unknown>
   searchUsers: (q: string) => Promise<UserSummary[]>
   wait: (ms: number) => Promise<void>
+  showXpNotices: (changes: XpEntry[]) => void
 }
 
 /**
@@ -199,8 +202,10 @@ export function useCreatePotViewModel(dependencies: CreatePotDependencies = defa
     }
 
     try {
-      await dependencies.createPot(request)
+      const created = await dependencies.createPot(request)
       await dependencies.goToPots()
+      // After navigating, so the notice appears over the list (US-23, criterion 3).
+      dependencies.showXpNotices(created.xp.changes)
       return true
     } catch (failure) {
       if (isApiError(failure) && failure.code === 'INVALID_POT_NAME') {
@@ -258,5 +263,6 @@ function defaultDependencies(): CreatePotDependencies {
     goToPots: () => router.replace({ name: 'pots' }),
     searchUsers,
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    showXpNotices,
   }
 }
