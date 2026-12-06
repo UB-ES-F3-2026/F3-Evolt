@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isApiError } from './apiError'
 import { messageForCode, toUserMessage } from './errorMessages'
 
 describe('toUserMessage', () => {
@@ -37,6 +38,13 @@ describe('toUserMessage', () => {
 
   it('gives INSUFFICIENT_BALANCE the one text of P85, for every screen', () => {
     expect(toUserMessage({ code: 'INSUFFICIENT_BALANCE', message: 'x' })).toBe('No tens prou saldo.')
+  })
+
+  it('gives CATEGORY_NOT_ALLOWED (US-33) the generic unexpected-error text of §18.10', () => {
+    expect(isApiError({ code: 'CATEGORY_NOT_ALLOWED', message: 'x' })).toBe(true)
+    expect(messageForCode('CATEGORY_NOT_ALLOWED')).toBe(
+      "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+    )
   })
 
   it('says how much can still be topped up today, from details', () => {

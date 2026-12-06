@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from app.models import (
-    KIND_OTHER,
+    KIND_EXCHANGE,
     MAIN_CURRENCY,
     MAIN_SUBACCOUNT_ID,
     TYPE_EXPENSE,
@@ -184,7 +184,7 @@ def _add_movement(
             date=date,
             type=type,
             icon=EXCHANGE_ICON,
-            kind=KIND_OTHER,
+            kind=KIND_EXCHANGE,
         )
         undo.append(lambda: movements.remove(movement))
     else:
