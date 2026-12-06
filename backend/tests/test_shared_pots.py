@@ -474,6 +474,7 @@ def test_gc21_leaving_gives_back_my_contribution(client: TestClient) -> None:
                 "counterparty": None,
                 "status": "completed",
                 "reference": "EVT-000036",
+                "category": None,
             },
         },
     )

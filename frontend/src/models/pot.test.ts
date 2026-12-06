@@ -233,6 +233,7 @@ describe('fromApiLeave (docs/api.md §23.7)', () => {
         counterparty: null,
         status: 'completed',
         reference: 'EVT-000036',
+        category: null,
       },
     })
 
