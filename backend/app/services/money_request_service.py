@@ -38,6 +38,7 @@ from app.repositories import (
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.services.errors import (
@@ -223,6 +224,7 @@ def pay_request(
     movements: MovementRepository,
     requests: MoneyRequestRepository,
     outbox: OutboxRepository,
+    subaccounts: SubaccountRepository,
     now: datetime | None = None,
 ) -> PaymentResult:
     """Paga una sol·licitud pendent que ha rebut l'usuari (§15.3).
@@ -248,6 +250,7 @@ def pay_request(
             accounts,
             movements,
             outbox,
+            subaccounts,
             now=moment,
         )
         requests.set_status(request.id, REQUEST_PAID)
