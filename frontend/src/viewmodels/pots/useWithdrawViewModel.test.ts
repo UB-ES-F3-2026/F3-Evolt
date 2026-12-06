@@ -24,6 +24,7 @@ const done: Withdrawal = {
     date: '2026-11-03T10:00:00+01:00',
     type: 'income',
     icon: 'savings',
+    category: null,
   },
   xp: { changes: [withdrawalXp], total: 120 },
 }

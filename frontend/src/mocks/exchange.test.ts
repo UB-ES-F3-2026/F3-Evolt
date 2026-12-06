@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiErrorCode } from '@/models/apiError'
 import { fromApiSubaccounts, type CurrencyCode, type Subaccount } from '@/models/currency'
 import { formatCents, formatSignedCents } from '@/models/money'
-import { mockBalance, mockHome } from './index'
+import { mockBalance, mockHome, mockSetMovementCategory } from './index'
 import { mockPostExchange } from './exchange'
 import { mockAddSubaccount, mockSubaccountMovements, mockSetSubaccountBalance, mockSubaccounts } from './currencies'
 import { setMockCurrentUser } from './mockUser'
@@ -175,9 +175,20 @@ describe('mockPostExchange (§12.7 response, US-27)', () => {
 
     expect(movement.concept).toBe('Canvi EUR → USD')
     expect(movement.type).toBe('expense')
+    // CT-22: an exchange has no category (§18.1), so it never appears under «Altres».
+    expect(movement.category).toBeNull()
     // The total charge (amount + commission), shown with a minus sign in the row.
     expect(movement.amount).toBe(10150)
     expect(formatSignedCents(movement.amount, 'negative')).toBe(`−${formatCents(10150)}`)
+  })
+
+  it('refuses to save a category on the exchange movement, which has none (CT-22, §18.1)', () => {
+    const movement = mockHome().lastMovements[0]
+
+    expect(() => mockSetMovementCategory(movement.id, 'food')).toThrow(
+      expect.objectContaining({ code: 'CATEGORY_NOT_ALLOWED' }) as Error,
+    )
+    expect(mockHome().lastMovements[0].category).toBeNull()
   })
 
   it('rejects an exchange just over the balance, leaving both balances unchanged', () => {

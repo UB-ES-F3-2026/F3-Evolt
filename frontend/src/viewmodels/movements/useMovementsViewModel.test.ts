@@ -11,6 +11,7 @@ function movement(n: number): Movement {
     date: '2026-10-11T21:15:00+02:00',
     type: n % 2 ? 'expense' : 'income',
     icon: 'other',
+    category: n % 2 ? 'other' : null,
   }
 }
 
@@ -177,6 +178,7 @@ describe('useMovementsViewModel filters (US-10)', () => {
       dateFrom: '2026-11-01',
       dateTo: '2026-11-02',
       type: 'expense',
+      category: 'all',
       search: '',
     })
     expect(viewModel.items.value.every((item) => item.type === 'expense')).toBe(true)
@@ -341,5 +343,142 @@ describe('useMovementsViewModel filters (US-10)', () => {
     const viewModel = useMovementsViewModel(fakeBackend(0))
 
     expect(viewModel.typeOptions.map((option) => option.label)).toEqual(['Tots', 'Ingressos', 'Despeses'])
+  })
+})
+
+describe('useMovementsViewModel category filter (US-33)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function typeAndWait(viewModel: ReturnType<typeof useMovementsViewModel>, text: string) {
+    viewModel.search.value = text
+    await flushPromises()
+    vi.advanceTimersByTime(SEARCH_DELAY_MS)
+    await flushPromises()
+  }
+
+  it('names the category options in order: Totes, Menjar, Transport, Compres, Casa, Oci, Altres', () => {
+    const viewModel = useMovementsViewModel(fakeBackend(0))
+
+    expect(viewModel.categoryOptions.map((option) => option.label)).toEqual([
+      'Totes',
+      'Menjar',
+      'Transport',
+      'Compres',
+      'Casa',
+      'Oci',
+      'Altres',
+    ])
+  })
+
+  it('starts with every category, so the query carries no category', async () => {
+    const fetchPage = fakeBackend(30)
+    const viewModel = useMovementsViewModel(fetchPage)
+
+    await viewModel.loadFirstPage()
+
+    expect(viewModel.category.value).toBe('all')
+    expect(fetchPage).toHaveBeenCalledWith(0, 20, NO_FILTERS)
+  })
+
+  it('sends the chosen category, starting again from the first page', async () => {
+    const fetchPage = fakeBackend(30)
+    const viewModel = useMovementsViewModel(fetchPage)
+    await viewModel.loadFirstPage()
+
+    viewModel.category.value = 'food'
+    await flushPromises()
+
+    expect(fetchPage).toHaveBeenCalledTimes(2)
+    expect(fetchPage).toHaveBeenLastCalledWith(0, 20, {
+      dateFrom: '',
+      dateTo: '',
+      type: 'all',
+      category: 'food',
+      search: '',
+    })
+  })
+
+  it('CTP-11 · a category with no matches says «No hi ha resultats», not «Encara no tens moviments»', async () => {
+    const viewModel = useMovementsViewModel(fakeBackend(0))
+    await viewModel.loadFirstPage()
+    expect(viewModel.isEmpty.value).toBe(true)
+
+    viewModel.category.value = 'food'
+    await flushPromises()
+
+    expect(viewModel.hasNoResults.value).toBe(true)
+    expect(viewModel.isEmpty.value).toBe(false)
+  })
+
+  it('counts a category alone as filters to clear', () => {
+    const viewModel = useMovementsViewModel(fakeBackend(30))
+    expect(viewModel.canClearFilters.value).toBe(false)
+
+    viewModel.category.value = 'food'
+
+    expect(viewModel.canClearFilters.value).toBe(true)
+  })
+
+  it('combines the category with the type and the search in one request', async () => {
+    const fetchPage = fakeBackend(30)
+    const viewModel = useMovementsViewModel(fetchPage)
+    await viewModel.loadFirstPage()
+
+    await typeAndWait(viewModel, 'Moviment')
+    const callsAfterSearch = fetchPage.mock.calls.length
+    viewModel.type.value = 'expense'
+    viewModel.category.value = 'food'
+    await flushPromises()
+
+    // The type and the category change together, so they ask once.
+    expect(fetchPage).toHaveBeenCalledTimes(callsAfterSearch + 1)
+    expect(fetchPage).toHaveBeenLastCalledWith(0, 20, {
+      dateFrom: '',
+      dateTo: '',
+      type: 'expense',
+      category: 'food',
+      search: 'Moviment',
+    })
+  })
+
+  it('clears the category back to every category with one request', async () => {
+    const fetchPage = fakeBackend(30)
+    const viewModel = useMovementsViewModel(fetchPage)
+    await viewModel.loadFirstPage()
+
+    viewModel.category.value = 'food'
+    await flushPromises()
+    const callsBefore = fetchPage.mock.calls.length
+
+    viewModel.clearFilters()
+    await flushPromises()
+    vi.advanceTimersByTime(SEARCH_DELAY_MS)
+    await flushPromises()
+
+    expect(viewModel.category.value).toBe('all')
+    expect(fetchPage).toHaveBeenCalledTimes(callsBefore + 1)
+    expect(fetchPage).toHaveBeenLastCalledWith(0, 20, NO_FILTERS)
+  })
+
+  it('keeps only the answer of the last request when a category change lands mid-load', async () => {
+    const slow = deferredPage()
+    const fetchPage = vi.fn(fakeBackend(30)).mockReturnValueOnce(slow.promise)
+    const viewModel = useMovementsViewModel(fetchPage)
+
+    const first = viewModel.loadFirstPage()
+    viewModel.category.value = 'food'
+    await flushPromises()
+    slow.resolve({ items: [movement(1)], nextOffset: 1 })
+    await first
+
+    expect(viewModel.items.value).toHaveLength(20)
+    expect(viewModel.isLoading.value).toBe(false)
+    expect(fetchPage).toHaveBeenLastCalledWith(0, 20, { ...NO_FILTERS, category: 'food' })
   })
 })

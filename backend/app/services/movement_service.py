@@ -1,5 +1,5 @@
 """Llistat paginat de moviments (T08.1 · US-08, docs/api.md §4.2), detall i informe de
-problema (T11.1 · US-11, §10.3 i §10.4).
+problema (T11.1 · US-11, §10.3 i §10.4) i canvi de categoria (T33.2 · US-33, §18.3).
 
 L'ordre (data descendent, desempat per `seq`) i el tall per `offset`/`limit` els fa
 el repositori; aquest servei resol el compte de l'usuari i decideix si hi ha una
@@ -18,6 +18,7 @@ from app.models import (
 )
 from app.repositories import AccountRepository, MovementReportRepository, MovementRepository
 from app.services.errors import (
+    CATEGORY_NOT_ALLOWED,
     INVALID_DESCRIPTION,
     MOVEMENT_NOT_FOUND,
     VALIDATION_ERROR,
@@ -121,3 +122,26 @@ def report_movement(
         description=clean_description,
         created_at=now or now_madrid(),
     )
+
+
+def set_movement_category(
+    user_id: int,
+    movement_id: str,
+    category: str,
+    accounts: AccountRepository,
+    movements: MovementRepository,
+) -> Movement:
+    """Desa la categoria triada a mà d'una despesa de l'usuari (§18.3).
+
+    Ordre de les validacions (s'aturen al primer error):
+      1. Format del cos (`category` de la llista) → el router, VALIDATION_ERROR.
+      2. El moviment no existeix o és d'un altre usuari → MOVEMENT_NOT_FOUND.
+      3. És un ingrés o una aportació a una guardiola → CATEGORY_NOT_ALLOWED.
+    Es desa com a triada a mà encara que sigui la mateixa que l'automàtica, i des
+    d'aleshores la regla automàtica ja no la canvia (US-33, criteri 5).
+    """
+    movement = get_movement(user_id, movement_id, accounts, movements)
+    if not movement.has_category:
+        raise ApiError(CATEGORY_NOT_ALLOWED)
+    movements.set_manual_category(movement, category)
+    return movement

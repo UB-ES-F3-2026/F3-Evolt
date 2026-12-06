@@ -167,6 +167,8 @@ def test_an_incoming_transfer_adds_to_the_balance(client: TestClient, seed: Seed
             "counterparty": "Maria Puig",
             "status": "completed",
             "reference": "EVT-000031",
+            # US-33 (§18.2): la clau sempre hi és, i un ingrés no té categoria.
+            "category": None,
         },
     }
 

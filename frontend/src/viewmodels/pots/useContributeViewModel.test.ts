@@ -26,6 +26,7 @@ const done: Contribution = {
     date: '2026-11-03T10:00:00+01:00',
     type: 'expense',
     icon: 'savings',
+    category: null,
   },
   xp: { changes: [contributionXp], total: 130 },
 }

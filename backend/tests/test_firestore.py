@@ -132,6 +132,8 @@ def test_movements_match_memory_with_filters(db, seed) -> None:
         MovementFilters(type="expense"),
         MovementFilters(text="bizum"),
         MovementFilters(date_from=NOW.date() - timedelta(days=7), date_to=NOW.date()),
+        MovementFilters(category="food"),
+        MovementFilters(category="other", type="expense"),
     ]
     for filters in cases:
         for offset, limit in ((0, 20), (20, 20), (5, 3)):
@@ -369,6 +371,27 @@ def test_movement_detail_matches_memory(db, seed) -> None:
     assert movements.get_by_account(EMPTY_USER_ID, "mov-29") is None
 
 
+def test_manual_category_is_saved_and_read_back_like_memory(db, seed) -> None:
+    # T33.2 (§18.12): el camp `manual_category` va al document del moviment.
+    movements, memory = FirestoreMovementRepository(db), MovementRepository(seed)
+    for repository in (movements, memory):
+        repository.set_manual_category(repository.get_by_account(DEMO_USER_ID, "mov-29"), "leisure")
+
+    saved = movements.get_by_account(DEMO_USER_ID, "mov-29")
+    assert (saved.manual_category, saved.category) == ("leisure", "leisure")
+    assert db.collection("movements").document("mov-29").get().to_dict()["manual_category"] == "leisure"
+    leisure = MovementFilters(category="leisure")
+    assert movements.list_by_account(DEMO_USER_ID, 0, 50, leisure) == memory.list_by_account(DEMO_USER_ID, 0, 50, leisure)
+
+
+def test_a_movement_saved_before_the_categories_has_no_manual_category(db) -> None:
+    # Els documents d'abans de la T33.2 no porten `manual_category`: la categoria és l'automàtica.
+    db.collection("movements").document("mov-10").update({"manual_category": firestore.DELETE_FIELD})
+
+    movement = FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-10")
+    assert (movement.manual_category, movement.category) == (None, "home")
+
+
 def test_report_ids_continue_from_the_counter(db) -> None:
     atomic, reports = FirestoreAtomic(db), FirestoreMovementReportRepository(db)
 
@@ -501,6 +524,21 @@ def test_register_verify_and_reset_password(app_client) -> None:
     assert app_client.get("/api/home", headers=headers).json()["code"] == "UNAUTHENTICATED"
     login = app_client.post("/api/auth/login", json={"identifier": "ana@x.com", "password": "NovaClau2026"})
     assert login.status_code == 200
+
+
+def test_category_change_survives_a_restart(project) -> None:
+    # T33.2: la categoria triada a mà és a Firestore, no a la memòria del procés.
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        changed = client.post("/api/movements/mov-29/category", json={"category": "leisure"}, headers=headers)
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        after_restart = client.get("/api/movements/mov-29", headers=headers).json()["category"]
+        filtered = client.get("/api/movements", params={"category": "leisure"}, headers=headers).json()
+
+    assert changed.status_code == 200
+    assert after_restart == "leisure"
+    assert [item["id"] for item in filtered["items"]] == ["mov-29", "mov-25", "mov-21"]
 
 
 def test_movement_detail_and_report(app_client) -> None:
