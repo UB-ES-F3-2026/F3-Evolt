@@ -17,6 +17,7 @@ const home: Home = {
       date: '2026-10-11T21:15:00+02:00',
       type: 'expense',
       icon: 'food',
+      category: 'food',
     },
   ],
 }

@@ -116,6 +116,8 @@ function applyExchange(
       'expense',
       'transfer',
       preview.totalChargeMinor,
+      new Date(),
+      null, // An exchange has no category (§18.1).
     ).balance
   } else {
     mockRecordSubaccountMovement(fromRow.id, {
@@ -134,6 +136,8 @@ function applyExchange(
       'income',
       'transfer',
       preview.exactReceivedMinor,
+      new Date(),
+      null, // An exchange has no category (§18.1).
     ).balance
   } else {
     mockRecordSubaccountMovement(toRow.id, {

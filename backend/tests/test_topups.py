@@ -9,7 +9,8 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData
 
 FRONTEND_ORIGIN = "http://localhost:5173"
-MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference"}
+# `category` és de la T33.2 (§18.2): la clau surt sempre, també amb `null`.
+MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference", "category"}
 
 
 def _seed(client: TestClient) -> SeedData:
