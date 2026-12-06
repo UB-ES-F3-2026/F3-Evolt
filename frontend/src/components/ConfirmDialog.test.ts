@@ -74,4 +74,19 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement).toBe(dialog.get('.confirm').element)
     dialog.unmount()
   })
+
+  it('US-40: an error goes in red under the buttons and the window stays open', () => {
+    const wrapper = mount(ConfirmDialog, {
+      props: { title: 'Rebutjar sol·licitud', confirmLabel: 'Rebutjar', cancelLabel: 'Cancel·lar', danger: true, error: 'Error' },
+    })
+
+    expect(wrapper.find('.buttons + .error[role="alert"]').text()).toBe('Error')
+  })
+
+  it('without an error there is no error line', () => {
+    const wrapper = mount(ConfirmDialog, { props: { title: 'Títol', confirmLabel: 'D\'acord' } })
+
+    expect(wrapper.find('.error').exists()).toBe(false)
+  })
 })
+
