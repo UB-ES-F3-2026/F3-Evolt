@@ -3,10 +3,19 @@ import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import type { Contribution, Pot } from '@/models/pot'
+import type { XpEntry } from '@/models/xp'
 import { useContributeViewModel, type ContributeDependencies } from './useContributeViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
 const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const contributionXp: XpEntry = {
+  id: 'xp-09',
+  amount: 10,
+  type: 'gain',
+  reason: 'contribution',
+  concept: 'Aportació a Vacances',
+  date: '2026-11-03T10:00:00+01:00',
+}
 const done: Contribution = {
   balance: 376521,
   pot: { ...vacances, balance: 18000 },
@@ -17,7 +26,9 @@ const done: Contribution = {
     date: '2026-11-03T10:00:00+01:00',
     type: 'expense',
     icon: 'savings',
+    category: null,
   },
+  xp: { changes: [contributionXp], total: 130 },
 }
 
 function setUp(overrides: Partial<ContributeDependencies> = {}) {
@@ -27,6 +38,7 @@ function setUp(overrides: Partial<ContributeDependencies> = {}) {
     contribute: vi.fn((_potId: string, _cents: number) => Promise.resolve(done)),
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
+    showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
     ...overrides,
   }
   return { viewModel: useContributeViewModel('pot-01', dependencies), dependencies }
@@ -97,6 +109,50 @@ describe('useContributeViewModel', () => {
     expect(viewModel.pot.value?.balance).toBe(18000)
     expect(dependencies.pause).toHaveBeenCalledOnce()
     expect(dependencies.goToPot).toHaveBeenCalledOnce()
+  })
+
+  it('XPP-02, XPP-03: shows the XP notices of the answer once it is back on the pot, after the confirmation', async () => {
+    const goalXp: XpEntry = { ...contributionXp, id: 'xp-10', amount: 100, reason: 'goal_achieved' }
+    const calls: string[] = []
+    const { viewModel, dependencies } = setUp({
+      contribute: vi.fn(() =>
+        Promise.resolve({ ...done, xp: { changes: [contributionXp, goalXp], total: 230 } }),
+      ),
+      pause: vi.fn(() => Promise.resolve(void calls.push('pause'))),
+      goToPot: vi.fn(() => Promise.resolve(calls.push('goToPot'))),
+      showXpNotices: vi.fn(() => void calls.push('showXpNotices')),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).toHaveBeenCalledWith([contributionXp, goalXp])
+    expect(calls).toEqual(['pause', 'goToPot', 'showXpNotices'])
+  })
+
+  it('XPP-04: shows an empty list of notices for a contribution that gives no XP', async () => {
+    const { viewModel, dependencies } = setUp({
+      contribute: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 150 } })),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).toHaveBeenCalledWith([])
+  })
+
+  it('XPP-02: shows no notice when the contribution fails', async () => {
+    const { viewModel, dependencies } = setUp({
+      contribute: vi.fn(() => Promise.reject({ code: 'INTERNAL_ERROR', message: 'x' })),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).not.toHaveBeenCalled()
   })
 
   it('shows the error in red and keeps both balances when the server fails (criterion 7)', async () => {

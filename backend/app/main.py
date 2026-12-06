@@ -22,6 +22,7 @@ from app.data.seed import build_seed
 from app.middleware import SimulationMiddleware, load_simulation_settings
 from app.repositories.atomic import MemoryAtomic
 from app.routers import (
+    account,
     auth,
     dev,
     exchanges,
@@ -30,6 +31,7 @@ from app.routers import (
     money_requests,
     movements,
     pots,
+    split_expenses,
     subaccounts,
     topups,
     transfers,
@@ -206,12 +208,15 @@ def create_app() -> FastAPI:
     app.include_router(pots.router, prefix="/api")
     app.include_router(users.router, prefix="/api")
     app.include_router(money_requests.router, prefix="/api")
+    app.include_router(split_expenses.router, prefix="/api")
     app.include_router(subaccounts.router, prefix="/api")
     app.include_router(exchanges.router, prefix="/api")
     app.include_router(transfers.router, prefix="/api")
+    app.include_router(account.router, prefix="/api")
     # Eines de desenvolupament: fora quan ENABLE_DEV_ROUTES=false (desplegament).
     if app_settings.dev_routes_enabled:
         app.include_router(dev.router, prefix="/api")
+        app.include_router(account.dev_router, prefix="/api")
     # La bústia té el seu interruptor (ENABLE_DEV_OUTBOX) i, al desplegament, clau (§8.12).
     if app_settings.dev_outbox_enabled:
         app.include_router(dev.outbox_router, prefix="/api")

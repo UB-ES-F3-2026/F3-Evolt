@@ -17,6 +17,8 @@ const API_ERROR_CODES = [
   'INSUFFICIENT_POT_BALANCE',
   'POT_NOT_FOUND',
   'MOVEMENT_NOT_FOUND',
+  // Categories de les despeses (US-33, docs/api.md §18.10).
+  'CATEGORY_NOT_ALLOWED',
   'RECIPIENT_NOT_FOUND',
   'SELF_TRANSFER',
   'TRANSFER_LIMIT_EXCEEDED',
@@ -48,6 +50,9 @@ const API_ERROR_CODES = [
   // Currency exchange (US-27, docs/api.md §12.7).
   'AMOUNT_TOO_SMALL',
   'SAME_CURRENCY',
+  // Split expenses (US-30, docs/api.md §17.8).
+  'INVALID_SHARE',
+  'SHARES_DO_NOT_MATCH',
   // Payment in currency (US-28, docs/api.md §21.9): the subaccount that cannot pay it, and a stale quote.
   'INSUFFICIENT_SUBACCOUNT_BALANCE',
   'QUOTE_CHANGED',
