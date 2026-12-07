@@ -1,14 +1,26 @@
-/** /api/pots — the user's pots (US-17, US-18, US-19). One function per endpoint. */
+/** /api/pots — the user's pots (US-17, US-18, US-19, US-21). One function per endpoint. */
 
 import { apiGet, apiPost } from '@/services/apiClient'
 import { useMocks } from '@/mocks'
-import { mockContribute, mockCreatePot, mockPotMovements, mockPots, mockWithdraw } from '@/mocks/pots'
 import {
+  mockContribute,
+  mockCreatePot,
+  mockGetAutoContribution,
+  mockPotMovements,
+  mockPots,
+  mockScheduleAutoContribution,
+  mockWithdraw,
+} from '@/mocks/pots'
+import {
+  fromApiAutoContribution,
   fromApiContribution,
   fromApiPotCreated,
   fromApiPotMovements,
   fromApiPots,
   fromApiWithdrawal,
+  type AutoContribution,
+  type AutoContributionEnvelopeJson,
+  type AutoContributionJson,
   type Contribution,
   type ContributionJson,
   type CreatePotRequest,
@@ -18,6 +30,7 @@ import {
   type PotMovement,
   type PotMovementsJson,
   type PotsJson,
+  type ScheduleAutoContributionRequest,
   type Withdrawal,
   type WithdrawalJson,
 } from '@/models/pot'
@@ -55,4 +68,23 @@ export async function withdraw(potId: string, amountCents: number): Promise<With
         amount: amountCents,
       })
   return fromApiWithdrawal(json)
+}
+
+/** GET /api/pots/{potId}/auto-contribution (docs/api.md §19.2, US-21): null when none is scheduled. */
+export async function getAutoContribution(potId: string): Promise<AutoContribution | null> {
+  const json = useMocks()
+    ? mockGetAutoContribution(potId)
+    : await apiGet<AutoContributionEnvelopeJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution`)
+  return json.autoContribution === null ? null : fromApiAutoContribution(json.autoContribution)
+}
+
+/** POST /api/pots/{potId}/auto-contribution (docs/api.md §19.3, US-21): schedules the plan, moves no money. */
+export async function scheduleAutoContribution(
+  potId: string,
+  request: ScheduleAutoContributionRequest,
+): Promise<AutoContribution> {
+  const json = useMocks()
+    ? mockScheduleAutoContribution(potId, request)
+    : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution`, request)
+  return fromApiAutoContribution(json)
 }

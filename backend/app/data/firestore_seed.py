@@ -20,6 +20,7 @@ from google.cloud import firestore
 from app.data.seed import SeedData, build_seed
 from app.repositories.firestore import _tx
 from app.repositories.firestore.account import ACCOUNTS, account_to_dict
+from app.repositories.firestore.auto_contribution import AUTO_CONTRIBUTIONS
 from app.repositories.firestore.budget import BUDGET_NOTICES, BUDGETS
 from app.repositories.firestore.money_request import MONEY_REQUEST_COUNTER, MONEY_REQUESTS, money_request_to_dict
 from app.repositories.firestore.movement import MOVEMENTS, NUMBER_COUNTER, SEQ_COUNTER, movement_to_dict
@@ -74,6 +75,7 @@ COLLECTIONS = (
     SUBACCOUNT_MOVEMENTS,
     BUDGETS,
     BUDGET_NOTICES,
+    AUTO_CONTRIBUTIONS,
     XP_ENTRIES,
     _tx.COUNTERS,
 )

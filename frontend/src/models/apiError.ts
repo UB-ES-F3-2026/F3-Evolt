@@ -47,6 +47,9 @@ const API_ERROR_CODES = [
   // Currency exchange (US-27, docs/api.md §12.7).
   'AMOUNT_TOO_SMALL',
   'SAME_CURRENCY',
+  // Auto contribution (US-21 and US-41, docs/api.md §19).
+  'AUTO_CONTRIBUTION_EXISTS',
+  'AUTO_CONTRIBUTION_NOT_FOUND',
   // Split expenses (US-30, docs/api.md §17.8).
   'INVALID_SHARE',
   'SHARES_DO_NOT_MATCH',

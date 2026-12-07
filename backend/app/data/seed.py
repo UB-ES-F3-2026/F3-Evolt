@@ -41,6 +41,7 @@ from app.models import (
     XP_FIRST_POT,
     XP_GAIN,
     Account,
+    AutoContribution,
     MoneyRequest,
     Movement,
     MovementReport,
@@ -233,6 +234,9 @@ class SeedData:
     budgets: dict[tuple[int, str], dict[str, int | None]] = field(default_factory=dict)
     # Avisos de pressupost ja enviats, per (user_id, mes, categoria) (§18.8).
     budget_notices: dict[tuple[int, str, str], frozenset[str]] = field(default_factory=dict)
+    # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
+    # té cap.
+    auto_contributions: list[AutoContribution] = field(default_factory=list)
     # Historial d'XP de tots els usuaris (T23.2, docs/api.md §20.13). Les entrades noves
     # continuen la numeració del seed: xp-09, xp-10…
     xp_entries: list[XpEntry] = field(default_factory=list)

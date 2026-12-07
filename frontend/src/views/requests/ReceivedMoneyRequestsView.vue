@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
@@ -10,7 +11,22 @@ import { MONEY_REQUEST_STATUS_LABELS } from '@/models/moneyRequest'
 import { atUsername, displayName } from '@/models/user'
 import { useReceivedMoneyRequestsViewModel } from '@/viewmodels/requests/useReceivedMoneyRequestsViewModel'
 
-const { requests, isLoading, loadError, isEmpty, load } = useReceivedMoneyRequestsViewModel()
+const {
+  requests,
+  isLoading,
+  loadError,
+  isEmpty,
+  requestToReject,
+  rejectMessage,
+  isRejecting,
+  rejectError,
+  notice,
+  alert,
+  load,
+  askToReject,
+  keepRequest,
+  confirmReject,
+} = useReceivedMoneyRequestsViewModel()
 
 // Every visit reads the list again: a request can arrive or expire while the screen is closed.
 onMounted(load)
@@ -18,6 +34,9 @@ onMounted(load)
 
 <template>
   <AppShell title="Sol·licituds rebudes" back>
+    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+    <p v-if="alert" class="alert" role="alert">{{ alert }}</p>
+
     <LoadingIndicator v-if="isLoading" />
 
     <section v-else-if="loadError" class="card">
@@ -47,13 +66,42 @@ onMounted(load)
           <router-link :to="{ name: 'pay-money-request', params: { requestId: request.id } }" class="action pay">
             Pagar
           </router-link>
+          <button type="button" class="action reject" @click="askToReject(request)">Rebutjar</button>
         </div>
       </li>
     </ul>
+
+    <ConfirmDialog
+      v-if="requestToReject"
+      title="Rebutjar sol·licitud"
+      :message="rejectMessage"
+      cancel-label="Cancel·lar"
+      confirm-label="Rebutjar"
+      danger
+      :busy="isRejecting"
+      :error="rejectError"
+      @cancel="keepRequest"
+      @confirm="confirmReject"
+    />
   </AppShell>
 </template>
 
 <style scoped>
+/* On the left, over the list, as in the mockup US-40-sollicitud-rebutjada. */
+.notice,
+.alert {
+  margin: 0 0 0.75rem;
+  font-weight: 700;
+}
+
+.notice {
+  color: var(--color-income);
+}
+
+.alert {
+  color: var(--color-error);
+}
+
 .requests {
   margin: 0;
   padding: 0;
@@ -131,6 +179,7 @@ onMounted(load)
   background: var(--color-status-expired-bg);
   color: var(--color-status-expired-text);
 }
+
 .actions {
   display: flex;
   gap: 0.625rem;
@@ -150,5 +199,15 @@ onMounted(load)
 .action.pay {
   background: var(--color-primary);
   color: var(--color-surface);
+}
+
+/* White with a red label, next to the lila «Pagar» (mockup US-40-rebutjar-confirmacio). */
+.action.reject {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-error);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 </style>
