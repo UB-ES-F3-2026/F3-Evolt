@@ -11,7 +11,7 @@ de pressupost (T35.1, §18.8).
 from datetime import datetime
 
 from app.models import (
-    CATEGORY_NAMES,
+    CATEGORY_NAMES_WITH_OF,
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     IDENTIFIER_EMAIL,
@@ -182,12 +182,6 @@ def send_incoming_transfer(
     return message
 
 
-def _of_category(category: str) -> str:
-    """«de Menjar», «d'Oci» (§18.1). La llista és tancada: només «Oci» i «Altres» comencen per vocal."""
-    name = CATEGORY_NAMES[category]
-    return f"d'{name}" if name[0] in "AEIOU" else f"de {name}"
-
-
 def send_budget_notice(
     user: User, type: str, category: str, spent: int, amount: int, now: datetime, outbox: OutboxRepository
 ) -> OutboxMessage:
@@ -199,7 +193,7 @@ def send_budget_notice(
     `spent` és el gastat aquell mes, ja amb la despesa que fa saltar l'avís; `amount`, el
     pressupost. Torna el missatge perquè l'operació el pugui treure si després falla.
     """
-    of_category = _of_category(category)
+    of_category = CATEGORY_NAMES_WITH_OF[category]
     if type == MESSAGE_BUDGET_EXCEEDED:
         text = f"Has superat el pressupost {of_category}: "
     elif type == MESSAGE_BUDGET_WARNING:

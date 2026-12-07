@@ -9,10 +9,11 @@
   `notice_for_expense` abans d'escriure i `deliver_notice` al final, dins de la mateixa
   operació: amb Firestore, les lectures d'una transacció van abans de les escriptures.
 
-Els XP del mes complert (§18.9) arriben quan els XP de la US-23 siguin a `develop`.
+- Els XP del mes complert (§18.9) es donen abans de respondre la primera ruta protegida
+  d'un mes nou (`give_budget_month_xp`, des de `current_user_id`), un cop per mes.
 """
 
-from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -22,18 +23,26 @@ from app.models import (
     CATEGORIES,
     MESSAGE_BUDGET_EXCEEDED,
     MESSAGE_BUDGET_WARNING,
-    TYPE_EXPENSE,
-    MovementFilters,
     User,
     amount_in_month,
     budget_level,
     budget_percent,
     now_madrid,
 )
-from app.repositories import AccountRepository, BudgetRepository, MovementRepository, OutboxRepository
-from app.services.analysis_service import spending_by_category
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+    XpRepository,
+)
+from app.repositories.atomic import Atomic
+from app.services import xp_service
+from app.services.analysis_service import month_spending
 from app.services.errors import INVALID_AMOUNT, VALIDATION_ERROR, ApiError
-from app.services.months import is_available, month_days, month_of
+from app.services.months import is_available, month_of, next_month
 from app.services.notifications import send_budget_notice
 
 
@@ -85,15 +94,6 @@ class BudgetNotice:
     amount: int
     # Els tipus que quedaran enviats aquell mes després d'aquest avís.
     sent: frozenset[str]
-
-
-def month_spending(account_id: int, month: str, movements: MovementRepository) -> Counter[str]:
-    """Cèntims gastats aquell mes per categoria, com a l'anàlisi (§18.5): els pendents també."""
-    first_day, last_day = month_days(month)
-    expenses = movements.list_matching(
-        account_id, MovementFilters(date_from=first_day, date_to=last_day, type=TYPE_EXPENSE)
-    )
-    return spending_by_category(expenses)
 
 
 def month_budgets(
@@ -231,6 +231,99 @@ def deliver_notice(
     except Exception:
         outbox.remove(message)
         raise
+
+
+def months_to_check(amounts: dict[str, dict[str, int | None]], checked: frozenset[str], current: str) -> list[str]:
+    """Els mesos acabats que encara no s'han mirat, del més antic al més recent (§18.9).
+
+    Comencen al primer mes en què l'usuari va tocar un pressupost: abans no en podia tenir
+    cap. El mes actual no hi és, perquè encara no s'ha acabat.
+    """
+    entries = [month for by_month in amounts.values() for month in by_month]
+    if not entries:
+        return []
+    months, month = [], min(entries)
+    while month < current:
+        if month not in checked:
+            months.append(month)
+        month = next_month(month)
+    return months
+
+
+def is_completed_month(month: str, amounts: dict[str, dict[str, int | None]], spent: dict[str, int]) -> bool:
+    """Un mes amb almenys un pressupost vigent i cap categoria `exceeded` (§18.9).
+
+    Es mira amb els pressupostos vigents aquell mes: un de tret abans d'acabar el mes no
+    hi compta. Just el 100 % encara és complert, com a `level` (P117).
+    """
+    budgets = {category: amount_in_month(by_month, month) for category, by_month in amounts.items()}
+    in_force = {category: amount for category, amount in budgets.items() if amount is not None}
+    return bool(in_force) and all(spent.get(category, 0) <= amount for category, amount in in_force.items())
+
+
+def give_budget_month_xp(
+    user_id: int,
+    accounts: AccountRepository,
+    movements: MovementRepository,
+    budgets: BudgetRepository,
+    users: UserRepository,
+    pots: PotRepository,
+    xp_entries: XpRepository,
+    atomic: Atomic,
+    now: datetime | None = None,
+) -> int:
+    """+50 XP per cada mes complert que encara no s'havia mirat (US-35, criteri 7; §18.9).
+
+    Es crida abans de respondre qualsevol ruta protegida, perquè la resposta ja porti els XP.
+    Cada mes acabat es mira una sola vegada, doni XP o no. Si l'usuari no ha obert l'app en
+    tot un mes, es miren tots els que falten. Torna quants mesos han donat XP.
+
+    Primer una lectura fora de la transacció: la gran majoria de peticions no tenen cap mes
+    per mirar, i així no obren cap transacció.
+    """
+    moment = now or now_madrid()
+    current = month_of(moment)
+    if not months_to_check(budgets.list_amounts(user_id), budgets.xp_checked_months(user_id), current):
+        return 0
+    return atomic.run(
+        lambda: _give_budget_month_xp(user_id, moment, current, accounts, movements, budgets, users, pots, xp_entries)
+    )
+
+
+def _give_budget_month_xp(
+    user_id: int,
+    moment: datetime,
+    current: str,
+    accounts: AccountRepository,
+    movements: MovementRepository,
+    budgets: BudgetRepository,
+    users: UserRepository,
+    pots: PotRepository,
+    xp_entries: XpRepository,
+) -> int:
+    """Dins de l'operació atòmica: es torna a llegir tot, i dues peticions alhora no donen
+    els XP d'un mes dues vegades. Primer es llegeix i al final s'escriu (Firestore)."""
+    amounts = budgets.list_amounts(user_id)
+    months = months_to_check(amounts, budgets.xp_checked_months(user_id), current)
+    if not months:
+        return 0
+    account_id = _account_id(user_id, accounts)
+    completed = [
+        month for month in months if is_completed_month(month, amounts, month_spending(account_id, month, movements))
+    ]
+    plan = xp_service.plan_budget_months(user_id, completed, users)
+
+    undo: list[Callable[[], None]] = []
+    try:
+        xp_service.apply(plan, moment, users, pots, xp_entries, undo)
+        for month in months:
+            budgets.set_xp_checked(user_id, month, True)
+            undo.append(lambda month=month: budgets.set_xp_checked(user_id, month, False))
+    except Exception:
+        for undo_write in reversed(undo):
+            undo_write()
+        raise
+    return len(completed)
 
 
 def _account_id(user_id: int, accounts: AccountRepository) -> int:

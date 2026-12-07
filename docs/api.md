@@ -4388,6 +4388,9 @@ Aquest apartat és per al backend. El frontend no en depèn.
   - Qui afegeix una despesa (l'enviament i el canvi de categoria) crida `notice_for_expense` abans d'escriure res i `deliver_notice` al final, dins de la mateixa operació. Així, amb Firestore, totes les lectures de la transacció van abans de les escriptures.
 - **Avisos enviats:** per usuari, mes i categoria, si ja s'han enviat el `budget_warning` i el `budget_exceeded`.
 - **XP del mes complert:** per usuari, els mesos ja mirats, perquè cap no doni XP dues vegades. La comprovació va a la dependència que resol l'usuari de les rutes protegides, perquè passi a qualsevol ruta.
+  - Ho fa `give_budget_month_xp` de `services/budget_service.py`, que crida `current_user_id` després de les aportacions automàtiques.
+  - Mira els mesos acabats des del primer pressupost que encara no s'han mirat. Es marquen tots, donin XP o no.
+  - El valor (+50) i el concepte són a `xp_service.plan_budget_months`, l'únic lloc de les regles d'XP. Els noms dels mesos són a `services/months.py`.
 - **Amb Firestore:** el camp `manual_category` va al document del moviment, i hi ha tres col·leccions noves: `budgets` (un document per usuari i categoria), `budget_notices` (un per usuari, mes i categoria) i `budget_xp_months` (un per usuari i mes). Canviar la categoria, i la despesa amb el seu avís, van dins d'una transacció; en memòria, amb el pany.
 - **Seed** **[PROPOSTA — pendent de validar]** (P120): cap categoria triada a mà, cap pressupost i cap avís. `POST /api/dev/reset` ho esborra tot, i `app.data.firestore_seed` també ha d'esborrar les col·leccions noves (`COLLECTIONS`).
 - `Movement.kind` no canvia.
