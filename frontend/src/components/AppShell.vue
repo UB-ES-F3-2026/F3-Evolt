@@ -25,6 +25,8 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
         <div class="menu-list">
           <!-- US-12: above «Sol·licituds enviades», as in the mockup US-12-acces-menu. -->
           <router-link :to="{ name: 'account-details' }" class="menu-item">Dades del compte</router-link>
+          <!-- US-34: between «Dades del compte» and «Sol·licituds enviades», as in the mockup US-34-acces-menu. -->
+          <router-link :to="{ name: 'analysis' }" class="menu-item">Anàlisi</router-link>
           <!-- US-15: Inici → menú → «Sol·licituds enviades» (PO decision: no card in Inici). -->
           <router-link :to="{ name: 'money-requests' }" class="menu-item">Sol·licituds enviades</router-link>
           <!-- US-16: just under «Sol·licituds enviades»; Inici keeps its 4 buttons. -->

@@ -61,6 +61,10 @@ class FirestoreMovementRepository:
     def count_by_account(self, account_id: int, filters: MovementFilters | None = None) -> int:
         return len(self._filtered(account_id, filters))
 
+    def list_matching(self, account_id: int, filters: MovementFilters) -> list[Movement]:
+        """Sense paginar, com a la memòria (T34.1)."""
+        return self._filtered(account_id, filters)
+
     def add(
         self,
         *,
