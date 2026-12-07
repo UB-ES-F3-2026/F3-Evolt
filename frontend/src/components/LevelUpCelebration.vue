@@ -53,14 +53,16 @@ watch(
 
 <style scoped>
 /* Under the app bar on the content column (top 4.5rem like the XP notices), never
-   over it: the mockup US-24-nivell-pujat keeps the header and the screen visible. */
+   over it: the mockup US-24-nivell-pujat keeps the header and the screen visible.
+   The card lines up with the page's cards: AppShell's .content is max-width 48rem
+   minus its 1.25rem padding on each side = 45.5rem. */
 .celebration {
   position: fixed;
   top: 4.5rem;
   left: 1.25rem;
   right: 1.25rem;
   z-index: 1000;
-  max-width: 48rem;
+  max-width: 45.5rem;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -91,7 +93,7 @@ watch(
    on very short landscape screens. */
 .card {
   max-height: calc(100vh - 5.25rem);
-  padding: 2rem 1.25rem;
+  padding: 2.25rem 1.25rem;
   overflow-y: auto;
   border-radius: var(--radius);
   background: var(--color-surface);
