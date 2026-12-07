@@ -7,6 +7,7 @@
  */
 
 import type { ApiErrorCode } from './apiError'
+import { formatDay } from './date'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
 import { eurosToCents } from './money'
 import { fromApiMovement, type Movement, type MovementJson, type MovementType } from './movement'
@@ -129,6 +130,56 @@ export interface Contribution {
 export type WithdrawalJson = ContributionJson
 export type Withdrawal = Contribution
 
+/** How often a pot is topped up automatically: «Cada setmana» / «Cada mes» (docs/api.md §19.1). */
+export type AutoContributionFrequency = 'weekly' | 'monthly'
+
+/** Whether the schedule is running or stopped (docs/api.md §19.1). */
+export type AutoContributionStatus = 'active' | 'paused'
+
+/** Why the schedule is paused; null while it is active (docs/api.md §19.1). */
+export type AutoContributionPauseReason = 'user' | 'goal_achieved'
+
+/**
+ * A pot's automatic contribution (docs/api.md §19.1): one per pot at most, found by
+ * `potId` because it has no id of its own. `amount` is integer cents and `day` is the
+ * ISO weekday (weekly) or the day of month (monthly). The frontend paints what the
+ * backend answers: it never computes `status` or `nextDate`.
+ */
+export interface AutoContribution {
+  potId: string
+  amount: number
+  frequency: AutoContributionFrequency
+  day: number
+  status: AutoContributionStatus
+  /** Why it is paused; null when active. */
+  pausedReason: AutoContributionPauseReason | null
+  /** ISO with the Madrid offset, 00:00 of the scheduled day; null when paused. */
+  nextDate: string | null
+}
+
+/** An auto contribution as the API sends it, before the closed-list fields are checked. */
+export interface AutoContributionJson {
+  potId: string
+  amount: number
+  frequency: string
+  day: number
+  status: string
+  pausedReason: string | null
+  nextDate: string | null
+}
+
+/** GET /api/pots/{potId}/auto-contribution (docs/api.md §19.1): `null` when none is scheduled. */
+export interface AutoContributionEnvelopeJson {
+  autoContribution: AutoContributionJson | null
+}
+
+/** POST /api/pots/{potId}/auto-contribution body (docs/api.md §19.1). `amount` in cents. */
+export interface ScheduleAutoContributionRequest {
+  amount: number
+  frequency: AutoContributionFrequency
+  day: number
+}
+
 export function isPotColor(value: string): value is PotColor {
   return (POT_COLORS as readonly string[]).includes(value)
 }
@@ -183,6 +234,31 @@ export function fromApiPotCreated(json: PotCreatedJson): PotCreated {
 
 export const fromApiWithdrawal: (json: WithdrawalJson) => Withdrawal = fromApiContribution
 
+/** The values `pausedReason` can take in the contract (docs/api.md §19.1). */
+const PAUSE_REASONS: readonly AutoContributionPauseReason[] = ['user', 'goal_achieved']
+
+/** Guards a `pausedReason` that arrives as raw JSON: an unknown value is not a reason. */
+function isPauseReason(value: unknown): value is AutoContributionPauseReason {
+  return typeof value === 'string' && (PAUSE_REASONS as readonly string[]).includes(value)
+}
+
+/**
+ * Maps the contract's auto contribution (docs/api.md §19.1). The frontend paints what
+ * the backend answers, so an unknown value from the server is not a status: `frequency`
+ * falls back to monthly, `status` to active and `pausedReason` to null.
+ */
+export function fromApiAutoContribution(json: AutoContributionJson): AutoContribution {
+  return {
+    potId: json.potId,
+    amount: json.amount,
+    frequency: json.frequency === 'weekly' ? 'weekly' : 'monthly',
+    day: json.day,
+    status: json.status === 'paused' ? 'paused' : 'active',
+    pausedReason: isPauseReason(json.pausedReason) ? json.pausedReason : null,
+    nextDate: json.nextDate ?? null,
+  }
+}
+
 /**
  * Why an amount typed in euros cannot move between the account and a pot, or null if it can.
  * The backend owns these rules (docs/api.md §9.4 and §11.2); the screens repeat them only to
@@ -206,4 +282,41 @@ export function potAmountError(typed: string, limit: number | null, overLimit: A
 export function potMovementAsMovement(entry: PotMovement): Movement {
   // Pot contributions have no category (US-33): only expenses of the main account do.
   return { ...entry, icon: 'savings', category: null }
+}
+
+/** The ISO weekday (docs/api.md §19.1): Monday = 1, Sunday = 7. */
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7
+
+/** The weekly `day` values named to the person, ISO Monday = 1 (docs/api.md §19.1). */
+export const WEEKDAY_LABELS: Record<Weekday, string> = {
+  1: 'dilluns',
+  2: 'dimarts',
+  3: 'dimecres',
+  4: 'dijous',
+  5: 'divendres',
+  6: 'dissabte',
+  7: 'diumenge',
+}
+
+/** Reads the label of any `day` the server may send; a value outside the weekdays gives undefined. */
+function weekdayLabel(day: number): string | undefined {
+  return day >= 1 && day <= 7 ? WEEKDAY_LABELS[day as Weekday] : undefined
+}
+
+/**
+ * The line under the auto contribution card (docs/api.md §19.1). US-21 paints two states:
+ * «Els dimecres · propera: 3 de des.» (weekly) or «El dia 1 · propera: 1 de des.» (monthly)
+ * while active, and «Objectiu assolit» when the goal paused it.
+ * A pause by the person belongs to US-41 (T41.2), so until that story it paints no line at all.
+ * A weekly plan names its weekday in plural (P-Q1); a monthly day is a number, and so is a
+ * day outside the weekdays. `nextDate` is null while paused, so only a running schedule
+ * announces its next contribution.
+ */
+export function autoContributionSubtitle(ac: AutoContribution): string {
+  if (ac.status !== 'active') return ac.pausedReason === 'goal_achieved' ? 'Objectiu assolit' : ''
+  // A weekly plan reads «Els dimecres»; an unknown server value is not a weekday, so a
+  // number outside 1–7 keeps «El dia 8» instead of «Els undefined».
+  const weekday = ac.frequency === 'weekly' ? weekdayLabel(ac.day) : undefined
+  const base = weekday === undefined ? `El dia ${ac.day}` : `Els ${weekday}`
+  return ac.nextDate !== null ? `${base} · propera: ${formatDay(ac.nextDate)}` : base
 }

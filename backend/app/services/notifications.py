@@ -3,8 +3,8 @@
 L'únic lloc que decideix el canal (email o SMS) i el text de cada missatge:
 el codi de verificació (T02.1), l'avís de bloqueig (T03.2), l'enllaç de
 recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), els de les
-sol·licituds (T15.2, §14.6, i T40.1, §15.6) i el de les transferències d'un
-altre banc (T12.2, §16.4).
+sol·licituds (T15.2, §14.6, i T40.1, §15.6), el de les transferències d'un
+altre banc (T12.2, §16.4) i els de l'aportació automàtica (T21.2, §19.8).
 """
 
 from datetime import datetime
@@ -14,6 +14,8 @@ from app.models import (
     CHANNEL_SMS,
     IDENTIFIER_EMAIL,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_AUTO_CONTRIBUTION_FAILED,
+    MESSAGE_AUTO_CONTRIBUTION_PAUSED,
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_MONEY_REQUEST_REJECTED,
@@ -173,6 +175,35 @@ def send_incoming_transfer(
     )
     outbox.add(message)
     return message
+
+
+def send_auto_contribution_failed(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:
+    """Una aportació automàtica s'ha saltat per saldo insuficient (US-21, criteri 6, §19.8).
+
+    El text és el de la història, paraula per paraula. La `date` és el moment de la petició.
+    """
+    outbox.add(
+        OutboxMessage(
+            to=user.identifier,
+            channel=_channel(user),
+            type=MESSAGE_AUTO_CONTRIBUTION_FAILED,
+            text=f"No s'ha pogut fer l'aportació automàtica a {pot_name}: saldo insuficient",
+            date=now,
+        )
+    )
+
+
+def send_auto_contribution_paused(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:
+    """L'aportació automàtica s'ha pausat perquè la guardiola ha arribat a l'objectiu (criteri 8)."""
+    outbox.add(
+        OutboxMessage(
+            to=user.identifier,
+            channel=_channel(user),
+            type=MESSAGE_AUTO_CONTRIBUTION_PAUSED,
+            text=f"{pot_name} ha arribat a l'objectiu: s'ha pausat l'aportació automàtica",
+            date=now,
+        )
+    )
 
 
 def messages_for(raw_to: str | None, outbox: OutboxRepository) -> list[OutboxMessage]:
