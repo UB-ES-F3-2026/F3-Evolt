@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import BudgetDialog from '@/components/BudgetDialog.vue'
+import BudgetRow from '@/components/BudgetRow.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import { useAnalysisViewModel } from '@/viewmodels/analysis/useAnalysisViewModel'
+import { useBudgetsViewModel } from '@/viewmodels/analysis/useBudgetsViewModel'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 
 const {
   analysis,
+  month,
   isLoading,
   error,
   isEmpty,
@@ -23,9 +27,36 @@ const {
   nextMonth,
   selectCategory,
 } = useAnalysisViewModel()
+
+// The budgets card follows the month of the analysis (US-35): the getter is the one
+// the header changes, so both sections always show the same month.
+const {
+  isLoading: budgetsLoading,
+  error: budgetsError,
+  confirmation: budgetConfirmation,
+  editable: budgetEditable,
+  rows: budgetRows,
+  isDialogOpen: isBudgetDialogOpen,
+  dialogTitle: budgetDialogTitle,
+  dialogHasBudget: budgetDialogHasBudget,
+  amount: budgetAmount,
+  amountError: budgetAmountError,
+  canSave: budgetCanSave,
+  isSaving: budgetSaving,
+  dialogError: budgetDialogError,
+  load: loadBudgets,
+  openDialog: openBudgetDialog,
+  closeDialog: closeBudgetDialog,
+  save: saveBudget,
+  remove: removeBudget,
+} = useBudgetsViewModel(() => month.value)
+
 const { isHidden } = useBalanceVisibility()
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadBudgets()
+})
 </script>
 
 <template>
@@ -68,7 +99,6 @@ onMounted(load)
 
       <EmptyState v-if="isEmpty" message="Aquest mes encara no tens despeses." />
 
-      <!-- A future budgets card goes here as its own section (US-35, out of this story). -->
       <section v-else class="card chart">
         <button
           v-for="row in rows"
@@ -85,6 +115,48 @@ onMounted(load)
           <span class="subline">{{ row.subLine }}</span>
         </button>
       </section>
+
+      <!-- US-35: under the chart, the budgets of the same month (docs/api.md §18.6). -->
+      <section class="card budgets">
+        <h2 class="budgets-title">Pressupostos del mes</h2>
+
+        <LoadingIndicator v-if="budgetsLoading" inline />
+        <ErrorState v-else-if="budgetsError" :message="budgetsError" inline @retry="loadBudgets" />
+
+        <template v-else>
+          <p v-if="budgetConfirmation" class="confirmation" role="status">{{ budgetConfirmation }}</p>
+          <ul class="budget-list">
+            <li v-for="row in budgetRows" :key="row.category">
+              <!-- Only the current month can be changed (AC8): the previous ones paint the row only. -->
+              <button
+                v-if="budgetEditable"
+                type="button"
+                class="budget-hit"
+                @click="openBudgetDialog(row.category)"
+              >
+                <BudgetRow :row="row" :hidden="isHidden" show-add />
+              </button>
+              <div v-else class="budget-static">
+                <BudgetRow :row="row" :hidden="isHidden" />
+              </div>
+            </li>
+          </ul>
+        </template>
+      </section>
+
+      <BudgetDialog
+        v-if="isBudgetDialogOpen"
+        v-model="budgetAmount"
+        :title="budgetDialogTitle"
+        :has-budget="budgetDialogHasBudget"
+        :amount-error="budgetAmountError"
+        :can-save="budgetCanSave"
+        :busy="budgetSaving"
+        :error="budgetDialogError"
+        @save="saveBudget"
+        @remove="removeBudget"
+        @cancel="closeBudgetDialog"
+      />
     </template>
   </AppShell>
 </template>
@@ -162,6 +234,9 @@ onMounted(load)
 .chart .row {
   display: flex;
   flex-direction: column;
+  /* A button centres (or, in Chrome, left-aligns) its content by default: the row
+     stretches to the card, as the mockup draws it, instead of hugging its text. */
+  align-items: stretch;
   gap: 4px;
   width: 100%;
   padding: 0.5rem 0;
@@ -199,5 +274,47 @@ onMounted(load)
 .subline {
   color: var(--color-muted);
   font-size: 0.8125rem;
+}
+
+/* «Pressupostos del mes» (US-35): the label of the mockup over one row per category. */
+.budgets-title {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.confirmation {
+  margin: 0.5rem 0 0;
+  color: var(--color-income);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.budget-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.budget-hit,
+.budget-static {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0;
+}
+
+.budget-hit {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.budget-hit:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 </style>

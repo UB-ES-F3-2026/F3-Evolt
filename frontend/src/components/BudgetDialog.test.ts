@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import BudgetDialog from './BudgetDialog.vue'
+
+function mountDialog(props: Record<string, unknown> = {}, initial = '280,00') {
+  const wrapper = mount(BudgetDialog, {
+    attachTo: document.body,
+    props: {
+      title: 'Pressupost de Menjar',
+      hasBudget: true,
+      canSave: true,
+      modelValue: initial,
+      'onUpdate:modelValue': (amount: string) => wrapper.setProps({ modelValue: amount }),
+      ...props,
+    },
+  })
+  return wrapper
+}
+
+describe('BudgetDialog (US-35)', () => {
+  it('AC3 · is a modal dialog with the category, the amount in euros and the two buttons', () => {
+    const dialog = mountDialog()
+
+    const window = dialog.get('[role="dialog"]')
+    expect(window.attributes('aria-modal')).toBe('true')
+    expect(dialog.get(`#${window.attributes('aria-labelledby')}`).text()).toBe('Pressupost de Menjar')
+    expect(dialog.get('label').text()).toBe('Import mensual')
+    expect(dialog.get('input').element.value).toBe('280,00')
+    expect(dialog.findAll('button').map((button) => button.text())).toEqual([
+      'Treure pressupost',
+      'Cancel·lar',
+      'Desar',
+    ])
+    dialog.unmount()
+  })
+
+  it('AC3 · without a budget there is no «Treure pressupost»', () => {
+    const dialog = mountDialog({ hasBudget: false }, '')
+
+    expect(dialog.findAll('button').map((button) => button.text())).toEqual(['Cancel·lar', 'Desar'])
+    dialog.unmount()
+  })
+
+  it('AC4 · «Desar» is disabled while the amount cannot be saved, and the typed amount goes up', async () => {
+    const dialog = mountDialog({ canSave: false }, '')
+
+    expect(dialog.get('.confirm').attributes('disabled')).toBeDefined()
+
+    await dialog.get('input').setValue('300')
+
+    expect(dialog.props('modelValue')).toBe('300')
+    dialog.unmount()
+  })
+
+  it('AC4 · the amount error shows under the field and is announced', () => {
+    const dialog = mountDialog({ amountError: "L'import ha de ser més gran que 0.", canSave: false })
+
+    expect(dialog.get('[role="alert"]').text()).toBe("L'import ha de ser més gran que 0.")
+    expect(dialog.get('input').attributes('aria-invalid')).toBe('true')
+    expect(dialog.get('.field').classes()).toContain('invalid')
+    dialog.unmount()
+  })
+
+  it('AC3 · «Desar», «Cancel·lar» and «Treure pressupost» emit their event', async () => {
+    const dialog = mountDialog()
+
+    await dialog.get('.confirm').trigger('click')
+    await dialog.get('.cancel').trigger('click')
+    await dialog.get('.remove').trigger('click')
+
+    expect(dialog.emitted('save')).toHaveLength(1)
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+    expect(dialog.emitted('remove')).toHaveLength(1)
+    dialog.unmount()
+  })
+
+  it('AC4 · Esc and a click outside cancel; a click inside does not', async () => {
+    const dialog = mountDialog()
+
+    await dialog.get('.dialog').trigger('click')
+    await dialog.get('.backdrop').trigger('click')
+    await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
+
+    expect(dialog.emitted('cancel')).toHaveLength(2)
+    dialog.unmount()
+  })
+
+  it('AC9 · the answer of the server shows under the buttons and the window stays open', () => {
+    const dialog = mountDialog({ error: 'No hi ha connexió amb el servidor. Torna-ho a provar.' })
+
+    const alerts = dialog.findAll('[role="alert"]')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]?.text()).toBe('No hi ha connexió amb el servidor. Torna-ho a provar.')
+    expect(dialog.get('.buttons').element.nextElementSibling).toBe(alerts[0]?.element)
+    dialog.unmount()
+  })
+
+  it('AC9 · while the request runs nothing closes the window', async () => {
+    const dialog = mountDialog({ busy: true })
+
+    expect(dialog.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    await dialog.get('.backdrop').trigger('click')
+    await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
+
+    expect(dialog.emitted('cancel')).toBeUndefined()
+    dialog.unmount()
+  })
+
+  it('starts with the keyboard on the amount', async () => {
+    const dialog = mountDialog()
+
+    // The focus runs after a nextTick in the component's onMounted.
+    await flushPromises()
+
+    expect(document.activeElement).toBe(dialog.get('input').element)
+    dialog.unmount()
+  })
+})
