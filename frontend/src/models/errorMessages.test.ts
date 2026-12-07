@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { isApiError } from './apiError'
-import { messageForCode, toUserMessage } from './errorMessages'
+import { AMOUNT_FORMAT_MESSAGE, amountErrorMessage, messageForCode, toUserMessage } from './errorMessages'
 import type { ApiErrorCode } from './apiError'
+
+describe('amountErrorMessage (US-18 and US-35)', () => {
+  it.each([
+    ['', null],
+    ['  ', null],
+    ['30', null],
+    ['150,00', null],
+    ['0', "L'import ha de ser més gran que 0."],
+    ['-5', "L'import ha de ser més gran que 0."],
+    ['abc', AMOUNT_FORMAT_MESSAGE],
+    ['150,01', 'La guardiola no té prou saldo per aquesta retirada.'],
+  ])('reads %j with a limit of 150,00 € as %j', (typed, expected) => {
+    expect(amountErrorMessage(typed, 15000, 'INSUFFICIENT_POT_BALANCE')).toBe(expected)
+  })
+
+  it('does not check the limit while it is unknown', () => {
+    expect(amountErrorMessage('999999', null, 'INSUFFICIENT_BALANCE')).toBeNull()
+  })
+})
 
 describe('toUserMessage', () => {
   it('gives each contract code its own text', () => {

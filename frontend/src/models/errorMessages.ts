@@ -5,7 +5,7 @@
  */
 
 import { isApiError, type ApiError, type ApiErrorCode } from './apiError'
-import { formatCents } from './money'
+import { eurosToCents, formatCents } from './money'
 import { MAX_REPORT_LENGTH } from './movementReport'
 import { MAX_TOPUP_CENTS } from './topup'
 
@@ -78,6 +78,29 @@ export function toUserMessage(failure: unknown): string {
 
 /** An amount typed in euros that is not a number with at most 2 decimals (top-up, pot target). */
 export const AMOUNT_FORMAT_MESSAGE = 'Escriu un import en euros, amb 2 decimals com a màxim.'
+
+/**
+ * Why an amount typed in euros cannot be used, or null if it can. The backend owns the
+ * rule (docs/api.md §9.4, §11.2 and §18.7); the screens repeat it only to answer before
+ * sending. `limit` is the most that can move (the main balance to contribute, the pot
+ * balance to withdraw), null when there is no maximum (budget, US-35) — going over it
+ * reads as `overLimit`. An empty field is not an error yet: the button just stays disabled.
+ */
+export function amountErrorMessage(
+  typed: string,
+  limit: number | null,
+  overLimit: ApiErrorCode,
+): string | null {
+  const text = typed.trim()
+  if (text === '') return null
+  // eurosToCents only reads digits, so a minus sign would read as a format error: US-18 asks for this text.
+  if (text.startsWith('-')) return messageForCode('INVALID_AMOUNT')
+  const cents = eurosToCents(text)
+  if (cents === null) return AMOUNT_FORMAT_MESSAGE
+  if (cents <= 0) return messageForCode('INVALID_AMOUNT')
+  if (limit !== null && cents > limit) return messageForCode(overLimit)
+  return null
+}
 
 /**
  * The exchange's own shortfall text (US-27): the shared `INSUFFICIENT_BALANCE`
