@@ -78,6 +78,7 @@ from app.repositories.firestore import (  # noqa: E402
 from app.services import auto_contribution_service  # noqa: E402
 from app.services.analysis_service import analyse_month  # noqa: E402
 from app.services.auto_schedule import paused_for_goal  # noqa: E402
+from app.services.budget_service import give_budget_month_xp  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
@@ -650,6 +651,43 @@ def test_budgets_and_notices_match_memory(db, seed) -> None:
         assert repository.notices_sent(DEMO_USER_ID, "2026-11", "food") == frozenset({"budget_warning"})
         assert repository.notices_sent(DEMO_USER_ID, "2026-12", "food") == frozenset()
     assert db.collection("budgets").document(f"{DEMO_USER_ID}-food").get().to_dict()["user_id"] == DEMO_USER_ID
+
+
+def test_checked_months_match_memory(db, seed) -> None:
+    # §18.9: els mesos ja mirats per a l'XP del mes complert, un document per usuari i mes.
+    budgets, memory = FirestoreBudgetRepository(db), BudgetRepository(seed)
+    for repository in (budgets, memory):
+        repository.set_xp_checked(DEMO_USER_ID, "2026-10", True)
+        repository.set_xp_checked(DEMO_USER_ID, "2026-11", True)
+        repository.set_xp_checked(DEMO_USER_ID, "2026-10", False)
+
+    for repository in (budgets, memory):
+        assert repository.xp_checked_months(DEMO_USER_ID) == frozenset({"2026-11"})
+        assert repository.xp_checked_months(EMPTY_USER_ID) == frozenset()
+
+
+def test_budget_month_xp_is_given_once_in_a_transaction(db) -> None:
+    # La T35.1 dona els XP i marca el mes a la mateixa transacció (§18.12).
+    budgets, users = FirestoreBudgetRepository(db), FirestoreUserRepository(db)
+    budgets.set_amounts(DEMO_USER_ID, "food", {"2026-11": 3000})
+    repositories = {
+        "accounts": FirestoreAccountRepository(db),
+        "movements": FirestoreMovementRepository(db),
+        "budgets": budgets,
+        "users": users,
+        "pots": FirestorePotRepository(db),
+        "xp_entries": FirestoreXpRepository(db),
+    }
+    december = datetime(2026, 12, 1, 9, 0, 0, tzinfo=MADRID_TZ)
+    xp_before = users.get(DEMO_USER_ID).xp
+
+    given = [give_budget_month_xp(DEMO_USER_ID, atomic=FirestoreAtomic(db), now=december, **repositories) for _ in range(2)]
+
+    assert given == [1, 0]
+    assert users.get(DEMO_USER_ID).xp == xp_before + 50
+    assert budgets.xp_checked_months(DEMO_USER_ID) == frozenset({"2026-11"})
+    concepts = [entry.concept for entry in repositories["xp_entries"].list_by_user(DEMO_USER_ID)]
+    assert concepts.count("Pressupostos complerts a novembre") == 1
 
 
 def _budget_notices(client: TestClient) -> list[str]:
