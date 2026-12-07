@@ -200,7 +200,6 @@ export function useBudgetsViewModel(getMonth: () => string) {
   }
 
   return {
-    budgets,
     isLoading,
     error,
     confirmation,
