@@ -62,11 +62,14 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
 
 .back {
   display: inline-block;
+  flex: none;
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--color-primary);
   border-radius: var(--radius);
   color: var(--color-primary);
   font-size: 0.875rem;
+  /* «← Sol·licituds» stays on one line next to a long title (US-31). */
+  white-space: nowrap;
 }
 
 .menu {

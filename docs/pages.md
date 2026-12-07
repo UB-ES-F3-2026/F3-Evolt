@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 30 routes):
+Full page map (all 32 routes):
 
 ## Home
 
@@ -64,6 +64,7 @@ Full page map (all 30 routes):
 | `/requests/new` | `new-money-request` | `views/requests/NewMoneyRequestView.vue` | `viewmodels/requests/useNewMoneyRequestViewModel.ts`, `viewmodels/requests/useSplitExpenseViewModel.ts` (US-30) |
 | `/requests/received` | `received-money-requests` | `views/requests/ReceivedMoneyRequestsView.vue` | `viewmodels/requests/useReceivedMoneyRequestsViewModel.ts` |
 | `/requests/received/:requestId/pay` | `pay-money-request` | `views/requests/PayMoneyRequestView.vue` | `viewmodels/requests/usePayMoneyRequestViewModel.ts` (US-39) |
+| `/requests/split/:splitId` | `split-expense` | `views/requests/SplitExpenseView.vue` | `viewmodels/requests/useSplitExpenseDetailViewModel.ts` (US-31) |
 
 ## Account
 
@@ -111,6 +112,7 @@ root.
 | `transfersService` | `services/payments/` | payments only |
 | `moneyRequestsService` | `services/requests/` | requests only |
 | `accountService` | `services/account/` | account only |
+| `splitExpensesService` | `services/requests/` | requests only (US-30, US-31) |
 | `analysisService` | `services/analysis/` | analysis only |
 | `fileDownload`, `receiptPdf` | `services/movements/` | only consumer is the movement-detail ViewModel |
 | `apiClient` | `services/` root (shared) | used by every service |

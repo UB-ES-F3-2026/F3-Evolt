@@ -61,6 +61,10 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Split expenses (US-30, docs/api.md §17.8).
   INVALID_SHARE: 'Cada part ha de ser més gran que 0.',
   SHARES_DO_NOT_MATCH: 'La suma de les parts ha de ser igual al total.',
+  // Following a split expense (US-31, docs/api.md §17.8).
+  SPLIT_NOT_FOUND: 'No hem trobat aquesta despesa dividida.',
+  PART_NOT_FOUND: 'Aquest usuari no forma part de la despesa.',
+  PART_NOT_RESENDABLE: 'Només es pot tornar a enviar una part rebutjada o caducada.',
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
