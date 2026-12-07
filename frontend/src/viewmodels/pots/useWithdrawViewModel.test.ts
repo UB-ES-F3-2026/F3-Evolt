@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { Pot, Withdrawal } from '@/models/pot'
-import type { XpEntry } from '@/models/xp'
+import type { XpChanges, XpEntry } from '@/models/xp'
 import { useWithdrawViewModel, type WithdrawDependencies } from './useWithdrawViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
@@ -26,7 +26,7 @@ const done: Withdrawal = {
     icon: 'savings',
     category: null,
   },
-  xp: { changes: [withdrawalXp], total: 120 },
+  xp: { changes: [withdrawalXp], total: 120, level: 2, levelUp: false },
 }
 
 function setUp(overrides: Partial<WithdrawDependencies> = {}) {
@@ -36,6 +36,7 @@ function setUp(overrides: Partial<WithdrawDependencies> = {}) {
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
     showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
+    showLevelUp: vi.fn((_answer: XpChanges) => undefined),
     ...overrides,
   }
   return { viewModel: useWithdrawViewModel('pot-01', dependencies), dependencies }
@@ -131,9 +132,20 @@ describe('useWithdrawViewModel', () => {
     expect(calls).toEqual(['goToPot', 'showXpNotices'])
   })
 
+  it('US-24, criterion 4: a withdrawal never queues a celebration', async () => {
+    const { viewModel, dependencies } = setUp()
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showLevelUp).toHaveBeenCalledWith(done.xp)
+    expect(done.xp.levelUp).toBe(false)
+  })
+
   it('XPP-05: shows an empty list of notices when the withdrawal takes back no XP', async () => {
     const { viewModel, dependencies } = setUp({
-      withdraw: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 120 } })),
+      withdraw: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 120, level: 2, levelUp: false } })),
     })
     await viewModel.load()
     await type(viewModel.amount, '30')

@@ -25,7 +25,13 @@ const alicia: ReceivedMoneyRequest = {
 
 beforeEach(() => {
   vi.mocked(getReceivedMoneyRequests).mockResolvedValue([alicia])
-  vi.mocked(getHome).mockResolvedValue({ balance: 379521, totalSaved: 0, lastMovements: [] })
+  vi.mocked(getHome).mockResolvedValue({
+    balance: 379521,
+    totalSaved: 0,
+    lastMovements: [],
+    xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+    pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+  })
   vi.mocked(getTransferLimit).mockResolvedValue({ dailyLimit: 100000, remainingToday: 100000 })
 })
 
@@ -68,7 +74,13 @@ describe('PayMoneyRequestView', () => {
   })
 
   it('PGP-05: without enough money, «No tens prou saldo.» in red and «Afegir diners» instead', async () => {
-    vi.mocked(getHome).mockResolvedValue({ balance: 1240, totalSaved: 0, lastMovements: [] })
+    vi.mocked(getHome).mockResolvedValue({
+      balance: 1240,
+      totalSaved: 0,
+      lastMovements: [],
+      xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+      pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+    })
 
     const wrapper = await mountView()
 

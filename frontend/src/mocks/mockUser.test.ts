@@ -28,7 +28,13 @@ describe('each mock account sees its own data', () => {
   it('the empty user sees no movements, no pots and a balance of 0', () => {
     mockLogin(EMPTY)
 
-    expect(mockHome()).toEqual({ balance: 0, totalSaved: 0, lastMovements: [] })
+    expect(mockHome()).toEqual({
+      balance: 0,
+      totalSaved: 0,
+      lastMovements: [],
+      xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+      pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+    })
     expect(mockMovements().items).toEqual([])
     expect(mockPots().items).toEqual([])
   })
@@ -37,7 +43,13 @@ describe('each mock account sees its own data', () => {
     mockRegister({ identifier: 'ana@x.com', password: 'Platja2026', acceptedTerms: true })
     mockVerify({ identifier: 'ana@x.com', code: mockOutbox('ana@x.com')[0]?.code ?? '' })
 
-    expect(mockHome()).toEqual({ balance: 0, totalSaved: 0, lastMovements: [] })
+    expect(mockHome()).toEqual({
+      balance: 0,
+      totalSaved: 0,
+      lastMovements: [],
+      xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+      pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+    })
   })
 
   it('changes the data when another person logs in, without a reload', () => {

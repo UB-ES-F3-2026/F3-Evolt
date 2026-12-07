@@ -10,7 +10,13 @@ import {
 } from './useConfirmPaymentViewModel'
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home: Home = {
+  balance: 379521,
+  totalSaved: 30000,
+  lastMovements: [],
+  xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+  pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+}
 const sent: Transfer = {
   balance: 377521,
   recipient: usuariNou,

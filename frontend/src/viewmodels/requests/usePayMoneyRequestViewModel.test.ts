@@ -15,7 +15,13 @@ const alicia: ReceivedMoneyRequest = {
   createdAt: '2026-11-23T19:30:00+01:00',
   expiresAt: '2026-11-30T00:00:00+01:00',
 }
-const home = (balance: number): Home => ({ balance, totalSaved: 0, lastMovements: [] })
+const home = (balance: number): Home => ({
+  balance,
+  totalSaved: 0,
+  lastMovements: [],
+  xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
+  pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
+})
 const limit = (remainingToday: number): TransferLimit => ({ dailyLimit: 100000, remainingToday })
 const movement = { id: 'mov-31', amount: 2500, concept: 'El sopar de divendres', type: 'expense' } as Movement
 const paid: PaidMoneyRequest = { balance: 377021, movement, request: { ...alicia, status: 'paid' } }
