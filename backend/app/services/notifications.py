@@ -2,9 +2,9 @@
 
 L'únic lloc que decideix el canal (email o SMS) i el text de cada missatge:
 el codi de verificació (T02.1), l'avís de bloqueig (T03.2), l'enllaç de
-recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), el de les
-transferències d'un altre banc (T12.2, §16.4) i els de les guardioles compartides
-(T32.2, §23.9).
+recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), els de les
+sol·licituds (T15.2, §14.6, i T40.1, §15.6), el de les transferències d'un
+altre banc (T12.2, §16.4) i els de les guardioles compartides (T32.2, §23.9).
 """
 
 from datetime import datetime
@@ -16,6 +16,7 @@ from app.models import (
     MESSAGE_ACCOUNT_LOCKED,
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
+    MESSAGE_MONEY_REQUEST_REJECTED,
     MESSAGE_PASSWORD_RESET,
     MESSAGE_POT_INVITATION,
     MESSAGE_POT_INVITATION_REJECTED,
@@ -150,6 +151,20 @@ def send_money_request(
     )
     outbox.add(message)
     return message
+
+
+def send_money_request_rejected(rejecter: User, requester: User, now: datetime, outbox: OutboxRepository) -> None:
+    """Avís a qui va fer la sol·licitud quan l'altre la rebutja (US-40, T40.1, docs/api.md §15.6)."""
+    rejecter_name = rejecter.name or f"@{rejecter.visible_username}"
+    outbox.add(
+        OutboxMessage(
+            to=requester.identifier,
+            channel=_channel(requester),
+            type=MESSAGE_MONEY_REQUEST_REJECTED,
+            text=f"{rejecter_name} ha rebutjat la teva sol·licitud.",
+            date=now,
+        )
+    )
 
 
 def send_incoming_transfer(
