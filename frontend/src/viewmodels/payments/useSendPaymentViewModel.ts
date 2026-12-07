@@ -7,6 +7,7 @@ import {
   toSubaccountOption,
   type CurrencyCode,
   type Subaccount,
+  type SubaccountList,
   type SubaccountOption,
 } from '@/models/currency'
 import { messageForCode, toUserMessage } from '@/models/errorMessages'
@@ -46,8 +47,8 @@ export interface SendPaymentDependencies {
   getUser: (userId: string) => Promise<UserSummary>
   getHome: () => Promise<Home>
   getTransferLimit: () => Promise<TransferLimit>
-  /** The currency sub-accounts the sender owns: the «Divisa» selector (US-28). */
-  getSubaccounts: () => Promise<Subaccount[]>
+  /** The §12.3 list of sub-accounts the sender owns: the «Divisa» selector (US-28). */
+  getSubaccounts: () => Promise<SubaccountList>
   /** The server's figures of a payment in a currency: it is never computed here (§21.2). */
   getTransferQuote: (currency: CurrencyCode, amount: number) => Promise<TransferQuote>
   goToConfirm: (draft: PaymentDraft) => Promise<unknown>
@@ -197,9 +198,9 @@ export function useSendPaymentViewModel(
       recipient.value = user
       balance.value = home.balance
       limit.value = todayLimit
-      subaccounts.value = accounts
+      subaccounts.value = accounts.items
       // A reload may no longer own the currency chosen before (#212): back to the euros.
-      if (currency.value !== 'EUR' && !accounts.some((account) => account.code === currency.value)) {
+      if (currency.value !== 'EUR' && !accounts.items.some((account) => account.code === currency.value)) {
         currency.value = 'EUR'
       }
     } catch (failure) {

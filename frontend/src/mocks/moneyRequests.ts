@@ -211,6 +211,10 @@ export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): 
     throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
   }
   const { balance, movement } = mockSendTransfer({ toUserId: request.fromUserId, amount: request.amount, concept: request.concept })
+  // Paying a request is a §13.4 euro send (§15.3): it always records a movement on the
+  // payer's account. The null movement only exists on the subaccount path, which this
+  // flow never takes — if it ever shows up, the mock contract has drifted.
+  if (movement === null) throw new Error('A paid request always records a movement (§15.3).')
   request.savedStatus = 'paid'
   return { balance, movement, request: toReceivedJson(request, now) }
 }

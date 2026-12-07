@@ -1,6 +1,6 @@
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import type { Subaccount } from '@/models/currency'
+import type { Subaccount, SubaccountList } from '@/models/currency'
 import { messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import type { TransferLimit, TransferQuote } from '@/models/transfer'
@@ -13,6 +13,11 @@ const fullLimit: TransferLimit = { dailyLimit: 100000, remainingToday: 100000 }
 
 const USD_SUBACCOUNT: Subaccount = { id: 'sub-01', code: 'USD', balance: 10961 }
 const JPY_SUBACCOUNT: Subaccount = { id: 'sub-02', code: 'JPY', balance: 1200 }
+
+/** The §12.3 contract of GET /subaccounts: the owned rows plus the server's total in euros. */
+function fakeList(...items: Subaccount[]): SubaccountList {
+  return { items, totalInEuros: 0 }
+}
 
 /** A quote of §21.2 that the USD sub-account can pay, with no commission. */
 function usdQuote(overrides: Partial<TransferQuote> = {}): TransferQuote {
@@ -35,7 +40,7 @@ function setUp(overrides: Partial<SendPaymentDependencies> = {}, to: string | un
     getUser: vi.fn((_id: string) => Promise.resolve(usuariNou)),
     getHome: vi.fn(() => Promise.resolve(home)),
     getTransferLimit: vi.fn(() => Promise.resolve(fullLimit)),
-    getSubaccounts: vi.fn(() => Promise.resolve([])),
+    getSubaccounts: vi.fn(() => Promise.resolve(fakeList())),
     getTransferQuote: vi.fn(() => Promise.resolve(usdQuote())),
     goToConfirm: vi.fn(() => Promise.resolve()),
     ...overrides,
@@ -178,7 +183,7 @@ describe('useSendPaymentViewModel', () => {
       getUser,
       getHome: () => Promise.resolve(home),
       getTransferLimit: () => Promise.resolve(fullLimit),
-      getSubaccounts: () => Promise.resolve([]),
+      getSubaccounts: () => Promise.resolve(fakeList()),
       getTransferQuote: () => Promise.resolve(usdQuote()),
       goToConfirm: () => Promise.resolve(),
     })
@@ -215,7 +220,7 @@ describe('useSendPaymentViewModel', () => {
   })
 
   it('PDP-02: the selector offers EUR with the live balance first, then every currency sub-account', async () => {
-    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT, JPY_SUBACCOUNT])) })
+    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT, JPY_SUBACCOUNT))) })
 
     await viewModel.load()
 
@@ -230,7 +235,7 @@ describe('useSendPaymentViewModel', () => {
   })
 
   it('PDP-03: with USD chosen the amount is written in dollars and the grey subaccount balance sits under it', async () => {
-    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])) })
+    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))) })
     await viewModel.load()
 
     viewModel.currency.value = 'USD'
@@ -251,7 +256,7 @@ describe('useSendPaymentViewModel', () => {
   })
 
   it('PDP-03: an amount of 0 keeps «Continuar» disabled and asks no quote', async () => {
-    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])) })
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))) })
     await viewModel.load()
 
     viewModel.currency.value = 'USD'
@@ -267,7 +272,7 @@ describe('useSendPaymentViewModel', () => {
   it('PDP-06 (US-28 criteri 4): a quote no amount of the subaccount can pay says «No tens prou saldo en USD.»', async () => {
     for (const source of ['main', null] as const) {
       const { viewModel } = setUp({
-        getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+        getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
         getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ amount: 10962, source, commission: 167, charge: 1993 }))),
       })
       await viewModel.load()
@@ -284,7 +289,7 @@ describe('useSendPaymentViewModel', () => {
 
   it('PDP-07 (US-28 criteri 5): the daily limit counts the euros of the quote and blocks above it', async () => {
     const { viewModel } = setUp({
-      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
       getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 1000 })),
       getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ eurAmount: 1825, charge: 1825 }))),
     })
@@ -301,7 +306,7 @@ describe('useSendPaymentViewModel', () => {
 
   it('PDP-07: a subaccount with enough balance and within the limit goes on with no message', async () => {
     const { viewModel } = setUp({
-      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
       getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 5000 })),
     })
     await viewModel.load()
@@ -316,7 +321,7 @@ describe('useSendPaymentViewModel', () => {
   })
 
   it('with the yen the amount has no decimals, the comma is not a key and the quote asks whole yen', async () => {
-    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([JPY_SUBACCOUNT])) })
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(JPY_SUBACCOUNT))) })
     await viewModel.load()
 
     viewModel.currency.value = 'JPY'
@@ -333,7 +338,7 @@ describe('useSendPaymentViewModel', () => {
   it('only the answer of the last amount asked lands in the quote', async () => {
     const answers: ((quote: TransferQuote) => void)[] = []
     const { viewModel } = setUp({
-      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
       getTransferQuote: vi.fn(() => new Promise<TransferQuote>((resolve) => answers.push(resolve))),
     })
     await viewModel.load()
@@ -360,7 +365,7 @@ describe('useSendPaymentViewModel', () => {
 
   it('a quote that cannot be asked shows the message of its code and disables «Continuar»', async () => {
     const { viewModel } = setUp({
-      getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])),
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
       getTransferQuote: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'lookup failed' })),
     })
     await viewModel.load()
@@ -376,7 +381,7 @@ describe('useSendPaymentViewModel', () => {
   })
 
   it('PDP-04: a payment in a currency travels to «Confirmar» with its currency and its source', async () => {
-    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve([USD_SUBACCOUNT])) })
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))) })
     await viewModel.load()
 
     viewModel.currency.value = 'USD'
@@ -397,8 +402,8 @@ describe('useSendPaymentViewModel', () => {
   it('a reload that no longer owns the chosen currency goes back to the euros', async () => {
     const getSubaccounts = vi
       .fn()
-      .mockResolvedValueOnce([USD_SUBACCOUNT])
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(fakeList(USD_SUBACCOUNT))
+      .mockResolvedValueOnce(fakeList())
     const { viewModel } = setUp({ getSubaccounts })
     await viewModel.load()
     viewModel.currency.value = 'USD'
