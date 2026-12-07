@@ -27,6 +27,7 @@ const sent: Transfer = {
     date: '2026-11-15T21:15:00+01:00',
     type: 'expense',
     icon: 'transfer',
+    category: 'other',
   },
 }
 const draft: ConfirmPaymentQuery = { to: 'usr-02', amount: '2000', concept: 'El sopar de divendres' }

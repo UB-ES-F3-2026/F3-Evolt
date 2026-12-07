@@ -1,5 +1,6 @@
 """Endpoints dels moviments (docs/api.md): llistat (T08.1 · US-08, §4.2), filtres
-(T10.3 · US-10, §10.2), detall i informe de problema (T11.1 · US-11, §10.3 i §10.4).
+(T10.3 · US-10, §10.2), detall i informe de problema (T11.1 · US-11, §10.3 i §10.4),
+i categories (T33.2 · US-33, §18.3 i §18.4).
 """
 
 import re
@@ -10,7 +11,18 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StrictStr
 from pydantic.alias_generators import to_camel
 
-from app.models import TYPE_EXPENSE, TYPE_INCOME, MovementFilters, MovementReport
+from app.models import (
+    CATEGORY_FOOD,
+    CATEGORY_HOME,
+    CATEGORY_LEISURE,
+    CATEGORY_OTHER,
+    CATEGORY_SHOPPING,
+    CATEGORY_TRANSPORT,
+    TYPE_EXPENSE,
+    TYPE_INCOME,
+    MovementFilters,
+    MovementReport,
+)
 from app.repositories import AccountRepository, MovementReportRepository, MovementRepository
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
@@ -28,6 +40,7 @@ from app.services.movement_service import (
     get_movement,
     list_movements,
     report_movement,
+    set_movement_category,
 )
 
 router = APIRouter(tags=["movements"])
@@ -47,6 +60,16 @@ def _parse_day(value: object) -> date:
 
 
 Day = Annotated[date, BeforeValidator(_parse_day)]
+
+# Les categories de §18.1. Un valor que no hi és, també el text buit, és un 422 VALIDATION_ERROR.
+Category = Literal[
+    CATEGORY_FOOD,
+    CATEGORY_TRANSPORT,
+    CATEGORY_SHOPPING,
+    CATEGORY_HOME,
+    CATEGORY_LEISURE,
+    CATEGORY_OTHER,
+]
 
 
 class MovementsPageResponse(BaseModel):
@@ -73,6 +96,12 @@ class MovementReportRequest(BaseModel):
     """
 
     description: StrictStr
+
+
+class MovementCategoryRequest(BaseModel):
+    """Cos de la petició: `{ category }` (§18.3). Un número, `null` o un valor fora de la llista → 422."""
+
+    category: Category
 
 
 class MovementReportResponse(BaseModel):
@@ -108,8 +137,9 @@ def get_movements(
     date_to: Annotated[Day | None, Query(alias="dateTo")] = None,
     type: Literal[TYPE_INCOME, TYPE_EXPENSE] | None = None,
     q: str | None = None,
+    category: Category | None = None,
 ) -> MovementsPageResponse:
-    filters = MovementFilters(date_from=date_from, date_to=date_to, type=type, text=q)
+    filters = MovementFilters(date_from=date_from, date_to=date_to, type=type, text=q, category=category)
     page = list_movements(user_id, accounts, movements, offset=offset, limit=limit, filters=filters)
     return MovementsPageResponse.from_page(page)
 
@@ -137,3 +167,17 @@ def post_movement_report(
     # Amb Firestore, el comptador dels ids i l'informe nou van junts (TR01.1).
     report = run.run(lambda: report_movement(user_id, movement_id, body.description, accounts, movements, reports))
     return MovementReportResponse.from_report(report)
+
+
+@router.post("/movements/{movement_id}/category")
+def post_movement_category(
+    movement_id: str,
+    body: MovementCategoryRequest,
+    user_id: Annotated[int, Depends(current_user_id)],
+    accounts: Annotated[AccountRepository, Depends(account_repository)],
+    movements: Annotated[MovementRepository, Depends(movement_repository)],
+    run: Annotated[Atomic, Depends(atomic)],
+) -> MovementResponse:
+    # Atòmic perquè l'avís de pressupost de la T35.1 (§18.8) anirà amb el canvi.
+    movement = run.run(lambda: set_movement_category(user_id, movement_id, body.category, accounts, movements))
+    return MovementResponse.from_movement(movement)

@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue'
 import { toUserMessage } from '@/models/errorMessages'
+import { MOVEMENT_CATEGORY_FILTER_LABELS, type MovementCategoryFilter } from '@/models/movementCategory'
 import {
   hasFilters,
   MOVEMENT_TYPE_FILTER_LABELS,
@@ -22,6 +23,7 @@ type FetchPage = (offset: number, limit: number, filters: MovementFilters) => Pr
 /**
  * Movements screen (US-08): every movement, newest first, one page at a time.
  * US-10 adds the dates, the type and the search; each change starts again from the first page.
+ * US-33 adds the category filter, wired the same way.
  */
 export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
   const items = ref<Movement[]>([])
@@ -36,6 +38,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
   const dateFrom = ref('')
   const dateTo = ref('')
   const type = ref<MovementTypeFilter>('all')
+  const category = ref<MovementCategoryFilter>('all')
   const areFiltersOpen = ref(false)
   const appliedSearch = ref('')
 
@@ -44,11 +47,19 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     label: MOVEMENT_TYPE_FILTER_LABELS[value],
   }))
 
+  const categoryOptions = (Object.keys(MOVEMENT_CATEGORY_FILTER_LABELS) as MovementCategoryFilter[]).map(
+    (value) => ({
+      value,
+      label: MOVEMENT_CATEGORY_FILTER_LABELS[value],
+    }),
+  )
+
   /** The filters the list on screen follows. */
   const filters = computed<MovementFilters>(() => ({
     dateFrom: dateFrom.value,
     dateTo: dateTo.value,
     type: type.value,
+    category: category.value,
     search: appliedSearch.value,
   }))
 
@@ -130,6 +141,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     dateFrom.value = ''
     dateTo.value = ''
     type.value = 'all'
+    category.value = 'all'
   }
 
   watch(search, (text) => {
@@ -140,7 +152,7 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
   })
 
   // Changes made together (like clearFilters) arrive here once, so they ask once.
-  watch([dateFrom, dateTo, type, appliedSearch], () => loadFirstPage())
+  watch([dateFrom, dateTo, type, appliedSearch, category], () => loadFirstPage())
 
   return {
     items,
@@ -155,6 +167,8 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     dateTo,
     type,
     typeOptions,
+    category,
+    categoryOptions,
     dateError,
     areFiltersOpen,
     canClearFilters,

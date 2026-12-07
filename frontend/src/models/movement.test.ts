@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { fromApiMovementDetail, hasFilters, NO_FILTERS, toMovementsQuery, type MovementJson } from './movement'
+import {
+  fromApiMovement,
+  fromApiMovementDetail,
+  hasFilters,
+  NO_FILTERS,
+  toMovementsQuery,
+  type MovementJson,
+} from './movement'
 
 const BIZUM: MovementJson = {
   id: 'mov-29',
@@ -8,6 +15,7 @@ const BIZUM: MovementJson = {
   date: '2026-11-01T18:42:00+01:00',
   type: 'expense',
   icon: 'transfer',
+  category: 'other',
   counterparty: 'Núria Soler',
   status: 'completed',
   reference: 'EVT-000029',
@@ -27,16 +35,36 @@ describe('fromApiMovementDetail', () => {
   })
 })
 
+describe('fromApiMovement (category, US-33)', () => {
+  it('keeps a category of the closed list', () => {
+    expect(fromApiMovement({ ...BIZUM, category: 'food' }).category).toBe('food')
+  })
+
+  it('keeps null, which is what incomes, pot contributions and exchanges carry', () => {
+    expect(fromApiMovement({ ...BIZUM, category: null }).category).toBeNull()
+  })
+
+  it('reads an unknown category as null, never as a guess', () => {
+    expect(fromApiMovement({ ...BIZUM, category: 'travel' }).category).toBeNull()
+  })
+})
+
 describe('toMovementsQuery', () => {
-  it('sends nothing when no filter is chosen («Tots» included)', () => {
+  it('sends nothing when no filter is chosen («Totes» included)', () => {
     expect(toMovementsQuery(NO_FILTERS)).toEqual({})
     expect(hasFilters(NO_FILTERS)).toBe(false)
   })
 
   it('sends every filter in use, with the names of docs/api.md §10.2', () => {
-    const query = toMovementsQuery({ dateFrom: '2026-10-01', dateTo: '2026-11-02', type: 'income', search: 'nomina' })
+    const query = toMovementsQuery({
+      dateFrom: '2026-10-01',
+      dateTo: '2026-11-02',
+      type: 'income',
+      category: 'food',
+      search: 'nomina',
+    })
 
-    expect(query).toEqual({ dateFrom: '2026-10-01', dateTo: '2026-11-02', type: 'income', q: 'nomina' })
+    expect(query).toEqual({ dateFrom: '2026-10-01', dateTo: '2026-11-02', type: 'income', category: 'food', q: 'nomina' })
   })
 
   it('sends the search without the spaces at the ends, and not at all if it is only spaces', () => {
@@ -47,5 +75,10 @@ describe('toMovementsQuery', () => {
 
   it('counts a single date as a filter', () => {
     expect(hasFilters({ ...NO_FILTERS, dateTo: '2026-11-01' })).toBe(true)
+  })
+
+  it('sends the category only when it is not «Totes»', () => {
+    expect(toMovementsQuery({ ...NO_FILTERS, category: 'food' })).toEqual({ category: 'food' })
+    expect(hasFilters({ ...NO_FILTERS, category: 'food' })).toBe(true)
   })
 })

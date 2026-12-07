@@ -9,11 +9,14 @@
 import type { ApiError } from '@/models/apiError'
 import type { HomeJson } from '@/models/home'
 import type { MovementJson, MovementsPageJson, MovementsQuery } from '@/models/movement'
+import type { MovementCategory } from '@/models/movementCategory'
+import { CATEGORIES } from '@/models/movementCategory'
 import { isValidReportDescription, type MovementReport } from '@/models/movementReport'
 import type { TopupJson } from '@/models/topup'
 import { madridDayKey, madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { filterMovements } from './movementFilters'
+import { categoryFor, canHaveCategory } from './movementCategory'
 import { mockTotalSaved } from './pots'
 import { mockPendingXp, mockXpStatus } from './xp'
 import { DEMO_MOVEMENTS, hasDemoData } from './seed'
@@ -29,6 +32,12 @@ interface StoredMovement {
   at: number
   /** Creation order, for the tie-break when two dates are equal (P4). */
   seq: number
+  /**
+   * The internal `kind` the backend gives the euro side of a currency exchange (§6),
+   * which the API never exposes: its `category: null` alone reads like an income's,
+   * so only the store can tell that expense apart (§18.1).
+   */
+  kind?: 'exchange'
 }
 
 let movements: StoredMovement[] = []
@@ -86,6 +95,25 @@ export function mockReportMovement(movementId: string, description: string): Mov
   }
 }
 
+/**
+ * POST /api/movements/{movementId}/category — saves the category chosen by hand (US-33, §18.3).
+ * Same validation order as the backend, stopping at the first error: the body
+ * first (the router), then the movement, then whether it can have a category.
+ */
+export function mockSetMovementCategory(movementId: string, category: MovementCategory): MovementJson {
+  if (!(CATEGORIES as readonly string[]).includes(category)) {
+    throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
+  }
+  const found = movements.find(({ json }) => json.id === movementId)
+  if (found === undefined) throw mockError('MOVEMENT_NOT_FOUND', "No s'ha trobat el moviment.")
+  if (!canHaveCategory(found.json, found.kind)) {
+    throw mockError('CATEGORY_NOT_ALLOWED', 'Aquest moviment no té categoria.')
+  }
+  // It is saved even when it matches the automatic one (§18.3), and there is no way back.
+  found.json.category = category
+  return { ...found.json }
+}
+
 /** POST /api/topups — same validations, order and errors as docs/api.md §4.3. */
 export function mockTopup(amountCents: number): TopupJson {
   const now = new Date()
@@ -120,6 +148,8 @@ export function mockBalance(): number {
 /**
  * Adds a movement to the main account and moves its balance with it, so the balance stays
  * the sum of the movements. The top-up and the pots mock (contributions) both go through here.
+ * An exchange passes `category: null` because it has none, like the backend `kind`
+ * «exchange» (§18.1); the rest get the automatic one of US-33.
  */
 export function recordAccountMovement(
   concept: string,
@@ -127,8 +157,9 @@ export function recordAccountMovement(
   icon: MovementJson['icon'],
   amount: number,
   at: Date = new Date(),
+  category?: MovementCategory | null,
 ): TopupJson {
-  const stored = toStored(nextNumber++, at, concept, type, icon, amount)
+  const stored = toStored(nextNumber++, at, concept, type, icon, amount, null, category)
   balance += signedAmount(stored.json)
   movements.push(stored)
   return { balance, movement: { ...stored.json } }
@@ -155,6 +186,7 @@ function toStored(
   icon: MovementJson['icon'],
   amount: number,
   counterparty: string | null = null,
+  category?: MovementCategory | null,
 ): StoredMovement {
   const date = toContractDate(at)
   return {
@@ -166,6 +198,9 @@ function toStored(
       date,
       type,
       icon,
+      // US-33: the category is computed once when the mock creates the movement, the
+      // way the API derives it; incomes and pot contributions have none.
+      category: category === undefined ? categoryFor(concept, type, icon) : category,
       counterparty,
       // Only the newest movement of the seed is pending (docs/api.md §10.7).
       status: number === DEMO_MOVEMENTS.length ? 'pending' : 'completed',
@@ -173,6 +208,9 @@ function toStored(
     },
     at: Date.parse(date),
     seq: number,
+    // An explicit `category: null` declares a movement without one: in the mock that is
+    // only the currency exchange (§12.8), the same fact the backend keeps as `kind` (§6).
+    kind: category === null ? 'exchange' : undefined,
   }
 }
 
