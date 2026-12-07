@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { isApiError } from './apiError'
 import { messageForCode, toUserMessage } from './errorMessages'
+import type { ApiErrorCode } from './apiError'
 
 describe('toUserMessage', () => {
   it('gives each contract code its own text', () => {
@@ -35,8 +37,22 @@ describe('toUserMessage', () => {
     expect(toUserMessage({ code, message: 'x' })).toBe(text)
   })
 
+  it.each<[ApiErrorCode, string]>([
+    ['AUTO_CONTRIBUTION_EXISTS', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+    ['AUTO_CONTRIBUTION_NOT_FOUND', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+  ])('gives the auto contribution code %s the generic text of docs/api.md §19', (code, text) => {
+    expect(messageForCode(code)).toBe(text)
+  })
+
   it('gives INSUFFICIENT_BALANCE the one text of P85, for every screen', () => {
     expect(toUserMessage({ code: 'INSUFFICIENT_BALANCE', message: 'x' })).toBe('No tens prou saldo.')
+  })
+
+  it('gives CATEGORY_NOT_ALLOWED (US-33) the generic unexpected-error text of §18.10', () => {
+    expect(isApiError({ code: 'CATEGORY_NOT_ALLOWED', message: 'x' })).toBe(true)
+    expect(messageForCode('CATEGORY_NOT_ALLOWED')).toBe(
+      "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+    )
   })
 
   it('says how much can still be topped up today, from details', () => {

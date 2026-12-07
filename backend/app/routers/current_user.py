@@ -6,6 +6,10 @@ Ordre (docs/api.md §8.2, «Transició des d'X-User-Id»):
   2. Sense token i amb `ALLOW_X_USER_ID` activada → les regles de l'Sprint 0
      (§2): sense capçalera, usuari 1; un valor no vàlid, `422 VALIDATION_ERROR`.
   3. Sense token i amb `ALLOW_X_USER_ID` desactivada → `401 UNAUTHENTICATED`.
+
+Un cop se sap l'usuari, abans de respondre qualsevol ruta protegida, es fan les seves
+aportacions automàtiques pendents (T21.2, docs/api.md §19.6): així la ruta ja respon amb
+les dades al dia. Només les de l'usuari de la petició.
 """
 
 from typing import Annotated
@@ -13,8 +17,29 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 
 from app.data.seed import DEMO_USER_ID
-from app.repositories import SessionRepository, UserRepository
-from app.routers.dependencies import session_repository, user_repository
+from app.repositories import (
+    AccountRepository,
+    AutoContributionRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    SessionRepository,
+    UserRepository,
+    XpRepository,
+)
+from app.repositories.atomic import Atomic
+from app.routers.dependencies import (
+    account_repository,
+    atomic,
+    auto_contribution_repository,
+    movement_repository,
+    outbox_repository,
+    pot_repository,
+    session_repository,
+    user_repository,
+    xp_repository,
+)
+from app.services.auto_contribution_service import run_pending
 from app.services.errors import UNAUTHENTICATED, VALIDATION_ERROR, ApiError
 from app.services.session_service import user_id_for_token
 
@@ -39,10 +64,29 @@ def current_user_id(
     request: Request,
     users: Annotated[UserRepository, Depends(user_repository)],
     sessions: Annotated[SessionRepository, Depends(session_repository)],
+    accounts: Annotated[AccountRepository, Depends(account_repository)],
+    pots: Annotated[PotRepository, Depends(pot_repository)],
+    movements: Annotated[MovementRepository, Depends(movement_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
+    autos: Annotated[AutoContributionRepository, Depends(auto_contribution_repository)],
+    outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    run: Annotated[Atomic, Depends(atomic)],
     authorization: Annotated[str | None, Header()] = None,
     x_user_id: Annotated[str | None, Header()] = None,
 ) -> int:
     """Id de l'usuari de la petició. Els serveis el reben com a paràmetre."""
+    user_id = _resolve_user_id(request, users, sessions, authorization, x_user_id)
+    run_pending(user_id, accounts, pots, movements, users, xp_entries, autos, outbox, run)
+    return user_id
+
+
+def _resolve_user_id(
+    request: Request,
+    users: UserRepository,
+    sessions: SessionRepository,
+    authorization: str | None,
+    x_user_id: str | None,
+) -> int:
     token = bearer_token(authorization)
     if token is not None:
         if not token:

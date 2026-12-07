@@ -17,8 +17,10 @@ const props = withDefaults(
     danger?: boolean
     /** While the action runs: both buttons are disabled and nothing closes the window. */
     busy?: boolean
+    /** An answer of the server, in red under the buttons; the window stays open (US-40, criterion 6). */
+    error?: string | null
   }>(),
-  { message: undefined, cancelLabel: undefined, danger: false, busy: false },
+  { message: undefined, cancelLabel: undefined, danger: false, busy: false, error: null },
 )
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
@@ -64,11 +66,19 @@ onMounted(async () => {
           {{ confirmLabel }}
         </button>
       </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
+.error {
+  margin: 0.75rem 0 0;
+  color: var(--color-error);
+  font-weight: 600;
+  text-align: center;
+}
+
 .backdrop {
   position: fixed;
   inset: 0;

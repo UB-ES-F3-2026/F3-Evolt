@@ -17,7 +17,7 @@ import os
 import threading
 import uuid
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -37,9 +37,20 @@ from app.data.seed import (  # noqa: E402
     build_seed,
 )
 from app.main import create_app  # noqa: E402
-from app.models import KIND_TOPUP, TYPE_INCOME, MovementFilters, OutboxMessage  # noqa: E402
+from app.models import (  # noqa: E402
+    AUTO_ACTIVE,
+    FREQUENCY_MONTHLY,
+    KIND_TOPUP,
+    TYPE_EXPENSE,
+    TYPE_INCOME,
+    AutoContribution,
+    Movement,
+    MovementFilters,
+    OutboxMessage,
+)
 from app.repositories import (  # noqa: E402
     AccountRepository,
+    AutoContributionRepository,
     MovementRepository,
     OutboxRepository,
     PotRepository,
@@ -50,6 +61,7 @@ from app.repositories import (  # noqa: E402
 from app.repositories.atomic import FirestoreAtomic  # noqa: E402
 from app.repositories.firestore import (  # noqa: E402
     FirestoreAccountRepository,
+    FirestoreAutoContributionRepository,
     FirestoreMovementReportRepository,
     FirestoreMovementRepository,
     FirestoreOutboxRepository,
@@ -61,6 +73,9 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreVerificationCodeRepository,
     FirestoreXpRepository,
 )
+from app.services import auto_contribution_service  # noqa: E402
+from app.services.analysis_service import analyse_month  # noqa: E402
+from app.services.auto_schedule import paused_for_goal  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
@@ -132,6 +147,8 @@ def test_movements_match_memory_with_filters(db, seed) -> None:
         MovementFilters(type="expense"),
         MovementFilters(text="bizum"),
         MovementFilters(date_from=NOW.date() - timedelta(days=7), date_to=NOW.date()),
+        MovementFilters(category="food"),
+        MovementFilters(category="other", type="expense"),
     ]
     for filters in cases:
         for offset, limit in ((0, 20), (20, 20), (5, 3)):
@@ -140,6 +157,23 @@ def test_movements_match_memory_with_filters(db, seed) -> None:
             )
         assert movements.count_by_account(DEMO_USER_ID, filters) == memory.count_by_account(DEMO_USER_ID, filters)
     assert movements.sum_topups_on_day(DEMO_USER_ID, NOW.date()) == memory.sum_topups_on_day(DEMO_USER_ID, NOW.date())
+
+
+def test_analysis_matches_memory(db, seed) -> None:
+    # T34.1 (§18.5): la lectura sense paginar i l'anàlisi de cada mes, igual que a la memòria.
+    accounts, movements = FirestoreAccountRepository(db), FirestoreMovementRepository(db)
+    memory_accounts, memory = AccountRepository(seed), MovementRepository(seed)
+    expenses = MovementFilters(date_from=date(2026, 10, 1), date_to=date(2026, 11, 30), type=TYPE_EXPENSE)
+
+    read = sorted(movements.list_matching(DEMO_USER_ID, expenses), key=Movement.sort_key)
+    assert read == sorted(memory.list_matching(DEMO_USER_ID, expenses), key=Movement.sort_key)
+    assert len(read) == 20
+    for user_id in (DEMO_USER_ID, EMPTY_USER_ID):
+        for month in (None, "2026-10", "2026-09", "2026-06"):
+            assert analyse_month(user_id, month, accounts, movements, now=NOW) == analyse_month(
+                user_id, month, memory_accounts, memory, now=NOW
+            )
+    assert analyse_month(DEMO_USER_ID, None, accounts, movements, now=NOW).total == 7940
 
 
 def test_pots_and_history_match_memory(db, seed) -> None:
@@ -346,6 +380,27 @@ def test_movement_detail_matches_memory(db, seed) -> None:
     assert movements.get_by_account(EMPTY_USER_ID, "mov-29") is None
 
 
+def test_manual_category_is_saved_and_read_back_like_memory(db, seed) -> None:
+    # T33.2 (§18.12): el camp `manual_category` va al document del moviment.
+    movements, memory = FirestoreMovementRepository(db), MovementRepository(seed)
+    for repository in (movements, memory):
+        repository.set_manual_category(repository.get_by_account(DEMO_USER_ID, "mov-29"), "leisure")
+
+    saved = movements.get_by_account(DEMO_USER_ID, "mov-29")
+    assert (saved.manual_category, saved.category) == ("leisure", "leisure")
+    assert db.collection("movements").document("mov-29").get().to_dict()["manual_category"] == "leisure"
+    leisure = MovementFilters(category="leisure")
+    assert movements.list_by_account(DEMO_USER_ID, 0, 50, leisure) == memory.list_by_account(DEMO_USER_ID, 0, 50, leisure)
+
+
+def test_a_movement_saved_before_the_categories_has_no_manual_category(db) -> None:
+    # Els documents d'abans de la T33.2 no porten `manual_category`: la categoria és l'automàtica.
+    db.collection("movements").document("mov-10").update({"manual_category": firestore.DELETE_FIELD})
+
+    movement = FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-10")
+    assert (movement.manual_category, movement.category) == (None, "home")
+
+
 def test_report_ids_continue_from_the_counter(db) -> None:
     atomic, reports = FirestoreAtomic(db), FirestoreMovementReportRepository(db)
 
@@ -466,6 +521,21 @@ def test_register_verify_and_reset_password(app_client) -> None:
     assert login.status_code == 200
 
 
+def test_category_change_survives_a_restart(project) -> None:
+    # T33.2: la categoria triada a mà és a Firestore, no a la memòria del procés.
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        changed = client.post("/api/movements/mov-29/category", json={"category": "leisure"}, headers=headers)
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        after_restart = client.get("/api/movements/mov-29", headers=headers).json()["category"]
+        filtered = client.get("/api/movements", params={"category": "leisure"}, headers=headers).json()
+
+    assert changed.status_code == 200
+    assert after_restart == "leisure"
+    assert [item["id"] for item in filtered["items"]] == ["mov-29", "mov-25", "mov-21"]
+
+
 def test_movement_detail_and_report(app_client) -> None:
     headers = _login(app_client)
 
@@ -555,3 +625,48 @@ def test_simultaneous_deletions_of_a_subaccount_only_one_wins(app_client) -> Non
 
     assert sorted(codes) == [200, 404, 404, 404]
     assert [item["id"] for item in app_client.get("/api/subaccounts", headers=headers).json()["items"]] == ["main"]
+
+
+# --- Aportació automàtica (T21.2, §19.11) ----------------------------------------------
+
+
+def test_auto_contributions_match_memory(db, seed) -> None:
+    # §19.11: un document per guardiola, amb l'id de la guardiola; es desa i es llegeix igual.
+    autos, memory = FirestoreAutoContributionRepository(db), AutoContributionRepository(seed)
+    auto = AutoContribution(
+        pot_id="pot-01",
+        user_id=DEMO_USER_ID,
+        amount=2500,
+        frequency=FREQUENCY_MONTHLY,
+        day=1,
+        status=AUTO_ACTIVE,
+        paused_reason=None,
+        next_date=datetime(2026, 12, 1, tzinfo=MADRID_TZ),
+    )
+
+    for repository in (autos, memory):
+        repository.add(auto)
+        repository.save(paused_for_goal(auto))
+
+    assert autos.get("pot-01") == memory.get("pot-01") == paused_for_goal(auto)
+    assert autos.list_by_user(DEMO_USER_ID) == memory.list_by_user(DEMO_USER_ID)
+    assert (autos.get("pot-99"), autos.get("a/b"), autos.list_by_user(EMPTY_USER_ID)) == (None, None, [])
+
+
+def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkeypatch) -> None:
+    # §19.6 i §19.11: programar a T1 i, a la primera petició de l'1/12, fer-la una sola vegada.
+    clock = {"now": datetime(2026, 11, 25, 10, 0, 0, tzinfo=MADRID_TZ)}
+    monkeypatch.setattr(auto_contribution_service, "now_madrid", lambda: clock["now"])
+    headers = _login(app_client)
+    scheduled = app_client.post(
+        "/api/pots/pot-01/auto-contribution", json={"amount": 2500, "frequency": "monthly", "day": 1}, headers=headers
+    )
+    clock["now"] = datetime(2026, 12, 1, 0, 0, 0, tzinfo=MADRID_TZ)
+
+    pots = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    again = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    auto = app_client.get("/api/pots/pot-01/auto-contribution", headers=headers).json()["autoContribution"]
+
+    assert scheduled.status_code == 201
+    assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
+    assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"

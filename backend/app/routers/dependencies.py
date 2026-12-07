@@ -16,6 +16,7 @@ from fastapi import Request
 from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
+    AutoContributionRepository,
     ClosedOutboxRepository,
     MoneyRequestRepository,
     MovementReportRepository,
@@ -62,6 +63,14 @@ def pot_repository(request: Request) -> PotRepository:
 
         return FirestorePotRepository(client)
     return PotRepository(request.app.state.seed)
+
+
+def auto_contribution_repository(request: Request) -> AutoContributionRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreAutoContributionRepository
+
+        return FirestoreAutoContributionRepository(client)
+    return AutoContributionRepository(request.app.state.seed)
 
 
 def subaccount_repository(request: Request) -> SubaccountRepository:

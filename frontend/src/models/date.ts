@@ -34,3 +34,14 @@ export function formatFullDateTime(isoDate: string): string {
   if (Number.isNaN(instant.getTime())) return isoDate
   return `${FULL_DAY.format(instant)}, ${TIME.format(instant)}`
 }
+
+/**
+ * Day+month only, for lines like the auto contribution card's
+ * «propera: 1 de des.» (US-21): `"2026-12-01T00:00:00+01:00"` → `"1 de des."`
+ */
+export function formatDay(isoDate: string): string {
+  const instant = new Date(isoDate)
+  // Intl throws on an invalid date; one bad value must not break a whole list.
+  if (Number.isNaN(instant.getTime())) return isoDate
+  return DAY.format(instant)
+}
