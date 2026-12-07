@@ -8,11 +8,13 @@ import {
   mockMoneyRequests,
   mockPayMoneyRequest,
   mockReceivedMoneyRequests,
+  mockRejectMoneyRequest,
 } from '@/mocks/moneyRequests'
 import {
   fromApiMoneyRequest,
   fromApiMoneyRequests,
   fromApiPaidMoneyRequest,
+  fromApiReceivedMoneyRequest,
   fromApiReceivedMoneyRequests,
   type MoneyRequest,
   type MoneyRequestJson,
@@ -22,6 +24,7 @@ import {
   type PaidMoneyRequestJson,
   type ReceivedMoneyRequest,
   type ReceivedMoneyRequestsJson,
+  type RejectedMoneyRequestJson,
 } from '@/models/moneyRequest'
 
 export async function getMoneyRequests(): Promise<MoneyRequest[]> {
@@ -58,4 +61,13 @@ export async function payMoneyRequest(requestId: string): Promise<PaidMoneyReque
     : // No body: the amount, the recipient and the concept are the request's (§15.3).
       await apiPost<PaidMoneyRequestJson>(`/api/money-requests/${encodeURIComponent(requestId)}/pay`, undefined)
   return fromApiPaidMoneyRequest(json)
+}
+
+/** «Rebutjar»: only the status changes, no money moves (docs/api.md §15.4). */
+export async function rejectMoneyRequest(requestId: string): Promise<ReceivedMoneyRequest> {
+  const json = useMocks()
+    ? mockRejectMoneyRequest(requestId)
+    : // No body: no reason is asked (§15.4).
+      await apiPost<RejectedMoneyRequestJson>(`/api/money-requests/${encodeURIComponent(requestId)}/reject`, undefined)
+  return fromApiReceivedMoneyRequest(json.request)
 }

@@ -26,6 +26,7 @@ Contracte compartit entre el backend (FastAPI) i el frontend per a les històrie
 16. [Dades del compte (US-12)](#16-dades-del-compte-us-12)
 17. [Despeses dividides (US-30 i US-31)](#17-despeses-dividides-us-30-i-us-31)
 18. [Categories, anàlisi i pressupostos (US-33, US-34 i US-35)](#18-categories-anàlisi-i-pressupostos-us-33-us-34-i-us-35)
+19. [Aportació automàtica (US-21 i US-41)](#19-aportació-automàtica-us-21-i-us-41)
 20. [XP, nivells i historial (US-23 i US-24)](#20-xp-nivells-i-historial-us-23-i-us-24)
 
 ---
@@ -203,6 +204,12 @@ Exemple:
 | `GET /api/budgets` | `200` | US-35 · [18.6](#186-objecte-budget-i-get-apibudgets) |
 | `POST /api/budgets/{category}` | `200` | US-35 · [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) |
 | `POST /api/budgets/{category}/delete` | `200` | US-35 · [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) |
+| `GET /api/pots/{potId}/auto-contribution` | `200` | US-21 · [19.2](#192-get-apipotspotidauto-contribution) |
+| `POST /api/pots/{potId}/auto-contribution` | `201` | US-21 · [19.3](#193-post-apipotspotidauto-contribution) |
+| `POST /api/pots/{potId}/auto-contribution/pause` | `200` | US-41 · [19.4](#194-pausar-i-reprendre) |
+| `POST /api/pots/{potId}/auto-contribution/resume` | `200` | US-41 · [19.4](#194-pausar-i-reprendre) |
+| `POST /api/pots/{potId}/auto-contribution/edit` | `200` | US-41 · [19.5](#195-editar-i-eliminar) |
+| `POST /api/pots/{potId}/auto-contribution/delete` | `200` | US-41 · [19.5](#195-editar-i-eliminar) |
 | `GET /api/xp` | `200` | US-24 · [20.6](#206-get-apixp) |
 | `GET /api/xp/history` | `200` | US-24 · [20.7](#207-get-apixphistory) |
 
@@ -663,6 +670,15 @@ Codis de les categories i els pressupostos (Sprint 3, [apartat 18](#18-categorie
 
 `INVALID_AMOUNT` també surt a `POST /api/budgets/{category}`, i `VALIDATION_ERROR`, quan `category` o `month` no són vàlids ([18.10](#1810-errors)).
 
+Codis de l'aportació automàtica (Sprint 3, [apartat 19](#19-aportació-automàtica-us-21-i-us-41)):
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `AUTO_CONTRIBUTION_EXISTS` | 409 | Programar una aportació automàtica a una guardiola que ja en té una | — |
+| `AUTO_CONTRIBUTION_NOT_FOUND` | 404 | Pausar, reprendre, editar o eliminar l'aportació automàtica d'una guardiola que no en té cap | — |
+
+`VALIDATION_ERROR`, `POT_NOT_FOUND` i `INVALID_AMOUNT` també surten a les rutes de l'aportació automàtica.
+
 ### Exemples
 
 `INVALID_AMOUNT`:
@@ -885,6 +901,23 @@ Propostes de les dades del compte (T12.1, US-12). Comencen a la P93 perquè les 
 | P95 | [16.1](#161-get-apiaccount) | El BIC és `EVOLESB1XXX` per a tothom (decisió D, 24/11). |
 | P96 | [16.3](#163-post-apidevincoming-transfers) | La transferència d'un altre banc es simula amb `POST /api/dev/incoming-transfers` `{ iban, amount, payer }`, només amb les rutes de desenvolupament actives. Crea un moviment «Transferència rebuda · <ordenant>» i l'avís `incoming_transfer`. Al desplegament no existeix. Decisió del PO (26/11, #358): la demo es fa a preproducció si la TR06.5 hi activa les rutes de desenvolupament, i si no, en local; a producció, mai. |
 | P97 | [16.3](#163-post-apidevincoming-transfers) | Ordre de les validacions: format → `RECIPIENT_NOT_FOUND` (IBAN que no és de cap usuari actiu) → `INVALID_AMOUNT` → `AMOUNT_OVER_LIMIT` (més d'1.000.000,00 €). |
+Propostes de l'aportació automàtica (T21.1, US-21 i US-41). Comencen a la P121 perquè les P86–P106 són de les sol·licituds rebudes, les dades del compte i les despeses dividides (#357, #358 i T30.1), i les P107–P120, de les categories (T33.1):
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P121 | [19.1](#191-objecte-autocontribution) | `AutoContribution` té `potId`, `amount`, `frequency` (`weekly` o `monthly`), `day`, `status` (`active` o `paused`), `pausedReason` (`user`, `goal_achieved` o `null`) i `nextDate`. No té id propi: cada guardiola en té com a màxim una. |
+| P122 | [19.1](#191-objecte-autocontribution) | `day` va de 1 (dilluns) a 7 (diumenge) amb `weekly`, com a ISO 8601, i de 1 a 28 amb `monthly`. Un dia fora de rang és `VALIDATION_ERROR`. |
+| P123 | [19.2](#192-get-apipotspotidauto-contribution) | `GET /api/pots/{potId}/auto-contribution` respon `{ autoContribution }`, amb `null` si no n'hi ha cap; `POST` a la mateixa ruta la programa i respon `201` amb l'objecte. |
+| P124 | [19.3](#193-post-apipotspotidauto-contribution) | Ordre de les validacions: format → `POT_NOT_FOUND` → `INVALID_AMOUNT` → `AUTO_CONTRIBUTION_EXISTS` (`409`). En programar no es comprova el saldo ni hi ha import màxim (decisió del PO, 29/11). |
+| P125 | [19.4](#194-pausar-i-reprendre) | Pausar i reprendre són `POST …/pause` i `POST …/resume`. Totes dues són idempotents, i reprendre calcula la `nextDate` amb la regla del primer dia. |
+| P126 | [19.5](#195-editar-i-eliminar) | Editar és `POST …/edit`, amb el mateix cos que programar, i una aportació pausada continua pausada. Eliminar és `POST …/delete`, que respon `{ "status": "ok" }`. |
+| P127 | [19.6](#196-quan-es-fan-les-aportacions) | Les aportacions pendents es fan abans de respondre qualsevol ruta protegida de l'usuari, de la `nextDate` més antiga a la més nova. |
+| P128 | [19.6](#196-quan-es-fan-les-aportacions) | Cada aportació, o cada salt, va junt amb l'avançament de la `nextDate`: tot o res. L'aportació automàtica es pausa per objectiu només quan una aportació fa passar la guardiola de sota l'objectiu a l'objectiu o més. |
+| P129 | [19.6](#196-quan-es-fan-les-aportacions) | El moviment del compte d'una aportació automàtica té el concepte «Aportació automàtica a <nom>» i la data del dia programat, a les 00:00 de Madrid. |
+| P130 | [19.8](#198-avisos-a-la-bústia-simulada) | Dos avisos nous a la bústia simulada, `auto_contribution_failed` i `auto_contribution_paused`, amb els textos de la US-21. |
+| P131 | [19.9](#199-errors) | `AUTO_CONTRIBUTION_EXISTS` i `AUTO_CONTRIBUTION_NOT_FOUND` mostren el text genèric d'error, perquè les històries no en donen cap de propi (decisió del PO, 29/11). |
+| P132 | [19.11](#1911-model-intern) | Amb Firestore, col·lecció `auto_contributions`, un document per guardiola. El seed no té cap aportació automàtica. |
+
 Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perquè les P86–P106 són de les sol·licituds rebudes, les dades del compte i les despeses dividides (#357, #358 i T30.1), les P107–P120, de les categories (T33.1), i les P121–P132, de l'aportació automàtica (T21.1):
 
 | # | Apartat | Proposta |
@@ -2346,7 +2379,7 @@ Aquest apartat és per al backend. El frontend no en depèn.
 
 - **Progrés.** `Pot` no desa cap camp nou: `percentage` i `goalStatus` es calculen en construir la resposta, amb una sola funció pura que fan servir totes les respostes de guardioles i que té els seus tests (skill `middle-services`). El percentatge es calcula amb enters: `(200 × balance + target) // (2 × target)` i, si `balance < target`, com a màxim `99` ([11.1](#111-progrés-de-pot)). **No** amb `round()` de Python, que arrodoneix 62,5 a 62 (arrodoniment bancari), ni amb decimals de coma flotant.
 - **Una retirada escriu quatre coses alhora**, com l'aportació ([9.8](#98-model-intern-de-lestalvi)): el saldo del compte, el saldo de la guardiola, el moviment del compte i l'entrada de l'historial. Es valida tot abans d'escriure. Si una escriptura falla a mig camí, es desfan les anteriors abans de deixar sortir l'error.
-- **El mateix pany que l'aportació.** «Validar + escriure» de la retirada va dins del `_CONTRIBUTION_LOCK` que ja fa servir l'aportació a `pot_service.py`, no en un pany nou. Així una retirada i una aportació alhora a la mateixa guardiola s'apliquen una darrere l'altra ([11.2](#112-post-apipotspotidwithdrawals), casos límit; prova RE-17).
+- **El mateix pany que l'aportació.** «Validar + escriure» de la retirada va dins del `_POT_MONEY_LOCK` que ja fa servir l'aportació a `pot_service.py`, no en un pany nou. Així una retirada i una aportació alhora a la mateixa guardiola s'apliquen una darrere l'altra ([11.2](#112-post-apipotspotidwithdrawals), casos límit; prova RE-17).
 - **Invariants:**
   - el saldo del compte és la suma dels `signed_amount` dels seus moviments;
   - el saldo d'una guardiola és la suma amb signe del seu historial (`income` suma, `expense` resta) i mai és negatiu;
@@ -4356,6 +4389,285 @@ Aquest apartat és per al backend. El frontend no en depèn.
 - **Amb Firestore:** el camp `manual_category` va al document del moviment, i hi ha tres col·leccions noves: `budgets` (un document per usuari i categoria), `budget_notices` (un per usuari, mes i categoria) i `budget_xp_months` (un per usuari i mes). Canviar la categoria, i la despesa amb el seu avís, van dins d'una transacció; en memòria, amb el pany.
 - **Seed** **[PROPOSTA — pendent de validar]** (P120): cap categoria triada a mà, cap pressupost i cap avís. `POST /api/dev/reset` ho esborra tot, i `app.data.firestore_seed` també ha d'esborrar les col·leccions noves (`COLLECTIONS`).
 - `Movement.kind` no canvia.
+
+---
+
+## 19. Aportació automàtica (US-21 i US-41)
+
+Programar una aportació automàtica a una guardiola, i pausar-la, reprendre-la, editar-la i eliminar-la. Tasca: T21.1 (issue #296). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-21.md` i `docs/us/US-41.md`); les proves d'acceptació, a [`docs/proves-estalvi.md`](proves-estalvi.md#us-21--programar-una-aportació-automàtica).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T21.2 (backend) | [19.1](#191-objecte-autocontribution) a [19.3](#193-post-apipotspotidauto-contribution), [19.6](#196-quan-es-fan-les-aportacions) a [19.8](#198-avisos-a-la-bústia-simulada) i el model de [19.11](#1911-model-intern) |
+| T41.1 (backend) | [19.4](#194-pausar-i-reprendre) i [19.5](#195-editar-i-eliminar) |
+| T21.3 (frontend) | La targeta «Aportació automàtica» del detall de la guardiola i el formulari «Programar», que criden [19.2](#192-get-apipotspotidauto-contribution) i [19.3](#193-post-apipotspotidauto-contribution) |
+| T41.2 (frontend) | Els botons «Pausar», «Reprendre», «Editar» i «Eliminar» i el diàleg de confirmació, que criden [19.4](#194-pausar-i-reprendre) i [19.5](#195-editar-i-eliminar) |
+
+Tot és com a l'[apartat 9](#9-guardioles-us-17-i-us-18): rutes protegides ([8.2](#82-sessió)), cada usuari només veu i modifica les aportacions de les seves guardioles, imports en cèntims enters, dates ISO 8601 amb el desplaçament de Madrid i claus en camelCase. Els exemples fan servir l'usuari 1 del seed (compte principal amb `379521` i les tres guardioles de [9.8](#98-model-intern-de-lestalvi)) i el moment `2026-11-25T10:00:00+01:00`, un dimecres.
+
+Les rutes que canvien alguna cosa són `POST`, i no `PUT` ni `DELETE`, perquè el CORS i l'`apiClient` només admeten `GET` i `POST`, com a [12.5](#125-post-apisubaccountssubaccountiddelete).
+
+### 19.1 Objecte `AutoContribution`
+
+L'aportació automàtica d'una guardiola. Cada guardiola en té com a màxim una (US-21, criteri 3), així que no té identificador propi: es troba amb el `potId`. **[PROPOSTA — pendent de validar]** (P121, P122)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `potId` | string | La guardiola, amb l'`id` de [9.1](#91-objecte-pot). |
+| `amount` | integer | Import de cada aportació, en cèntims, `> 0`. |
+| `frequency` | `"weekly"` \| `"monthly"` | «Cada setmana» o «Cada mes». |
+| `day` | integer | Amb `weekly`, el dia de la setmana: de `1` (dilluns) a `7` (diumenge), com a ISO 8601. Amb `monthly`, el dia del mes: de `1` a `28`. |
+| `status` | `"active"` \| `"paused"` | L'etiqueta «Activa» o «Pausada». |
+| `pausedReason` | `"user"` \| `"goal_achieved"` \| `null` | Per què està pausada: `"user"` si s'ha tocat «Pausar» (US-41) i `"goal_achieved"` si la guardiola ha arribat a l'objectiu (US-21, criteri 8). La targeta mostra aquest segon cas amb «Objectiu assolit» sota «Pausada». Val `null` si és `active`. |
+| `nextDate` | string \| `null` | Quan es farà la propera aportació: les 00:00 de Madrid del dia programat, en ISO 8601 amb el desplaçament. La targeta en mostra el dia («propera: 1 de des.»). Val `null` si és `paused`. |
+
+- El frontend no calcula mai la `nextDate` ni l'estat: pinta el que rep.
+- Una aportació pausada no té propera aportació. Per això la targeta pausada només diu «El dia 1» (mockup `US-41-pausada`).
+
+Exemple, programada el 25/11 cada mes el dia 1:
+
+```json
+{
+  "potId": "pot-01",
+  "amount": 2500,
+  "frequency": "monthly",
+  "day": 1,
+  "status": "active",
+  "pausedReason": null,
+  "nextDate": "2026-12-01T00:00:00+01:00"
+}
+```
+
+La targeta ho mostra com a «25,00 € cada mes», «El dia 1 · propera: 1 de des.» i «Activa» (mockup `US-21-programada`).
+
+### 19.2 `GET /api/pots/{potId}/auto-contribution`
+
+L'aportació automàtica d'una guardiola, per pintar la targeta del detall (US-21, criteri 1). **[PROPOSTA — pendent de validar]** (P123)
+
+**Resposta `200`:** `{ autoContribution }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `autoContribution` | `AutoContribution` \| `null` | Val `null` si la guardiola no en té cap: la targeta mostra «Encara no n'has programat cap.». |
+
+- La guardiola no existeix o és d'un altre usuari → `POT_NOT_FOUND`, com a [9.4](#94-post-apipotspotidcontributions).
+- Abans de respondre es fan les aportacions pendents ([19.6](#196-quan-es-fan-les-aportacions)), així que la resposta ja té la `nextDate` i l'estat del moment.
+
+### 19.3 `POST /api/pots/{potId}/auto-contribution`
+
+Programa l'aportació automàtica d'una guardiola (US-21). **[PROPOSTA — pendent de validar]** (P123, P124)
+
+**Cos de la petició:** `{ amount, frequency, day }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `amount` | integer | Obligatori. Import en cèntims. Enter JSON estricte, com a P5. |
+| `frequency` | string | Obligatori. `"weekly"` o `"monthly"`. |
+| `day` | integer | Obligatori. Enter JSON estricte, dins del rang de la freqüència ([19.1](#191-objecte-autocontribution)). |
+
+**Resposta `201`:** l'`AutoContribution` creada, amb `status: "active"` i la primera `nextDate`.
+
+Amb aquesta resposta, la pantalla mostra «Aportació automàtica programada.» i torna al detall.
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format del cos → `VALIDATION_ERROR`:
+   - falta algun camp, o `amount` o `day` no són enters JSON estrictes;
+   - `frequency` no és `"weekly"` ni `"monthly"`;
+   - `day` és fora del rang de la freqüència: de 1 a 7 amb `weekly` i de 1 a 28 amb `monthly`. La pantalla no ho deixa triar: els dies 29, 30 i 31 no hi són.
+2. La guardiola no existeix o és d'un altre usuari → `POT_NOT_FOUND`, amb el mateix cos en tots dos casos.
+3. `amount ≤ 0` → `INVALID_AMOUNT`: «L'import ha de ser més gran que 0.» (US-21, criteri 2).
+4. La guardiola ja en té una → `AUTO_CONTRIBUTION_EXISTS` (`409`, codi nou).
+
+**Regles:**
+
+- **En programar no es comprova el saldo** (US-21, criteri 3): es comprova en fer cada aportació ([19.6](#196-quan-es-fan-les-aportacions)). Tampoc hi ha cap import màxim (decisió del PO, 29/11).
+- **Primer dia** (US-21, criteri 4). La primera `nextDate` és el primer dia programat **a partir de demà**, comptant els dies a Madrid. Avui no es fa mai, encara que avui sigui el dia programat.
+
+  | Avui (Madrid) | Programo | Primera `nextDate` |
+  |---|---|---|
+  | Dimecres 25/11 | Cada mes, el dia 25 | `2026-12-25T00:00:00+01:00` |
+  | Dimecres 25/11 | Cada mes, el dia 26 | `2026-11-26T00:00:00+01:00` (demà) |
+  | Dimecres 25/11 | Cada mes, el dia 1 | `2026-12-01T00:00:00+01:00` |
+  | Dimecres 25/11 | Cada setmana, el dimecres (`3`) | `2026-12-02T00:00:00+01:00` |
+  | Dimecres 25/11 | Cada setmana, el dijous (`4`) | `2026-11-26T00:00:00+01:00` (demà) |
+
+- Programar no fa cap aportació ni canvia cap saldo.
+- Si hi ha un error, no es desa res.
+
+**Petició:**
+
+```http
+POST /api/pots/pot-01/auto-contribution HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "amount": 2500,
+  "frequency": "monthly",
+  "day": 1
+}
+```
+
+**Resposta `201`:** l'exemple de [19.1](#191-objecte-autocontribution).
+
+### 19.4 Pausar i reprendre
+
+`POST /api/pots/{potId}/auto-contribution/pause` i `POST /api/pots/{potId}/auto-contribution/resume` (US-41, criteris 2 i 3). **[PROPOSTA — pendent de validar]** (P125)
+
+- **Cos de la petició:** cap.
+- **Resposta `200`:** l'`AutoContribution` amb l'estat nou.
+
+**Ordre de les validacions**, a totes dues rutes:
+
+1. La guardiola no existeix o és d'un altre usuari → `POT_NOT_FOUND`.
+2. La guardiola no té cap aportació automàtica → `AUTO_CONTRIBUTION_NOT_FOUND` (`404`, codi nou).
+
+**Pausar:**
+
+- Deixa `status: "paused"`, `pausedReason: "user"` i `nextDate: null`. La targeta mostra «Pausada» i el botó «Reprendre».
+- Abans de pausar es fan les aportacions que ja tocaven ([19.6](#196-quan-es-fan-les-aportacions)): pausar no desfà ni salta l'aportació d'un dia que ja ha passat.
+- Pausar una aportació que ja està pausada no canvia res, tampoc si està pausada per objectiu, i respon `200` amb l'objecte tal com és.
+
+**Reprendre:**
+
+- Deixa `status: "active"`, `pausedReason: null` i una `nextDate` nova, calculada amb la regla del primer dia de [19.3](#193-post-apipotspotidauto-contribution): el primer dia programat a partir de demà.
+- **Els dies en pausa no es recuperen mai** (US-41, criteri 2): en reprendre no es fa cap aportació dels dies que han passat mentre estava pausada.
+- També es pot reprendre una aportació pausada per objectiu assolit (US-41, criteri 3). Si la guardiola continua a l'objectiu o per sobre, les aportacions es continuen fent, i no es torna a pausar fins que una aportació la torni a fer arribar a l'objectiu des de sota ([19.6](#196-quan-es-fan-les-aportacions)).
+- Reprendre una aportació que ja és activa no canvia res, ni tan sols la `nextDate`, i respon `200`.
+
+Exemple, cada mes el dia 1: pausada el 25/11 i represa el dijous 3/12. L'aportació de l'1/12 no es fa mai, i la `nextDate` passa a ser `2027-01-01T00:00:00+01:00`.
+
+### 19.5 Editar i eliminar
+
+**`POST /api/pots/{potId}/auto-contribution/edit`** (US-41, criteri 4). **[PROPOSTA — pendent de validar]** (P126)
+
+- **Cos de la petició:** `{ amount, frequency, day }`, igual que a [19.3](#193-post-apipotspotidauto-contribution).
+- **Resposta `200`:** l'`AutoContribution` amb les dades noves. La pantalla mostra «Aportació automàtica actualitzada.».
+- **Ordre de les validacions:** els passos 1 a 3 de [19.3](#193-post-apipotspotidauto-contribution), i després `AUTO_CONTRIBUTION_NOT_FOUND` si la guardiola no en té cap.
+- Si està activa, la `nextDate` es torna a calcular amb la regla del primer dia, encara que només canviï l'import. Editar no fa cap aportació.
+- Si està pausada, continua pausada, amb el mateix `pausedReason` i `nextDate: null`: editar no la reprèn.
+
+**`POST /api/pots/{potId}/auto-contribution/delete`** (US-41, criteri 5).
+
+- **Cos de la petició:** cap.
+- **Resposta `200`:** `{ status }`, amb `status` sempre `"ok"`, com a [12.5](#125-post-apisubaccountssubaccountiddelete). La targeta torna a «Encara no n'has programat cap.».
+- **Ordre de les validacions:** `POT_NOT_FOUND` i després `AUTO_CONTRIBUTION_NOT_FOUND`, com a [19.4](#194-pausar-i-reprendre).
+- **Les aportacions ja fetes no es toquen** (US-41): es queden els moviments del compte, les entrades de l'historial de la guardiola i els saldos.
+- Després d'eliminar-la, se'n pot tornar a programar una de nova per a la mateixa guardiola ([19.3](#193-post-apipotspotidauto-contribution)).
+
+### 19.6 Quan es fan les aportacions
+
+No hi ha cap tasca de fons (US-21, decisió E del 24/11). Les aportacions que ja toquen es fan **a la petició següent de l'usuari**: abans de respondre **qualsevol ruta protegida** ([8.2](#82-sessió)), el backend fa les aportacions pendents de totes les guardioles de l'usuari de la sessió, i després respon la ruta amb les dades al dia. Així, «la propera vegada que obro l'app» (US-21, criteri 5), `GET /api/home` ja porta el saldo nou. **[PROPOSTA — pendent de validar]** (P127, P128)
+
+Una aportació automàtica està **pendent** si és `active` i la seva `nextDate` ja ha arribat (`nextDate ≤ ara`). Les pendents es fan de la `nextDate` més antiga a la més nova; si coincideixen en dues guardioles, primer la de la guardiola creada abans. Per a cadascuna:
+
+1. **Si el saldo del compte principal és `≥ amount`**, es fa l'aportació: els quatre canvis de [9.4](#94-post-apipotspotidcontributions) (saldo del compte, saldo de la guardiola, moviment i entrada de l'historial), amb la data de la `nextDate`, és a dir, les 00:00 del dia programat (US-21, criteri 5).
+2. **Si no n'hi ha prou**, aquella aportació no es fa ni es torna a intentar, i arriba l'avís de saldo insuficient ([19.8](#198-avisos-a-la-bústia-simulada)). El saldo es compara amb el d'aquell moment, després de les aportacions anteriors de la mateixa tanda.
+3. La `nextDate` avança un període: 7 dies amb `weekly`, i el mateix dia del mes següent amb `monthly`, que sempre existeix perquè el dia és com a màxim el 28.
+4. Si l'aportació del pas 1 ha fet arribar la guardiola a l'objectiu (`balance < target` abans i `balance ≥ target` després), l'aportació automàtica es pausa sola: `status: "paused"`, `pausedReason: "goal_achieved"` i `nextDate: null`, i arriba l'avís d'objectiu assolit ([19.8](#198-avisos-a-la-bústia-simulada)). No se'n fa cap més.
+
+Es repeteix fins que no en queda cap de pendent. Exemple: programada el 25/11 cada mes el dia 1, amb prou saldo, i l'usuari no torna a obrir l'app fins al 3/2/2027. A la primera petició es fan tres aportacions, en aquest ordre: la de l'1/12, la de l'1/1 i la de l'1/2. La `nextDate` passa a ser `2027-03-01T00:00:00+01:00`.
+
+**Regles:**
+
+- **Tot o res per aportació.** Cada aportació, o cada salt per saldo insuficient, va junt amb l'avançament de la seva `nextDate`: o es fan tots dos o cap. Si una falla, les anteriors de la tanda es queden fetes, la ruta respon `500 INTERNAL_ERROR` i la petició següent continua per la que ha fallat.
+- **Mai dues vegades.** Dues peticions alhora del mateix usuari no fan mai la mateixa aportació dues vegades: la segona veu la `nextDate` que ha deixat la primera.
+- Les aportacions d'un usuari només les fan les seves peticions. Una petició d'un altre usuari, com un enviament que li fa arribar diners, no les fa.
+- Una guardiola sense objectiu (`target: null`) no es pausa mai per objectiu.
+- Una aportació automàtica compta com una aportació normal (US-21, criteri 7): actualitza el progrés ([11.1](#111-progrés-de-pot)) i dona XP com diu l'apartat [20.4](#204-quan-es-guanyen-i-es-perden-xp): +10 dins del màxim diari i +100 si arriba a l'objectiu, sense avís.
+
+**Moviment del compte principal.** És com el de l'aportació manual ([9.4](#94-post-apipotspotidcontributions)), amb dues diferències: **[PROPOSTA — pendent de validar]** (P129)
+
+- `concept: "Aportació automàtica a <nom de la guardiola>"`, p. ex. `"Aportació automàtica a Vacances"`;
+- `date`: la `nextDate` de l'aportació (les 00:00 del dia programat), no el moment de la petició.
+
+La resta és igual: `type: "expense"`, `icon: "savings"`, `counterparty: null`, `status: "completed"`, una `reference` nova i `kind` intern `"other"`.
+
+**Entrada de l'historial de la guardiola:** `concept: "Aportació automàtica"`, `type: "income"` i la mateixa `date` que el moviment. El mockup `US-21-historial` la mostra com a «Aportació automàtica · 1 de des. · 00:00 · +25,00 €».
+
+Com que la data és la del dia programat, el moviment surt a `GET /api/movements` i a l'historial de la guardiola al lloc que li toca per data. Pot quedar per sota de moviments fets més tard ([4.2](#42-get-apimovements), P4).
+
+### 19.7 Efecte sobre altres rutes
+
+- **Aportació manual** ([9.4](#94-post-apipotspotidcontributions)): si fa arribar la guardiola a l'objectiu des de sota i la guardiola té una aportació automàtica activa, aquesta es pausa per objectiu igual que al pas 4 de [19.6](#196-quan-es-fan-les-aportacions), amb el mateix avís i dins de la mateixa operació tot o res (US-21, casos especials). La resposta de l'aportació no canvia de forma.
+- **Retirada** ([11.2](#112-post-apipotspotidwithdrawals)): no toca l'aportació automàtica. Si deixa la guardiola per sota de l'objectiu, una aportació pausada per objectiu continua pausada fins que es reprèn.
+- Cada aportació automàtica feta té els mateixos efectes que una de manual ([9.6](#96-efecte-sobre-altres-rutes)): a `GET /api/home`, el `balance` baixa i el `totalSaved` puja el mateix import, i no compta per al límit diari de recàrrega.
+- Programar, pausar, reprendre, editar i eliminar no canvien cap saldo ni cap moviment.
+
+### 19.8 Avisos a la bústia simulada
+
+Com els de [13.7](#137-avisos-a-la-bústia-simulada), van a la bústia simulada ([8.12](#812-get-apidevoutbox)): dins de l'app no hi ha cap llista d'avisos. **[PROPOSTA — pendent de validar]** (P130)
+
+| `type` | Quan | `text` (amb la guardiola Vacances) |
+|---|---|---|
+| `auto_contribution_failed` | Una aportació se salta per saldo insuficient (US-21, criteri 6) | «No s'ha pogut fer l'aportació automàtica a Vacances: saldo insuficient» |
+| `auto_contribution_paused` | L'aportació es pausa perquè la guardiola ha arribat a l'objectiu (US-21, criteri 8) | «Vacances ha arribat a l'objectiu: s'ha pausat l'aportació automàtica» |
+
+- El text és el de la història, paraula per paraula, amb el nom de la guardiola.
+- `to` i `channel` com a [13.7](#137-avisos-a-la-bústia-simulada). La `date` és el moment en què es processa l'aportació, és a dir, el de la petició.
+- Sense `code` ni `link`.
+- Arriba un avís per cada aportació saltada: si n'hi ha tres de pendents sense saldo, arriben tres avisos.
+
+### 19.9 Errors
+
+Els codis són a la taula de l'[apartat 5](#taula-de-codis). Els missatges són orientatius: el frontend decideix a partir del `code`.
+
+| `code` | HTTP | Ruta | Quan |
+|---|---|---|---|
+| `VALIDATION_ERROR` | 422 | Programar i editar | El cos està mal format o el dia és fora de rang |
+| `POT_NOT_FOUND` | 404 | Totes | La guardiola no existeix o és d'un altre usuari |
+| `INVALID_AMOUNT` | 422 | Programar i editar | `amount ≤ 0` |
+| `AUTO_CONTRIBUTION_EXISTS` | 409 | Programar | La guardiola ja té una aportació automàtica |
+| `AUTO_CONTRIBUTION_NOT_FOUND` | 404 | Pausar, reprendre, editar i eliminar | La guardiola no té cap aportació automàtica |
+
+`AUTO_CONTRIBUTION_EXISTS`:
+
+```json
+{
+  "code": "AUTO_CONTRIBUTION_EXISTS",
+  "message": "Aquesta guardiola ja té una aportació automàtica."
+}
+```
+
+`AUTO_CONTRIBUTION_NOT_FOUND`:
+
+```json
+{
+  "code": "AUTO_CONTRIBUTION_NOT_FOUND",
+  "message": "Aquesta guardiola no té cap aportació automàtica."
+}
+```
+
+Textos de les pantalles de la US-21 i la US-41, en vermell sota el botó: **[PROPOSTA — pendent de validar]** (P131)
+
+| `code` | Text |
+|---|---|
+| `INVALID_AMOUNT` | «L'import ha de ser més gran que 0.» (ja existeix; la pantalla ja no deixa programar-lo) |
+| `POT_NOT_FOUND` | «No s'ha trobat la guardiola.» (ja existeix) |
+| `AUTO_CONTRIBUTION_EXISTS`, `AUTO_CONTRIBUTION_NOT_FOUND` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix). Només surten si l'aportació ha canviat des d'una altra pestanya, i les històries no els donen cap text propi (decisió del PO, 29/11). |
+| `INTERNAL_ERROR` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix) |
+| `NETWORK_ERROR` (només frontend) | «No hi ha connexió amb el servidor. Torna-ho a provar.» (ja existeix) |
+
+Amb un error no es programa res, i l'aportació automàtica queda com estava (US-21, criteri 10; US-41, criteri 6).
+
+### 19.10 Fora de l'abast
+
+- **Eliminar una guardiola.** La US-21 (criteri 9) diu que, si s'elimina la guardiola, també s'elimina la seva aportació automàtica, però avui cap història ni cap ruta elimina guardioles. La ruta que les elimini haurà d'esborrar també la seva aportació automàtica.
+- Una tasca de fons o un rellotge al servidor que faci les aportacions sense cap petició (decisió E).
+- Aportacions automàtiques des d'un subcompte en divisa o entre guardioles.
+
+### 19.11 Model intern
+
+Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pendent de validar]** (P132)
+
+- **`AutoContribution`**: `pot_id`, `user_id`, `amount`, `frequency`, `day`, `status`, `paused_reason` i `next_date` (un `datetime` amb zona, o `None` si està pausada). La clau és `pot_id`: una per guardiola.
+- **Calendari.** La regla del primer dia ([19.3](#193-post-apipotspotidauto-contribution)) i l'avançament d'un període ([19.6](#196-quan-es-fan-les-aportacions)) són funcions pures en un sol mòdul, `services/auto_schedule.py`, amb els seus tests (skill `middle-services`). Hi ha també la pausa per objectiu assolit, que fan servir l'aportació automàtica i la manual ([19.7](#197-efecte-sobre-altres-rutes)). Treballen amb els dies de `Europe/Madrid` (`zoneinfo`), no amb un desplaçament fix: amb el canvi d'hora, la `nextDate` continua sent les 00:00 de Madrid, amb `+01:00` o `+02:00` segons el dia. Exemple, cada diumenge: `2027-03-28T00:00:00+01:00` i, després del canvi d'hora, `2027-04-04T00:00:00+02:00`.
+- **Fer les pendents.** Una sola funció del servei, `run_pending` de `services/auto_contribution_service.py`, que crida la dependència que resol l'usuari de les rutes protegides ([19.6](#196-quan-es-fan-les-aportacions)). Cada aportació fa servir el codi de l'aportació manual de [9.4](#94-post-apipotspotidcontributions), amb el concepte i la data de [19.6](#196-quan-es-fan-les-aportacions), i va dins del mateix `_POT_MONEY_LOCK` que l'aportació i la retirada ([11.6](#116-model-intern)).
+- **Amb Firestore:** col·lecció `auto_contributions`, un document per guardiola, amb l'`id` de la guardiola com a id del document. Cada aportació, o cada salt, va dins d'una **transacció** que torna a llegir el document i comprova que la `nextDate` encara està pendent abans d'escriure. Així, dues peticions alhora no la fan dues vegades.
+- **Invariants:** els de [11.6](#116-model-intern) no canvien. El saldo del compte és la suma dels seus moviments, el d'una guardiola és la suma amb signe del seu historial, i `balance + totalSaved` és igual abans i després de cada aportació automàtica.
+- **Seed:** no té cap aportació automàtica. `POST /api/dev/reset` les esborra totes.
+- **Reseed de producció:** `app.data.firestore_seed` ha d'esborrar també la col·lecció `auto_contributions`.
 
 ---
 
