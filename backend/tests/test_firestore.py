@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -42,8 +43,10 @@ from app.models import (  # noqa: E402
     AUTO_ACTIVE,
     FREQUENCY_MONTHLY,
     KIND_TOPUP,
+    TYPE_EXPENSE,
     TYPE_INCOME,
     AutoContribution,
+    Movement,
     MovementFilters,
     OutboxMessage,
 )
@@ -73,6 +76,7 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreXpRepository,
 )
 from app.services import auto_contribution_service  # noqa: E402
+from app.services.analysis_service import analyse_month  # noqa: E402
 from app.services.auto_schedule import paused_for_goal  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
@@ -155,6 +159,23 @@ def test_movements_match_memory_with_filters(db, seed) -> None:
             )
         assert movements.count_by_account(DEMO_USER_ID, filters) == memory.count_by_account(DEMO_USER_ID, filters)
     assert movements.sum_topups_on_day(DEMO_USER_ID, NOW.date()) == memory.sum_topups_on_day(DEMO_USER_ID, NOW.date())
+
+
+def test_analysis_matches_memory(db, seed) -> None:
+    # T34.1 (§18.5): la lectura sense paginar i l'anàlisi de cada mes, igual que a la memòria.
+    accounts, movements = FirestoreAccountRepository(db), FirestoreMovementRepository(db)
+    memory_accounts, memory = AccountRepository(seed), MovementRepository(seed)
+    expenses = MovementFilters(date_from=date(2026, 10, 1), date_to=date(2026, 11, 30), type=TYPE_EXPENSE)
+
+    read = sorted(movements.list_matching(DEMO_USER_ID, expenses), key=Movement.sort_key)
+    assert read == sorted(memory.list_matching(DEMO_USER_ID, expenses), key=Movement.sort_key)
+    assert len(read) == 20
+    for user_id in (DEMO_USER_ID, EMPTY_USER_ID):
+        for month in (None, "2026-10", "2026-09", "2026-06"):
+            assert analyse_month(user_id, month, accounts, movements, now=NOW) == analyse_month(
+                user_id, month, memory_accounts, memory, now=NOW
+            )
+    assert analyse_month(DEMO_USER_ID, None, accounts, movements, now=NOW).total == 7940
 
 
 def test_pots_and_history_match_memory(db, seed) -> None:

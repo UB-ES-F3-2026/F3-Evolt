@@ -1,7 +1,8 @@
 """Tests de la T21.2: programar l'aportació automàtica i fer les pendents (docs/api.md §19.1
 a §19.3 i §19.6 a §19.8).
 
-Proves AU-01 a AU-29 de docs/proves-estalvi.md, més el model. Les proves programen amb el
+Proves AU-01 a AU-29 de docs/proves-estalvi.md, més el model, i XP-23 de
+docs/proves-gamificacio.md (els XP de les aportacions automàtiques, US-23). Les proves programen amb el
 rellotge a T1 i el mouen endavant per fer les aportacions. El seed es construeix a T1,
 perquè els moviments del seed quedin abans de les aportacions automàtiques.
 
@@ -23,6 +24,7 @@ from app.models import (
     FREQUENCY_WEEKLY,
     MADRID_TZ,
     AutoContribution,
+    XpEntry,
 )
 from app.repositories import (
     AccountRepository,
@@ -31,6 +33,7 @@ from app.repositories import (
     OutboxRepository,
     PotRepository,
     UserRepository,
+    XpRepository,
 )
 from app.repositories.atomic import MemoryAtomic
 from app.services import auto_contribution_service, pot_service, topup_service
@@ -432,6 +435,7 @@ def test_au24_two_requests_at_once_do_it_once(
         PotRepository(seed),
         MovementRepository(seed),
         UserRepository(seed),
+        XpRepository(seed),
         AutoContributionRepository(seed),
         OutboxRepository(seed),
     )
@@ -531,6 +535,133 @@ def test_the_auto_contribution_route_needs_a_session(monkeypatch: pytest.MonkeyP
 
     assert (response.status_code, response.json()["code"]) == (401, "UNAUTHENTICATED")
     assert with_token.status_code == 200
+
+
+# --- XP de les aportacions automàtiques (US-23, docs/api.md §20.4) ----------------------
+
+
+def _xp_entries(seed: SeedData, user_id: int = 1) -> list[XpEntry]:
+    """L'historial d'XP, del més recent al més antic. `GET /api/xp/history` és de la US-24."""
+    return XpRepository(seed).list_by_user(user_id)
+
+
+def _entry(entry: XpEntry) -> dict:
+    """Una entrada amb les claus de l'`XpEntry` de §20.1, sense l'`id`."""
+    return {
+        "amount": entry.amount,
+        "type": entry.type,
+        "reason": entry.reason,
+        "concept": entry.concept,
+        "date": entry.date.isoformat(),
+    }
+
+
+def test_xp23_an_auto_contribution_gives_xp_and_counts_for_the_daily_max(
+    client: TestClient, seed: SeedData, clock: Clock
+) -> None:
+    # XP-23 (US-21 criteri 7, P138 i P141). El `pendingXp` buit de `GET /api/home` es
+    # comprovarà quan la US-24, que l'afegeix, i aquesta història es trobin.
+    _schedule(client, {"amount": 1000, "frequency": "monthly", "day": 1})
+    clock.at("2026-12-01T09:00:00+01:00")
+
+    _home(client)
+    latest = _xp_entries(seed)[0]
+    manual = [client.post("/api/pots/pot-01/contributions", json={"amount": 100}).json() for _ in range(3)]
+
+    assert _entry(latest) == {
+        "amount": 10,
+        "type": "gain",
+        "reason": "contribution",
+        "concept": "Aportació automàtica a Vacances",
+        "date": "2026-12-01T00:00:00+01:00",
+    }
+    assert [len(body["xp"]["changes"]) for body in manual] == [1, 1, 0]
+    assert seed.users[1].xp == 150
+
+
+def test_xp23_a_skipped_auto_contribution_gives_no_xp(client: TestClient, seed: SeedData, clock: Clock) -> None:
+    # §20.4: només una aportació feta dona XP. Com a AU-17, l'usuari 2 no té saldo.
+    pot_id = _new_pot(client, "Viatge", EMPTY)
+    _schedule(client, {"amount": 1000, "frequency": "weekly", "day": 4}, pot_id, EMPTY)
+    clock.at("2026-12-03T10:00:00+01:00")
+
+    _home(client, EMPTY)
+
+    assert [entry.reason for entry in _xp_entries(seed, 2)] == ["first_pot"]
+    assert seed.users[2].xp == 50
+
+
+def test_xp23_reaching_the_goal_automatically_gives_the_goal_xp(
+    client: TestClient, seed: SeedData, clock: Clock
+) -> None:
+    # P139: també l'aportació automàtica que arriba a l'objectiu. Com a AU-19, la del 3/12
+    # porta Regal d'aniversari de 6500 a 8000.
+    _schedule(client, {"amount": 1500, "frequency": "weekly", "day": 4}, "pot-03")
+    clock.at("2026-12-03T10:00:00+01:00")
+
+    _home(client)
+
+    assert [_entry(entry) for entry in _xp_entries(seed)[:3]] == [
+        {
+            "amount": 100,
+            "type": "gain",
+            "reason": "goal_achieved",
+            "concept": "Objectiu assolit · Regal d'aniversari",
+            "date": "2026-12-03T00:00:00+01:00",
+        },
+        {
+            "amount": 10,
+            "type": "gain",
+            "reason": "contribution",
+            "concept": "Aportació automàtica a Regal d'aniversari",
+            "date": "2026-12-03T00:00:00+01:00",
+        },
+        {
+            "amount": 10,
+            "type": "gain",
+            "reason": "contribution",
+            "concept": "Aportació automàtica a Regal d'aniversari",
+            "date": "2026-11-26T00:00:00+01:00",
+        },
+    ]
+    assert seed.users[1].xp == 240
+
+
+@pytest.mark.memory_only
+def test_xp23_a_failed_xp_write_undoes_the_auto_contribution(
+    client: TestClient, seed: SeedData, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # §20.4, tot o res: els XP van a la mateixa operació que l'aportació (com a AU-25).
+    _schedule(client, MONTHLY_DAY_1)
+    clock.at("2026-12-01T00:00:00+01:00")
+
+    def state() -> tuple:
+        return (
+            seed.accounts[1].balance,
+            [p.balance for p in seed.pots],
+            len(seed.movements),
+            len(seed.pot_movements),
+            seed.users[1].xp,
+            len(seed.xp_entries),
+        )
+
+    before = state()
+    original = XpRepository.add
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("escriptura fallida")
+
+    monkeypatch.setattr(XpRepository, "add", fail)
+    failed = client.get("/api/home")
+    after_failure = state()
+    next_date = seed.auto_contributions[0].next_date
+    monkeypatch.setattr(XpRepository, "add", original)
+
+    assert (failed.status_code, failed.json()["code"]) == (500, "INTERNAL_ERROR")
+    assert after_failure == before
+    assert next_date.isoformat() == "2026-12-01T00:00:00+01:00"
+    _home(client)
+    assert (seed.pots[0].balance, seed.users[1].xp) == (17500, 130)
 
 
 # --- Calendari i model (§19.3, §19.6 i §19.11) -------------------------------------------

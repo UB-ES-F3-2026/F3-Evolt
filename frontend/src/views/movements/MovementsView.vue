@@ -7,9 +7,13 @@ import ErrorState from '@/components/ErrorState.vue'
 import FormField from '@/components/FormField.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MovementRow from '@/components/MovementRow.vue'
+import { toCategory } from '@/models/movementCategory'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useMovementsViewModel } from '@/viewmodels/movements/useMovementsViewModel'
 
+const props = defineProps<{ from?: string; to?: string; category?: string }>()
+
+// US-34 criterion 5: Anàlisi opens this list with the category and the month pre-filtered.
 const {
   items,
   isLoading,
@@ -33,7 +37,11 @@ const {
   retry,
   toggleFilters,
   clearFilters,
-} = useMovementsViewModel()
+} = useMovementsViewModel(undefined, {
+  dateFrom: props.from ?? '',
+  dateTo: props.to ?? '',
+  category: toCategory(props.category) ?? 'all',
+})
 const { isHidden } = useBalanceVisibility()
 
 // Infinite scroll: an empty element after the last row asks for the next page

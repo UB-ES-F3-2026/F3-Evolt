@@ -12,6 +12,8 @@ validacions i, al final, AUTO_CONTRIBUTION_NOT_FOUND si la guardiola no en té c
 
 No hi ha cap tasca de fons (decisió E): les aportacions que ja toquen es fan abans de
 respondre qualsevol ruta protegida de l'usuari (`run_pending`, des de `current_user_id`).
+Cada aportació feta dona XP com una de manual, dins del mateix màxim diari, però sense
+avís: no hi ha cap acció a la pantalla on mostrar-los (US-23, §20.4, P138 i P141).
 """
 
 from collections.abc import Callable
@@ -34,6 +36,7 @@ from app.repositories import (
     OutboxRepository,
     PotRepository,
     UserRepository,
+    XpRepository,
 )
 from app.repositories.atomic import Atomic
 from app.services.auto_schedule import first_date, is_pending, next_period, pause_for_goal, reaches_goal
@@ -46,6 +49,7 @@ from app.services.errors import (
 )
 from app.services.notifications import send_auto_contribution_failed
 from app.services.pot_service import ContributionWrite, money_lock, write_contribution
+from app.services.xp_service import apply, plan_contribution
 
 
 def get_auto_contribution(
@@ -190,6 +194,7 @@ def run_pending(
     pots: PotRepository,
     movements: MovementRepository,
     users: UserRepository,
+    xp_entries: XpRepository,
     autos: AutoContributionRepository,
     outbox: OutboxRepository,
     atomic: Atomic,
@@ -203,7 +208,7 @@ def run_pending(
     """
     moment = now or now_madrid()
     done = 0
-    while atomic.run(lambda: _run_next(user_id, moment, accounts, pots, movements, users, autos, outbox)):
+    while atomic.run(lambda: _run_next(user_id, moment, accounts, pots, movements, users, xp_entries, autos, outbox)):
         done += 1
     return done
 
@@ -215,6 +220,7 @@ def _run_next(
     pots: PotRepository,
     movements: MovementRepository,
     users: UserRepository,
+    xp_entries: XpRepository,
     autos: AutoContributionRepository,
     outbox: OutboxRepository,
 ) -> bool:
@@ -239,6 +245,13 @@ def _run_next(
         date = auto.next_date
         enough = account.balance >= auto.amount
         goal = enough and reaches_goal(pot, pot.balance + auto.amount)
+        # Els XP també es decideixen abans d'escriure (regla de Firestore). Una aportació
+        # saltada no en dona: no s'ha fet.
+        xp_plan = (
+            plan_contribution(user_id, pot, pot.balance + auto.amount, date, users, xp_entries, automatic=True)
+            if enough
+            else None
+        )
         write = ContributionWrite(
             user_id=user_id,
             account_id=account.id,
@@ -263,6 +276,8 @@ def _run_next(
                 if not enough:
                     # No es torna a intentar: la data ja ha avançat.
                     send_auto_contribution_failed(user, pot.name, moment, outbox)
+            if xp_plan is not None:
+                apply(xp_plan, date, users, pots, xp_entries, undo)
         except Exception:
             for undo_write in reversed(undo):
                 undo_write()
