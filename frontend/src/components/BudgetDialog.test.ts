@@ -116,4 +116,46 @@ describe('BudgetDialog (US-35)', () => {
     expect(document.activeElement).toBe(dialog.get('input').element)
     dialog.unmount()
   })
+
+  it('AC4 · Enter in the field saves, but only when the amount can be saved', async () => {
+    const dialog = mountDialog()
+    await flushPromises()
+
+    await dialog.get('input').trigger('keydown', { key: 'Enter' })
+    expect(dialog.emitted('save')).toHaveLength(1)
+
+    await dialog.setProps({ canSave: false })
+    await dialog.get('input').trigger('keydown', { key: 'Enter' })
+    expect(dialog.emitted('save')).toHaveLength(1)
+    dialog.unmount()
+  })
+
+  it('keeps Tab inside the window and gives the focus back to the row that opened it', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+
+    const dialog = mountDialog()
+    await flushPromises()
+    const buttons = dialog.findAll('button')
+    const last = buttons[buttons.length - 1]
+
+    last.element.focus()
+    await last?.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog.get('input').element)
+
+    await dialog.get('input').trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last?.element)
+
+    dialog.unmount()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('AC9 · while the request runs the window says it is busy', () => {
+    const dialog = mountDialog({ busy: true })
+
+    expect(dialog.get('[role="dialog"]').attributes('aria-busy')).toBe('true')
+    dialog.unmount()
+  })
 })

@@ -284,9 +284,10 @@ onMounted(() => {
   font-weight: 700;
 }
 
+/* The dark green of «Objectiu assolit»: the income green does not reach 4.5:1 at this size. */
 .confirmation {
   margin: 0.5rem 0 0;
-  color: var(--color-income);
+  color: var(--color-goal-badge-text);
   font-size: 0.875rem;
   font-weight: 600;
 }

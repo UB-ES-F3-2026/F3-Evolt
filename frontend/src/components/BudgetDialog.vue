@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { nextTick, onMounted, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
 // «Pressupost de <categoria>» (US-35, criterion 3): the monthly amount in euros, «Desar»,
 // «Cancel·lar» and, only when a budget exists, «Treure pressupost» in red. Like
 // ConfirmDialog, Esc and a click on the backdrop cancel; the text of an answer stays
 // under the buttons until the amount changes (criterion 9).
+// Unlike a notice, this window opens from a list of rows, so it gives the focus back to
+// the row that opened it and keeps Tab inside while it is open (WCAG 2.4.3).
 const props = withDefaults(
   defineProps<{
     title: string
@@ -27,21 +29,57 @@ const amount = defineModel<string>({ required: true })
 const emit = defineEmits<{ save: []; remove: []; cancel: [] }>()
 
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
+const dialogWindow = useTemplateRef<HTMLDivElement>('dialogWindow')
+
+/** The row that opened the window, to give it the focus back when it closes. */
+let opener: HTMLElement | null = null
 
 function cancel(): void {
   if (!props.busy) emit('cancel')
 }
 
+/** Enter in the field saves, like the button (a keyboard should not have to Tab to it). */
+function submit(): void {
+  if (props.canSave && !props.busy) emit('save')
+}
+
+/** Tab goes round the window: the page behind it is not reachable while it is open. */
+function keepFocusInside(event: KeyboardEvent): void {
+  const focusable = dialogWindow.value?.querySelectorAll<HTMLElement>('input, button:not([disabled])')
+  if (focusable === undefined || focusable === null || focusable.length === 0) return
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
+
 // The keyboard (and a screen reader) starts on the amount, and Esc reaches the window.
 onMounted(async () => {
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   await nextTick()
   amountInput.value?.focus()
+})
+
+onBeforeUnmount(() => {
+  opener?.focus()
 })
 </script>
 
 <template>
-  <div class="backdrop" @click.self="cancel" @keydown.esc="cancel">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="budget-dialog-title">
+  <div class="backdrop" @click.self="cancel" @keydown.esc="cancel" @keydown.tab="keepFocusInside">
+    <div
+      ref="dialogWindow"
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="budget-dialog-title"
+      :aria-busy="busy"
+    >
       <h2 id="budget-dialog-title" class="title">{{ title }}</h2>
 
       <label class="label" for="budget-dialog-amount">Import mensual</label>
@@ -58,6 +96,7 @@ onMounted(async () => {
           :disabled="busy"
           :aria-invalid="amountError !== null"
           :aria-describedby="amountError ? 'budget-dialog-amount-error' : undefined"
+          @keydown.enter.prevent="submit"
         />
         <span class="currency" aria-hidden="true">€</span>
       </div>
