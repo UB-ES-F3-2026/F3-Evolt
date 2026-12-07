@@ -10,13 +10,23 @@ from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, field_validato
 from pydantic.alias_generators import to_camel
 
 from app.models import POT_COLORS, Pot, PotMovement
-from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository, XpRepository
+from app.repositories import (
+    AccountRepository,
+    AutoContributionRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+    XpRepository,
+)
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
     account_repository,
     atomic,
+    auto_contribution_repository,
     movement_repository,
+    outbox_repository,
     pot_repository,
     user_repository,
     xp_repository,
@@ -220,10 +230,15 @@ def post_contribution(
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     users: Annotated[UserRepository, Depends(user_repository)],
     xp_entries: Annotated[XpRepository, Depends(xp_repository)],
+    autos: Annotated[AutoContributionRepository, Depends(auto_contribution_repository)],
+    outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> ContributionResponse:
-    # Les escriptures de l'aportació i dels XP, tot o res (TR01.1, §20.4).
-    result = run.run(lambda: contribute(user_id, pot_id, body.amount, accounts, pots, movements, users, xp_entries))
+    # Les escriptures de l'aportació i dels XP, i la pausa de l'automàtica si arriba a
+    # l'objectiu (§19.7), tot o res (TR01.1, §20.4).
+    result = run.run(
+        lambda: contribute(user_id, pot_id, body.amount, accounts, pots, movements, users, xp_entries, autos, outbox)
+    )
     return ContributionResponse.from_result(result)
 
 

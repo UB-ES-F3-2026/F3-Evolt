@@ -13,6 +13,7 @@ async function mountShell() {
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
       { path: '/account', name: 'account-details', component: { template: '<div />' } },
+      { path: '/analisi', name: 'analysis', component: { template: '<div />' } },
       { path: '/requests', name: 'money-requests', component: { template: '<div />' } },
       { path: '/requests/received', name: 'received-money-requests', component: { template: '<div />' } },
     ],
@@ -35,13 +36,14 @@ describe('AppShell', () => {
     expect(entries[0].attributes('href')).toBe('/profile')
   })
 
-  it('keeps the entries that were already there, in their order (US-12, US-15, US-16)', async () => {
+  it('keeps the entries that were already there, in their order (US-12, US-34, US-15, US-16)', async () => {
     saveToken('token-de-prova')
     const wrapper = await mountShell()
 
     expect(wrapper.findAll('a.menu-item').map((entry) => entry.text())).toEqual([
       'Perfil',
       'Dades del compte',
+      'Anàlisi',
       'Sol·licituds enviades',
       'Sol·licituds rebudes',
     ])

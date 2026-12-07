@@ -27,6 +27,8 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
           <router-link :to="{ name: 'profile' }" class="menu-item">Perfil</router-link>
           <!-- US-12: above «Sol·licituds enviades», as in the mockup US-12-acces-menu. -->
           <router-link :to="{ name: 'account-details' }" class="menu-item">Dades del compte</router-link>
+          <!-- US-34: between «Dades del compte» and «Sol·licituds enviades», as in the mockup US-34-acces-menu. -->
+          <router-link :to="{ name: 'analysis' }" class="menu-item">Anàlisi</router-link>
           <!-- US-15: Inici → menú → «Sol·licituds enviades» (PO decision: no card in Inici). -->
           <router-link :to="{ name: 'money-requests' }" class="menu-item">Sol·licituds enviades</router-link>
           <!-- US-16: just under «Sol·licituds enviades»; Inici keeps its 4 buttons. -->
@@ -62,11 +64,14 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
 
 .back {
   display: inline-block;
+  flex: none;
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--color-primary);
   border-radius: var(--radius);
   color: var(--color-primary);
   font-size: 0.875rem;
+  /* «← Sol·licituds» stays on one line next to a long title (US-31). */
+  white-space: nowrap;
 }
 
 .menu {

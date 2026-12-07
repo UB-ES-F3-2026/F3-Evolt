@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { equalShares, fromApiSplitExpense, type SplitExpenseJson } from './splitExpense'
+import { canResend, equalShares, fromApiSplitExpense, fromApiSplitExpenses, SPLIT_EXPENSE_STATUS_LABELS, type SplitExpenseJson } from './splitExpense'
 
 describe('equalShares (docs/api.md §17.2)', () => {
   it('DDP-03: 60,00 € among 3 participants and me → 15,00 € each', () => {
@@ -40,5 +40,25 @@ describe('fromApiSplitExpense', () => {
     const read = fromApiSplitExpense({ ...json, status: 'archived', parts: [{ ...json.parts[0], status: 'lost' }] })
     expect(read.status).toBe('pending')
     expect(read.parts[0].status).toBe('pending')
+  })
+})
+
+describe('following a split expense (US-31)', () => {
+  it('the labels of §17.7', () => {
+    expect(SPLIT_EXPENSE_STATUS_LABELS).toEqual({ pending: 'Pendent', completed: 'Completada', closed: 'Tancada' })
+  })
+
+  it('a missing list reads as empty', () => {
+    expect(fromApiSplitExpenses(undefined)).toEqual([])
+  })
+
+  it('only a rejected or expired part can be sent again', () => {
+    const part = { requestId: 'req-07', to: { id: 'usr-05', name: 'Izan', username: 'izanfarreny47' }, amount: 1500 }
+    expect((['pending', 'paid', 'rejected', 'expired'] as const).map((status) => canResend({ ...part, status }))).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ])
   })
 })

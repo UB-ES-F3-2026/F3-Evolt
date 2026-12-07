@@ -20,12 +20,15 @@ export const DATE_RANGE_MESSAGE = "La data d'inici no pot ser posterior a la dat
 
 type FetchPage = (offset: number, limit: number, filters: MovementFilters) => Promise<MovementsPage>
 
+/** Filters the list can start with, as when Anàlisi opens it pre-filtered (US-34 criterion 5). */
+export type InitialMovementFilters = Partial<Pick<MovementFilters, 'dateFrom' | 'dateTo' | 'category'>>
+
 /**
  * Movements screen (US-08): every movement, newest first, one page at a time.
  * US-10 adds the dates, the type and the search; each change starts again from the first page.
  * US-33 adds the category filter, wired the same way.
  */
-export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
+export function useMovementsViewModel(fetchPage: FetchPage = getMovements, initial: InitialMovementFilters = {}) {
   const items = ref<Movement[]>([])
   const isLoading = ref(false)
   const isLoadingMore = ref(false)
@@ -35,10 +38,11 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
 
   // What the filter controls hold. The search reaches the list SEARCH_DELAY_MS later.
   const search = ref('')
-  const dateFrom = ref('')
-  const dateTo = ref('')
+  // Seeded before the watch below, so a deep link does not ask for the unfiltered list first.
+  const dateFrom = ref(initial.dateFrom ?? '')
+  const dateTo = ref(initial.dateTo ?? '')
+  const category = ref<MovementCategoryFilter>(initial.category ?? 'all')
   const type = ref<MovementTypeFilter>('all')
-  const category = ref<MovementCategoryFilter>('all')
   const areFiltersOpen = ref(false)
   const appliedSearch = ref('')
 
@@ -166,8 +170,8 @@ export function useMovementsViewModel(fetchPage: FetchPage = getMovements) {
     dateFrom,
     dateTo,
     type,
-    typeOptions,
     category,
+    typeOptions,
     categoryOptions,
     dateError,
     areFiltersOpen,

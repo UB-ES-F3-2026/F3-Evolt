@@ -1,8 +1,10 @@
-# Proves d'acceptació · Estalvi (US-17 a US-20)
+# Proves d'acceptació · Estalvi (US-17 a US-21 i US-41)
 
 Proves d'acceptació de les històries d'estalvi, escrites a partir dels criteris de [`docs/P1/trello-backlog.md`](P1/trello-backlog.md) i del contracte de l'[apartat 9 de `docs/api.md`](api.md#9-guardioles-us-17-i-us-18). Tasca: T17.1 (issue #71).
 
 US-19 i US-20 (Sprint 2) segueixen l'[apartat 11 de `docs/api.md`](api.md#11-guardioles-retirar-i-progrés-us-19-i-us-20) i les històries de `docs/us/`. Tasca: T19.1 (issue #146).
+
+US-21 i US-41 (Sprint 3) segueixen l'[apartat 19 de `docs/api.md`](api.md#19-aportació-automàtica-us-21-i-us-41) i les històries de `docs/us/`. Tasca: T21.1 (issue #296).
 
 ## Índex
 
@@ -12,7 +14,9 @@ US-19 i US-20 (Sprint 2) segueixen l'[apartat 11 de `docs/api.md`](api.md#11-gua
 4. [US-18 · Aportar diners a una guardiola](#us-18--aportar-diners-a-una-guardiola)
 5. [US-19 · Retirar diners d'una guardiola](#us-19--retirar-diners-duna-guardiola)
 6. [US-20 · Veure progrés i objectiu assolit](#us-20--veure-progrés-i-objectiu-assolit)
-7. [Criteris d'acceptació i proves](#criteris-dacceptació-i-proves)
+7. [US-21 · Programar una aportació automàtica](#us-21--programar-una-aportació-automàtica)
+8. [US-41 · Pausar, editar i eliminar l'aportació automàtica](#us-41--pausar-editar-i-eliminar-laportació-automàtica)
+9. [Criteris d'acceptació i proves](#criteris-dacceptació-i-proves)
 
 ---
 
@@ -43,6 +47,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 - Progrés de les guardioles de l'usuari 1 (US-20): Vacances 15 % i Regal d'aniversari 63 %, totes dues «En progrés»; Emergències no té objectiu.
 - Rellotge fixat a **T0 = `2026-11-03T10:00:00+01:00`** a les proves que miren la data d'una aportació o d'una retirada.
 - Els objectius i els colors de les guardioles del seed són una proposta del contracte (P32). Si a la revisió canvien, s'actualitzen aquí.
+- Cap guardiola del seed té aportació automàtica. Les proves de la US-21 i la US-41 programen amb el rellotge a **T1 = `2026-11-25T10:00:00+01:00`**, un dimecres, i el mouen endavant per fer les aportacions ([`api.md` 19.6](api.md#196-quan-es-fan-les-aportacions)).
 
 ---
 
@@ -213,6 +218,103 @@ Des de la US-23 (T23.2), `POST /api/pots` respon `{ pot, xp }` ([`api.md` 20.8](
 
 ---
 
+## US-21 · Programar una aportació automàtica
+
+### API (T21.2)
+
+Rellotge a T1 per programar; les files que fan aportacions el mouen endavant, com diu la columna «Situació inicial».
+
+| Id | Situació inicial | Acció | Resultat esperat |
+|---|---|---|---|
+| **AU-01** | Seed, T1 | `GET /api/pots/pot-01/auto-contribution` | `200` `{ autoContribution: null }`. |
+| **AU-02** | Seed, T1 | `POST /api/pots/pot-01/auto-contribution` amb `{ "amount": 2500, "frequency": "monthly", "day": 1 }` | `201` `{ potId: "pot-01", amount: 2500, frequency: "monthly", day: 1, status: "active", pausedReason: null, nextDate: "2026-12-01T00:00:00+01:00" }`. `GET /api/home` i `GET /api/pots` donen els mateixos saldos que abans: programar no mou diners. |
+| **AU-03** | AU-02 fet | `GET /api/pots/pot-01/auto-contribution` | `200` amb el mateix objecte que AU-02. |
+| **AU-04** | Seed, T1 | Programar cada fila de la taula del primer dia ([`api.md` 19.3](api.md#193-post-apipotspotidauto-contribution)), cadascuna en una guardiola nova de l'usuari 1 | Mensual el dia 25 → `2026-12-25T00:00:00+01:00`; el 26 → `2026-11-26T00:00:00+01:00`; l'1 → `2026-12-01T00:00:00+01:00`. Setmanal el dimecres (`3`) → `2026-12-02T00:00:00+01:00`; el dijous (`4`) → `2026-11-26T00:00:00+01:00`. Mai avui. |
+| **AU-05** | Seed, T1 | Programar `pot-01` amb `1000000` (10.000,00 €, més que el saldo del compte) | `201`: en programar no es comprova el saldo. |
+| **AU-06** | Seed | Programar `pot-01` amb `amount` `0`, i després `-100` | `422 INVALID_AMOUNT` totes dues vegades. `GET` continua donant `null`. |
+| **AU-07** | Seed | Programar amb `amount` `"2500"`, `25.0` o sense; amb `frequency` `"daily"` o sense; amb `day` `"1"` o sense | `422 VALIDATION_ERROR` a tots. |
+| **AU-08** | Seed | Programar `monthly` amb `day` `0`, `29` i `31`, i `weekly` amb `day` `0` i `8` | `422 VALIDATION_ERROR` a tots. Amb `monthly` i `28`, i amb `weekly` i `7`, cadascun en una guardiola nova, `201`. |
+| **AU-09** | Seed | Programar a `pot-99`. Com a usuari 2, programar i consultar la de `pot-01` | `404 POT_NOT_FOUND` a tots, amb el mateix cos. |
+| **AU-10** | Seed | Programar a `pot-99` amb `amount` `0` | `404 POT_NOT_FOUND`: la guardiola es comprova abans que l'import. |
+| **AU-11** | AU-02 fet | Programar-ne una altra a `pot-01` | `409 AUTO_CONTRIBUTION_EXISTS`. `GET` dona la d'AU-02 sense cap canvi. |
+| **AU-12** | AU-02 fet, rellotge a `2026-11-30T23:59:59+01:00` | `GET /api/home` | No s'ha fet res: `balance` `379521`, i la `nextDate` continua sent l'1/12. |
+| **AU-13** | AU-02 fet, rellotge a `2026-12-01T00:00:00+01:00` | `GET /api/home` | `balance` `377021` i `totalSaved` `32500`. El primer de `lastMovements` és `{ amount: 2500, concept: "Aportació automàtica a Vacances", date: "2026-12-01T00:00:00+01:00", type: "expense", icon: "savings", counterparty: null, status: "completed" }`. La `nextDate` passa a `2027-01-01T00:00:00+01:00`. |
+| **AU-14** | AU-13 fet | `GET /api/pots/pot-01/movements` i `GET /api/pots` | La primera entrada de l'historial és `{ amount: 2500, concept: "Aportació automàtica", date: "2026-12-01T00:00:00+01:00", type: "income" }`. Vacances té `17500` i `percentage: 18` (17,5). |
+| **AU-15** | AU-02 fet, rellotge a `2027-02-03T09:00:00+01:00` | `GET /api/pots` i, després, `GET /api/pots/pot-01/movements` | Es fan tres aportacions, de la més antiga a la més nova: la de l'1/12, la de l'1/1 i la de l'1/2, totes a les 00:00. Vacances té `22500`, el compte `372021` i la `nextDate` és `2027-03-01T00:00:00+01:00`. L'historial les té a dalt, la de l'1/2 la primera. |
+| **AU-16** | AU-15 fet | Tornar a fer `GET /api/pots` al mateix moment | Cap aportació nova: les pendents ja s'han fet. |
+| **AU-17** | L'usuari 2 (saldo `0`) crea la guardiola «Viatge» i, a T1, hi programa `1000` cada setmana el dijous (`4`). Rellotge a `2026-12-03T10:00:00+01:00` | `GET /api/home` i `GET /api/dev/outbox?to=buit@evolt.test` | Cap aportació: el saldo i Viatge continuen a `0`. A la bústia, dos missatges `auto_contribution_failed`, el del 26/11 i el del 3/12, amb el text «No s'ha pogut fer l'aportació automàtica a Viatge: saldo insuficient». La `nextDate` és `2026-12-10T00:00:00+01:00`. Un altre `GET /api/home` no n'envia cap més: no es tornen a intentar. |
+| **AU-18** | Com AU-17, però l'usuari 2 ha recarregat `1500` a T1. Rellotge a `2026-12-03T10:00:00+01:00`; després, una recàrrega de `5000` i el rellotge a `2026-12-10T10:00:00+01:00` | `GET /api/home` a cada moment | El 3/12, la del 26/11 es fa (saldo `500`, Viatge `1000`) i la del 3/12 se salta, amb un avís. El 10/12, la del 10/12 es fa (saldo `4500`, Viatge `2000`) i la del 3/12 no es torna a intentar. |
+| **AU-19** | Seed. A T1, programar `pot-03` (Regal d'aniversari, `5000` de `8000`) amb `1500` cada setmana el dijous. Rellotge a `2026-12-17T10:00:00+01:00` | `GET /api/pots` i `GET /api/dev/outbox?to=demo@evolt.test` | Es fan la del 26/11 (`6500`) i la del 3/12 (`8000`, `goalStatus: "achieved"`), i cap més. L'aportació automàtica queda `paused`, amb `pausedReason: "goal_achieved"` i `nextDate: null`, i les del 10/12 i el 17/12 no es fan. A la bústia, `auto_contribution_paused` amb «Regal d'aniversari ha arribat a l'objectiu: s'ha pausat l'aportació automàtica». |
+| **AU-20** | Seed. A T1, programar `pot-03` amb `1000` cada mes el dia 1, i després aportar-hi a mà `3000` | L'aportació manual i `GET /api/pots/pot-03/auto-contribution` | L'aportació manual respon `201` com sempre (`pot.balance` `8000`). L'aportació automàtica queda `paused` amb `pausedReason: "goal_achieved"`, i arriba el mateix avís que a AU-19. |
+| **AU-21** | Seed. A T1, programar `pot-02` (Emergències, sense objectiu) amb `1000` cada setmana el dijous. Rellotge a `2026-12-31T10:00:00+01:00` | `GET /api/pots` | Es fan les sis aportacions dels dijous del 26/11 al 31/12: Emergències té `16000` i el compte `373521`. L'aportació continua `active`: sense objectiu no es pausa mai. |
+| **AU-22** | AU-13 fet | Sumar els moviments del compte de l'usuari 1, i mirar `balance + totalSaved` | La suma és `377021`, el saldo. `balance + totalSaved` continua sent `409521`. |
+| **AU-23** | AU-13 fet | Recarregar `50000` i `50000` el mateix dia | `201` totes dues: l'aportació automàtica no compta per al límit diari de recàrrega. |
+| **AU-24** | AU-02 fet, rellotge a `2026-12-01T00:00:00+01:00` | Dues peticions `GET /api/home` de l'usuari 1 alhora | Una sola aportació: Vacances té `17500` i hi ha un sol moviment «Aportació automàtica a Vacances». |
+| **AU-25** | AU-02 fet, rellotge a `2026-12-01T00:00:00+01:00`. Test amb `monkeypatch`: falla l'escriptura de l'historial | `GET /api/home` i, després, un altre sense la fallada | Primer `500 INTERNAL_ERROR`, sense cap canvi: els saldos, els moviments, l'historial i la `nextDate` (encara l'1/12) són com abans. Després l'aportació es fa una sola vegada. |
+| **AU-26** | AU-02 fet, rellotge a `2026-12-01T10:00:00+01:00` | Una petició de l'usuari 2 i, després, una de l'usuari 1 | La de l'usuari 2 no fa l'aportació de l'usuari 1; la de l'usuari 1, sí. |
+| **AU-27** | Test de les funcions pures del calendari | El primer dia de cada fila de la taula de [`api.md` 19.3](api.md#193-post-apipotspotidauto-contribution). Avançar un període: mensual el dia 1 des de l'1/12/2026, i setmanal el diumenge (`7`) des de `2027-03-28T00:00:00+01:00` | Les dates de la taula; `2027-01-01T00:00:00+01:00`; i `2027-04-04T00:00:00+02:00`, amb el desplaçament de l'horari d'estiu. |
+| **AU-28** | Seed, backend amb `SIMULATE_ERROR_RATE=100` | Programar a `pot-01` | `500 INTERNAL_ERROR`. Sense la simulació, `GET` dona `null`: no s'ha programat res. |
+| **AU-29** | AU-02 fet | `POST /api/dev/reset` i `GET /api/pots/pot-01/auto-contribution` | `null`: el seed no té cap aportació automàtica. |
+
+### Pantalla (T21.3)
+
+| Id | Què fas | Què has de veure |
+|---|---|---|
+| **AUP-01** | A «Guardioles», obre «Vacances». | Sota «Aportar» i «Retirar», la targeta «Aportació automàtica ›» amb «Encara no n'has programat cap.». |
+| **AUP-02** | Toca la targeta. | S'obre «Aportació automàtica» (capçalera «← Vacances») amb «Import», «Freqüència» («Cada setmana» o «Cada mes»), «Dia» i el botó lila «Programar», desactivat. |
+| **AUP-03** | Tria «Cada mes» i obre «Dia». Després tria «Cada setmana». | Amb «Cada mes», els dies del 1 al 28 («Del 1 al 28.»): no hi ha el 29, el 30 ni el 31. Amb «Cada setmana», de dilluns a diumenge. |
+| **AUP-04** | Deixa l'import buit, o no triïs cap dia. Després escriu `0`. Després, `25,555`. | Sense import o sense dia: «Programar» desactivat i cap missatge. Amb `0`: «L'import ha de ser més gran que 0.» en vermell i «Programar» desactivat. Amb `25,555`: com a «Aportar», l'import no admet més de 2 decimals. |
+| **AUP-05** | Escriu `25`, tria «Cada mes» i el dia 1, i toca «Programar» (avui és el 25/11). | Surt «Aportació automàtica programada.» i torna al detall. La targeta diu «25,00 € cada mes», «El dia 1 · propera: 1 de des.» i «Activa». |
+| **AUP-06** | A «Regal d'aniversari», programa-la «Cada mes» el dia 25 (avui és el 25/11). | La targeta diu «propera: 25 de des.»: avui no es fa. |
+| **AUP-07** | Programa una aportació cada setmana el dia de la setmana de demà, i obre l'app l'endemà. Cal esperar un dia: el rellotge del backend no es pot moure a l'app. | Inici ja té el saldo amb l'aportació feta. A l'historial de la guardiola, «Aportació automàtica», amb la data de l'endemà a les 00:00 i l'import en verd amb «+». A «Moviments», «Aportació automàtica a <nom>». |
+| **AUP-08** | Amb una aportació automàtica activa a «Regal d'aniversari» (50,00 € de 80,00 €), aporta-hi a mà 30,00 € i torna al detall. | La targeta mostra l'etiqueta «Pausada» amb «Objectiu assolit» a sota (mockup `US-21-objectiu-assolit`). |
+| **AUP-09** | Amb el backend a `SIMULATE_ERROR_RATE=100`, programa una aportació. | «S'ha produït un error inesperat. Torna-ho a provar més tard.» en vermell sota el botó. No es programa res. |
+| **AUP-10** | Amb el backend aturat, programa una aportació. | «No hi ha connexió amb el servidor. Torna-ho a provar.» en vermell sota el botó. No es programa res. |
+
+---
+
+## US-41 · Pausar, editar i eliminar l'aportació automàtica
+
+### API (T41.1)
+
+| Id | Situació inicial | Acció | Resultat esperat |
+|---|---|---|---|
+| **GA-01** | AU-02 fet (activa, `nextDate` l'1/12) | `POST /api/pots/pot-01/auto-contribution/pause` | `200` amb `status: "paused"`, `pausedReason: "user"` i `nextDate: null`. |
+| **GA-02** | GA-01 fet, rellotge a `2027-01-15T10:00:00+01:00` | `GET /api/home` | Cap aportació, ni la de l'1/12 ni la de l'1/1: `balance` `379521`. |
+| **GA-03** | GA-02 fet (rellotge el 15/1) | `POST …/resume` | `200` amb `status: "active"`, `pausedReason: null` i `nextDate: "2027-02-01T00:00:00+01:00"`. L'historial de Vacances no té cap aportació de l'1/12 ni de l'1/1: els dies en pausa no es recuperen. |
+| **GA-04** | AU-02 fet, rellotge a `2026-12-01T10:00:00+01:00` (l'aportació de l'1/12 ja toca) | `POST …/pause` | `200` pausada. Abans de pausar s'ha fet l'aportació de l'1/12: Vacances té `17500`. |
+| **GA-05** | GA-01 fet | Tornar a fer `POST …/pause` | `200` amb el mateix objecte: no canvia res. |
+| **GA-06** | AU-02 fet | `POST …/resume` | `200` amb el mateix objecte i la mateixa `nextDate` (l'1/12). |
+| **GA-07** | AU-19 fet (pausada per objectiu; Regal d'aniversari a `8000`), rellotge el dijous 17/12. Després, rellotge a `2026-12-24T10:00:00+01:00` | `POST /api/pots/pot-03/auto-contribution/resume` i, el 24/12, `GET /api/pots` | `200` amb `nextDate` `2026-12-24T00:00:00+01:00`, el primer dijous a partir de demà. El 24/12 l'aportació es fa (Regal d'aniversari a `9500`) i continua `active`: la guardiola ja era a l'objectiu, no hi ha arribat des de sota. |
+| **GA-08** | AU-02 fet | `POST …/edit` amb `{ "amount": 4000, "frequency": "monthly", "day": 1 }` | `200` amb `amount: 4000` i la `nextDate` calculada de nou, `2026-12-01T00:00:00+01:00`. Cap aportació ni cap canvi de saldo. |
+| **GA-09** | AU-02 fet | Editar amb `{ "amount": 2500, "frequency": "weekly", "day": 4 }` | `200` amb `nextDate` `2026-11-26T00:00:00+01:00`: demà, dijous. |
+| **GA-10** | GA-01 fet (pausada per l'usuari) | Editar amb `{ "amount": 4000, "frequency": "monthly", "day": 15 }` | `200` amb les dades noves, `status: "paused"`, `pausedReason: "user"` i `nextDate: null`: editar no la reprèn. |
+| **GA-11** | AU-02 fet | Editar amb `amount` `0`; amb `monthly` i `day` `29`; amb `frequency` `"daily"` | `422 INVALID_AMOUNT`, `422 VALIDATION_ERROR` i `422 VALIDATION_ERROR`. L'aportació no canvia. |
+| **GA-12** | AU-13 fet (una aportació automàtica feta l'1/12) | `POST …/delete` | `200` `{ "status": "ok" }`, i `GET` dona `null`. Es queden el moviment «Aportació automàtica a Vacances», l'entrada de l'historial i els saldos: el compte a `377021` i Vacances a `17500`. |
+| **GA-13** | GA-12 fet, rellotge a `2027-01-15T10:00:00+01:00` | `GET /api/home` | Cap aportació nova. |
+| **GA-14** | GA-12 fet | Programar-ne una de nova a `pot-01` | `201`: després d'eliminar-la, se'n pot tornar a programar una. |
+| **GA-15** | Seed (cap aportació) | Pausar, reprendre, editar i eliminar la de `pot-01` | `404 AUTO_CONTRIBUTION_NOT_FOUND` a totes quatre. |
+| **GA-16** | AU-02 fet | Les quatre rutes a `pot-99` i, com a usuari 2, a `pot-01` | `404 POT_NOT_FOUND`, amb el mateix cos. L'aportació de l'usuari 1 no canvia. |
+| **GA-17** | AU-02 fet, backend amb `SIMULATE_ERROR_RATE=100` | Pausar, editar i eliminar | `500 INTERNAL_ERROR` a totes. Sense la simulació, l'aportació és com a AU-02. |
+
+### Pantalla (T41.2)
+
+| Id | Què fas | Què has de veure |
+|---|---|---|
+| **GAP-01** | Amb l'aportació d'AUP-05, obre «Vacances». | La targeta té «Pausar», «Editar» i «Eliminar», aquest en vermell (mockup `US-41-programada`). |
+| **GAP-02** | Toca «Pausar». | L'etiqueta passa a «Pausada» i el botó, a «Reprendre». La targeta diu «El dia 1», sense «propera» (mockup `US-41-pausada`). |
+| **GAP-03** | Toca «Reprendre». | L'etiqueta torna a «Activa», i surt «propera:» amb el primer dia 1 a partir de demà. |
+| **GAP-04** | Toca «Editar». | S'obre el formulari de la US-21 amb 25,00 €, «Cada mes» i el dia 1, i el botó «Desar» (mockup `US-41-editar`). |
+| **GAP-05** | Canvia l'import a `40` i toca «Desar». | Surt «Aportació automàtica actualitzada.» i, al detall, «40,00 € cada mes». |
+| **GAP-06** | Toca «Eliminar». | El diàleg «Eliminar aportació automàtica», amb «Ja no es faran més aportacions de 40,00 € a Vacances. Les que ja s'han fet es queden.», «Cancel·lar» i «Eliminar» (mockup `US-41-eliminar-confirmacio`). |
+| **GAP-07** | Toca «Cancel·lar». | Es tanca el diàleg i l'aportació continua igual. |
+| **GAP-08** | Torna a tocar «Eliminar» i, al diàleg, «Eliminar». | La targeta torna a «Encara no n'has programat cap.». L'historial de la guardiola i «Moviments» no canvien. |
+| **GAP-09** | Amb l'aportació pausada per objectiu d'AUP-08, toca «Reprendre». | L'etiqueta passa a «Activa», amb la data de la propera. |
+| **GAP-10** | Amb el backend a `SIMULATE_ERROR_RATE=100`, toca «Pausar», «Desar» i «Eliminar». | «S'ha produït un error inesperat. Torna-ho a provar més tard.» en vermell sota el botó. L'aportació queda com estava. |
+| **GAP-11** | Amb el backend aturat, toca «Pausar». | «No hi ha connexió amb el servidor. Torna-ho a provar.» en vermell sota el botó. L'aportació queda com estava. |
+
+---
+
 ## Criteris d'acceptació i proves
 
 | Criteri d'acceptació | Proves |
@@ -246,5 +348,23 @@ Des de la US-23 (T23.2), `POST /api/pots` respon `{ pot, xp }` ([`api.md` 20.8](
 | US-20 · Les guardioles sense objectiu no tenen barra, només el saldo | O-01, O-05, OP-02, OP-07 |
 | US-20 · Després d'aportar o retirar, la barra i el percentatge ja surten actualitzats | O-02, O-03, O-04, RE-01, OP-04, OP-05, OP-06 |
 | US-20 · El percentatge també surt escrit amb números (per exemple «24 %»), no només com a barra | OP-01, OP-08 |
+| US-21 · Al detall de la guardiola, sota «Aportar» i «Retirar», hi ha la targeta «Aportació automàtica ›» amb «Encara no n'has programat cap.» | AU-01, AUP-01 |
+| US-21 · El formulari «Aportació automàtica» té «Import», «Freqüència» i «Dia», i el botó lila «Programar», desactivat fins que hi ha import i dia; amb import ≤ 0 surt «L'import ha de ser més gran que 0.» | AU-06, AU-07, AU-08, AUP-02, AUP-03, AUP-04 |
+| US-21 · En programar no es comprova el saldo; surt «Aportació automàtica programada.» i la targeta mostra l'import, la freqüència, la propera i «Activa». Cada guardiola en té com a màxim una | AU-02, AU-03, AU-05, AU-11, AUP-05 |
+| US-21 · La primera aportació és el primer dia programat a partir de demà | AU-04, AU-27, AUP-06 |
+| US-21 · Un cop passat el dia programat, en obrir l'app l'import ja ha passat a la guardiola amb el concepte «Aportació automàtica» i la data del dia programat; si n'han passat diversos, una per dia, de la més antiga a la més nova | AU-12, AU-13, AU-14, AU-15, AU-16, AUP-07 |
+| US-21 · El saldo es comprova en fer cada aportació; sense saldo aquella no es fa ni es reintenta, i arriba l'avís a la bústia | AU-17, AU-18 |
+| US-21 · Una aportació automàtica compta com una aportació normal: actualitza el progrés i dona XP | AU-14, AU-22, AU-23 (els XP, a les proves de la US-23) |
+| US-21 · Quan la guardiola arriba a l'objectiu, l'aportació automàtica es pausa sola, amb «Pausada» i «Objectiu assolit», i l'avís a la bústia | AU-19, AU-20, AU-21, AUP-08 |
+| US-21 · Si s'elimina la guardiola, també s'elimina la seva aportació automàtica | Cap: avui no es poden eliminar guardioles ([`api.md` 19.10](api.md#1910-fora-de-labast)) |
+| US-21 · Error del servidor o de xarxa: el missatge sota el botó i no es programa res | AU-28, AUP-09, AUP-10 |
+| US-41 · La targeta té els botons «Pausar», «Editar» i «Eliminar» (aquest en vermell) | GAP-01 |
+| US-41 · «Pausar» canvia l'etiqueta a «Pausada» i el botó a «Reprendre»; mentre està pausada no es fa cap aportació, ni tampoc després les dels dies en pausa | GA-01, GA-02, GA-04, GA-05, GAP-02 |
+| US-41 · «Reprendre» torna a «Activa» amb la regla del primer dia; també es pot reprendre una aportació pausada per objectiu | GA-03, GA-06, GA-07, GAP-03, GAP-09 |
+| US-41 · «Editar» obre el formulari amb les dades actuals i «Desar»; surt «Aportació automàtica actualitzada.» i la propera es torna a calcular | GA-08, GA-09, GA-10, GA-11, GAP-04, GAP-05 |
+| US-41 · «Eliminar» obre el diàleg de confirmació; en eliminar, la targeta torna a «Encara no n'has programat cap.» i les aportacions fetes es queden | GA-12, GA-13, GA-14, GAP-06, GAP-07, GAP-08 |
+| US-41 · Error del servidor o de xarxa: el missatge sota el botó i l'aportació queda com estava | GA-17, GAP-10, GAP-11 |
 
 Proves que no surten d'un criteri, sinó del contracte: P-12 i P-13 (format del cos), A-10 a A-13 (guardioles inexistents o d'altres usuaris), A-15 (aportar per sobre de l'objectiu), A-20 (els XP de l'aportació), A-21 (límit diari) i A-22 (reinici de dades); RE-10 a RE-13 (format i guardioles d'altres), RE-17 (retirades i aportacions alhora), RE-19 a RE-21 (límit diari, XP i reinici), REP-12 (cancel·lar, decisió del PO a US-19), O-06 (claus del `Pot`) i O-07 (arrodoniment i màxim de 99, decisió del PO).
+
+De la US-21 i la US-41, surten del contracte: AU-09 i AU-10 (guardioles inexistents o d'altres usuaris), AU-24 (dues peticions alhora), AU-25 (tot o res), AU-26 (peticions d'un altre usuari), AU-29 (reinici de dades), GA-15 i GA-16 (sense aportació o guardioles d'altres).
