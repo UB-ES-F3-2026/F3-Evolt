@@ -23,15 +23,21 @@ withDefaults(
     <span class="row-top">
       <span class="name">{{ row.label }}</span>
       <span v-if="row.hasBudget" class="amounts">
-        <MoneyAmount :cents="row.spentCents" :hidden="hidden" plain /> /
-        <MoneyAmount :cents="row.amountCents" :hidden="hidden" plain /> €
+        <!-- When the amounts are masked their separators stay on screen but leave the
+             accessibility tree, so the pair reads as «Import ocult» like every hidden
+             amount instead of a bare «/ €». -->
+        <MoneyAmount :cents="row.spentCents" :hidden="hidden" plain /><span
+          :aria-hidden="hidden ? 'true' : undefined"
+        > / </span><MoneyAmount :cents="row.amountCents" :hidden="hidden" plain /><span
+          :aria-hidden="hidden ? 'true' : undefined"
+        > €</span>
       </span>
       <span v-else-if="showAdd" class="add">Afegir ›</span>
     </span>
 
     <template v-if="row.hasBudget">
       <ProgressBar
-        :width="row.barWidth"
+        :percent="row.barWidth"
         :level="row.level"
         :label="`Pressupost de ${row.label}`"
         :value-text="row.barValueText"

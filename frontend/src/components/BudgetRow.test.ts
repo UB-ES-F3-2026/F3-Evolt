@@ -94,4 +94,16 @@ describe('BudgetRow (US-35)', () => {
     // The pair (spent / budget) and what is left: three amounts, each masked on its own.
     expect(row.findAll('[aria-label="Import ocult"]')).toHaveLength(3)
   })
+
+  it('US-07 · the masked pair reads as «Import ocult», not as a bare «/ €» (Q3)', () => {
+    const row = mount(BudgetRow, { props: { row: withBudget, hidden: true } })
+
+    // The screen is unchanged: only the reading of it changes.
+    expect(plain(row.text())).toContain('•••• / •••• €')
+    const quiet = row.get('.amounts').findAll('[aria-hidden="true"]')
+    expect(quiet.map((part) => part.element.textContent)).toEqual([' / ', ' €'])
+    // Without the mask the separators keep their place in the reading.
+    const visible = mount(BudgetRow, { props: { row: withBudget } })
+    expect(visible.get('.amounts').findAll('[aria-hidden="true"]')).toHaveLength(0)
+  })
 })

@@ -95,7 +95,7 @@ onMounted(() => {
             <span class="name">{{ row.label }}</span>
             <MoneyAmount :cents="row.amount" :hidden="isHidden" />
           </span>
-          <ProgressBar :width="row.barWidth" />
+          <ProgressBar :percent="row.barWidth" />
           <span class="subline">{{ row.subLine }}</span>
         </button>
       </section>

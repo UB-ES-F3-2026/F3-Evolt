@@ -2,7 +2,8 @@
  * Monthly analysis (US-34, docs/api.md §18.5): the expenses of one Madrid month
  * grouped by category. `total`, `percentOfTotal` and `changePercent` are painted
  * exactly as the API sends them — this module never recomputes them, so the
- * screen and the backend can never disagree. Amounts are integer cents.
+ * screen and the backend can never disagree. A malformed number is dropped instead
+ * of reaching the screen. Amounts are integer cents.
  */
 
 import { toCategory, type MovementCategory } from './movementCategory'
@@ -54,17 +55,33 @@ export function fromApiAnalysis(json: AnalysisJson): MonthAnalysis {
     previousMonth: json.previousMonth,
     isCurrentMonth: json.isCurrentMonth,
     isOldestMonth: json.isOldestMonth,
-    total: json.total,
-    changePercent: json.changePercent,
+    // A malformed total would reach the screen as «NaN €», so it reads as 0
+    // the way fromApiBudget reads a malformed spent.
+    total: toCents(json.total) ?? 0,
+    changePercent: toPercent(json.changePercent),
     categories: json.categories.map((category) => ({
       // A closed list (docs/api.md §18.1): an unknown category from the API reads
       // as `other`, like `icon` in movements.
       category: toCategory(category.category) ?? 'other',
-      amount: category.amount,
-      percentOfTotal: category.percentOfTotal,
-      changePercent: category.changePercent,
+      amount: toCents(category.amount) ?? 0,
+      percentOfTotal: toPercent(category.percentOfTotal) ?? 0,
+      changePercent: toPercent(category.changePercent),
     })),
   }
+}
+
+// Same contract rule as the private helpers of models/budget.ts, kept local to each
+// mapper: a malformed number from the API must never reach the screen as «NaN %» or a
+// broken bar.
+
+/** Integer cents out of the raw JSON: anything else (NaN, a float, a string) is no amount. */
+function toCents(value: number | null): number | null {
+  return typeof value === 'number' && Number.isInteger(value) ? value : null
+}
+
+/** A finite percent out of the raw JSON: NaN or Infinity would paint «NaN %» and a broken bar. */
+function toPercent(value: number | null): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 // Catalan labels come from this list, not from Intl: `ca-ES` month names vary
