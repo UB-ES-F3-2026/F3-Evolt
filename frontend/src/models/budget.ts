@@ -9,7 +9,7 @@
 import { formatCents, formatCentsPlain } from './money'
 import { toCategory, type MovementCategory } from './movementCategory'
 
-export const BUDGET_LEVELS = ['normal', 'warning', 'exceeded'] as const
+const BUDGET_LEVELS = ['normal', 'warning', 'exceeded'] as const
 
 /** Colour of the bar: purple under 80 %, orange from 80 % to 100 %, red when exceeded. */
 export type BudgetLevel = (typeof BUDGET_LEVELS)[number]

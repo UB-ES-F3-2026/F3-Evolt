@@ -88,7 +88,7 @@ export function useBudgetsViewModel(getMonth: () => string) {
 
   const cents = computed(() => eurosToCents(amount.value))
   // No maximum: the story sets none, so only the positive amount is checked (AC4).
-  const amountError = computed(() => amountErrorMessage(amount.value, null, 'INVALID_AMOUNT'))
+  const amountError = computed(() => amountErrorMessage(amount.value))
   // An empty amount is not an error yet: «Desar» just stays disabled (AC4).
   const canSave = computed(
     () => amount.value.trim() !== '' && cents.value !== null && amountError.value === null && !isSaving.value,

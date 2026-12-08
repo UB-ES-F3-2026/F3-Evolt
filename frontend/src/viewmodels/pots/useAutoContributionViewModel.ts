@@ -48,8 +48,7 @@ export function useAutoContributionViewModel(
   const title = computed(() => 'Aportació automàtica')
   const cents = computed(() => eurosToCents(amount.value))
 
-  // `limit: null`: scheduling checks no balance and has no maximum (docs/api.md §19.3).
-  const amountError = computed(() => amountErrorMessage(amount.value, null, 'INVALID_AMOUNT'))
+  const amountError = computed(() => amountErrorMessage(amount.value))
 
   // Unlike useContributeViewModel, the gate stays on amount + day only (AC2): the view
   // only renders the form when the pot has loaded, and submit() re-guards it.

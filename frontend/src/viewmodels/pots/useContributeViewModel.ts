@@ -40,7 +40,12 @@ export function useContributeViewModel(
   const title = computed(() => (pot.value === null ? 'Aportar' : `Aportar a ${pot.value.name}`))
   const cents = computed(() => eurosToCents(amount.value))
 
-  const amountError = computed(() => amountErrorMessage(amount.value, balance.value, 'INSUFFICIENT_BALANCE'))
+  const amountError = computed(() =>
+    amountErrorMessage(
+      amount.value,
+      balance.value === null ? null : { limit: balance.value, overLimit: 'INSUFFICIENT_BALANCE' },
+    ),
+  )
 
   const error = computed(() => submitError.value ?? amountError.value)
   const canSubmit = computed(

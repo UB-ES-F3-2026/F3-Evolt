@@ -14,11 +14,15 @@ describe('amountErrorMessage (US-18 and US-35)', () => {
     ['abc', AMOUNT_FORMAT_MESSAGE],
     ['150,01', 'La guardiola no té prou saldo per aquesta retirada.'],
   ])('reads %j with a limit of 150,00 € as %j', (typed, expected) => {
-    expect(amountErrorMessage(typed, 15000, 'INSUFFICIENT_POT_BALANCE')).toBe(expected)
+    expect(amountErrorMessage(typed, { limit: 15000, overLimit: 'INSUFFICIENT_POT_BALANCE' })).toBe(expected)
   })
 
   it('does not check the limit while it is unknown', () => {
-    expect(amountErrorMessage('999999', null, 'INSUFFICIENT_BALANCE')).toBeNull()
+    expect(amountErrorMessage('999999')).toBeNull()
+  })
+
+  it('reads every positive amount as over a limit of 0', () => {
+    expect(amountErrorMessage('0,01', { limit: 0, overLimit: 'INSUFFICIENT_BALANCE' })).toBe('No tens prou saldo.')
   })
 })
 
