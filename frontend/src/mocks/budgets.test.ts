@@ -159,4 +159,26 @@ describe('an account without data', () => {
     expect(budgets.editable).toBe(false)
     expect(budgets.items.every((item) => item.amount === null && item.spent === 0)).toBe(true)
   })
+
+  it('keeps a budget it saved when the month is read again (S1)', () => {
+    setMockCurrentUser('buit@evolt.test')
+    mockSaveBudget('shopping', 5000)
+
+    // The write went to the account's own store: the next GET must still answer it and
+    // not drop it along with the canned months it is not allowed to see.
+    expect(mockBudgets().items[2]).toMatchObject({ amount: 5000, spent: 0, percent: 0, level: 'normal' })
+    expect(mockBudgets().items[2].amount).toBe(5000)
+  })
+
+  it('sees no canned amount of a previous month, whatever it saves for its own (S1)', () => {
+    // The demo account's previous month carries 250,00 € of «Menjar»…
+    expect(mockBudgets(previous).items[0].amount).toBe(25000)
+
+    setMockCurrentUser('buit@evolt.test')
+    mockSaveBudget('food', 12345)
+
+    // …and this one must see none of it: the demo gate stays on the canned months only.
+    expect(mockBudgets(previous).items.every((item) => item.amount === null)).toBe(true)
+    expect(mockBudgets(previous).items[0].amount).toBeNull()
+  })
 })
