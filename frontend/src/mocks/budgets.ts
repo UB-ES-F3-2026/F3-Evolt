@@ -35,7 +35,9 @@ onMockUserChange(startBudgets)
 export function mockBudgets(month?: string): MonthBudgetsJson {
   const requested = month ?? currentMadridMonth()
   const offset = monthOffset(requested)
-  const amounts = offset === 0 ? current : CANNED[offset] ?? {}
+  // The canned budgets belong to the demo user, like its analysis: any other account
+  // sees the months with no budget and nothing spent (docs/api.md §18.6).
+  const amounts = hasDemoData(mockCurrentUser()) ? amountsFor(offset) : {}
   const spent = spentByCategory(requested)
   return {
     month: requested,
@@ -43,6 +45,11 @@ export function mockBudgets(month?: string): MonthBudgetsJson {
     editable: offset === 0,
     items: CATEGORIES.map((category) => budgetJson(category, amounts[category] ?? null, spent[category] ?? 0)),
   }
+}
+
+/** The canned amounts of a month: the current one changes with the writes, the rest are fixed. */
+function amountsFor(offset: number): MonthAmounts {
+  return offset === 0 ? current : CANNED[offset] ?? {}
 }
 
 /**

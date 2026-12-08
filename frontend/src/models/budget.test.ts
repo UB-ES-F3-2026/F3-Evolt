@@ -7,6 +7,7 @@ import {
   fromApiBudgets,
   hasAmount,
   type Budget,
+  type BudgetJson,
   type MonthBudgetsJson,
 } from './budget'
 
@@ -131,5 +132,46 @@ describe('budgetSubLine (AC1, AC2 and AC5)', () => {
       prefix: '100 % · et queden',
       amount: 0,
     })
+  })
+})
+
+describe('fromApiBudget with a malformed answer (S4)', () => {
+  const base: BudgetJson = fingerprint.items[0]
+
+  it('reads a non-integer amount as no amount', () => {
+    expect(fromApiBudget({ ...base, amount: Number.NaN }).amount).toBeNull()
+    expect(fromApiBudget({ ...base, amount: 10.5 }).amount).toBeNull()
+  })
+
+  it('reads a non-integer spent as 0', () => {
+    expect(fromApiBudget({ ...base, spent: Number.NaN }).spent).toBe(0)
+    expect(fromApiBudget({ ...base, spent: 10.5 }).spent).toBe(0)
+  })
+
+  it('never paints a bad percent: no bar, no «NaN %», no level', () => {
+    const nan = fromApiBudget({ ...base, percent: Number.NaN })
+
+    expect(nan.percent).toBeNull()
+    expect(hasAmount(nan)).toBe(false)
+    expect(budgetBarWidth(nan)).toBe(0)
+    expect(nan.level).toBeNull()
+    expect(fromApiBudget({ ...base, percent: Infinity }).percent).toBeNull()
+    expect(fromApiBudget({ ...base, amount: null }).level).toBeNull()
+  })
+
+  it('builds a row that can never contain NaN', () => {
+    const rows = [
+      fromApiBudget({ ...base, amount: Number.NaN, spent: Number.NaN, percent: Number.NaN }),
+      fromApiBudget({ ...base, amount: 10.5, spent: 10.5, percent: Infinity }),
+      fromApiBudget({ ...base, amount: null, spent: Number.NaN, percent: Number.NaN }),
+    ]
+
+    for (const row of rows) {
+      for (const value of Object.values(row)) {
+        expect(typeof value !== 'number' || Number.isFinite(value)).toBe(true)
+      }
+      expect(budgetBarWidth(row)).not.toBeNaN()
+      expect(budgetSubLine(row).amount).not.toBeNaN()
+    }
   })
 })

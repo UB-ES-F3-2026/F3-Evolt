@@ -150,4 +150,13 @@ describe('an account without data', () => {
     expect(budgets.items.every((item) => item.amount === null && item.spent === 0)).toBe(true)
     expect(mockBudgets(previous).editable).toBe(false)
   })
+
+  it('does not see the demo budgets of a previous month (S1)', () => {
+    setMockCurrentUser('buit@evolt.test')
+
+    const budgets = mockBudgets(previous)
+
+    expect(budgets.editable).toBe(false)
+    expect(budgets.items.every((item) => item.amount === null && item.spent === 0)).toBe(true)
+  })
 })

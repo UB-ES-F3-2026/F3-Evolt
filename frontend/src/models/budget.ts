@@ -57,15 +57,31 @@ export function fromApiBudgets(json: MonthBudgetsJson): MonthBudgets {
 }
 
 export function fromApiBudget(json: BudgetJson): Budget {
+  const amount = toCents(json.amount)
+  const spent = toCents(json.spent) ?? 0
+  // A malformed answer must never reach the screen as «NaN €»: without a trustworthy
+  // amount the row is not a budget at all, and `hasAmount` falls back to «Afegir ›».
+  const percent = amount === null ? null : toPercent(json.percent)
+  const level = amount === null || percent === null ? null : toBudgetLevel(json.level)
   return {
     // A closed list (docs/api.md §18.1): an unknown category reads as `other`,
     // like the analysis rows of US-34.
     category: toCategory(json.category) ?? 'other',
-    amount: json.amount,
-    spent: json.spent,
-    percent: json.percent,
-    level: toBudgetLevel(json.level),
+    amount,
+    spent,
+    percent,
+    level,
   }
+}
+
+/** Integer cents out of the raw JSON: anything else (NaN, a float, a string) is no amount. */
+function toCents(value: number | null): number | null {
+  return typeof value === 'number' && Number.isInteger(value) ? value : null
+}
+
+/** A finite percent out of the raw JSON: NaN or Infinity would paint «NaN %» and a broken bar. */
+function toPercent(value: number | null): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 /** Guards a `level` that arrives as raw JSON: an unknown value is not a level. */
