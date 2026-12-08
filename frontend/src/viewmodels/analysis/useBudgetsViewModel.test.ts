@@ -39,7 +39,9 @@ beforeEach(() => {
 
 async function loaded(data: MonthBudgets = monthBudgets) {
   vi.mocked(getBudgets).mockResolvedValue(data)
-  const month = ref(current)
+  // The screen shows the month its answer is for; asking for another one is what the
+  // stale-answer test covers on its own.
+  const month = ref(data.month)
   const viewModel = useBudgetsViewModel(() => month.value)
   await viewModel.load()
   return { viewModel, month }
@@ -242,6 +244,7 @@ describe('useBudgetsViewModel (US-35)', () => {
 
     expect(viewModel.dialogError.value).toBe("S'ha produït un error inesperat. Torna-ho a provar més tard.")
     expect(viewModel.dialogError.value).not.toContain('Text intern')
+    expect(viewModel.confirmation.value).toBeNull()
   })
 
   it('AC9 · a new amount clears the previous error', async () => {
@@ -269,6 +272,41 @@ describe('useBudgetsViewModel (US-35)', () => {
     await viewModel.load()
     expect(viewModel.error.value).toBeNull()
     expect(viewModel.rows.value).toHaveLength(6)
+  })
+
+  it('Q9 · an answer for a month the screen already left is stale and paints nothing', async () => {
+    // The screen asks for `current` and the answer carries `previous`: another month's
+    // budgets must not reach the rows.
+    vi.mocked(getBudgets).mockResolvedValue({ ...monthBudgets, month: previous })
+    const viewModel = useBudgetsViewModel(() => current)
+
+    await viewModel.load()
+
+    expect(viewModel.rows.value).toEqual([])
+    expect(viewModel.error.value).toBeNull()
+    expect(viewModel.isLoading.value).toBe(false)
+  })
+
+  it('F6 · the confirmation stays for a few seconds and then takes itself away', async () => {
+    vi.useFakeTimers()
+    try {
+      const saved: Budget = { category: 'shopping', amount: 30000, spent: 0, percent: 0, level: 'normal' }
+      vi.mocked(saveBudget).mockResolvedValue(saved)
+      const { viewModel } = await loaded()
+      viewModel.openDialog('shopping')
+      viewModel.amount.value = '300,00'
+
+      await viewModel.save()
+      expect(viewModel.confirmation.value).toBe(BUDGET_SAVED)
+
+      vi.advanceTimersByTime(3999)
+      expect(viewModel.confirmation.value).toBe(BUDGET_SAVED)
+
+      vi.advanceTimersByTime(1)
+      expect(viewModel.confirmation.value).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('follows the month of the analysis: another month reloads and closes the dialog', async () => {

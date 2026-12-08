@@ -17,6 +17,10 @@ import { getBudgets, removeBudget, saveBudget } from '@/services/analysis/budget
 export const BUDGET_SAVED = 'Pressupost desat.'
 export const BUDGET_REMOVED = 'Pressupost tret.'
 
+// Long enough to read the confirmation, short enough to be gone before it looks
+// like a line of the card (F6).
+const CONFIRMATION_MS = 4000
+
 /** One row of «Pressupostos del mes»: a category with or without a budget to paint. */
 export interface BudgetRow {
   category: MovementCategory
@@ -58,25 +62,28 @@ export function useBudgetsViewModel(getMonth: () => string) {
 
   const editable = computed(() => budgets.value?.editable === true)
 
+  // One confirmation at a time: the new one replaces the timer of the previous one.
+  let confirmationTimer: ReturnType<typeof setTimeout> | null = null
+
   const rows = computed<BudgetRow[]>(() => {
     const data = budgets.value
     if (data === null) return []
     // The API sorts them (docs/api.md §18.1) and a row is only painted with a budget
     // when the three fields that paint it are there.
     return data.items.map((item) => {
-      const row = hasAmount(item)
+      const hasBudget = hasAmount(item)
       const subLine = budgetSubLine(item)
       return {
         category: item.category,
         label: CATEGORY_LABELS[item.category],
-        hasBudget: row,
-        spentCents: row ? item.spent : 0,
-        amountCents: row ? item.amount ?? 0 : 0,
-        barWidth: row ? budgetBarWidth(item) : 0,
-        barValueText: row ? budgetBarValueText(item) : '',
-        level: row ? item.level : null,
-        subPrefix: row ? subLine.prefix : '',
-        subAmount: row ? subLine.amount : 0,
+        hasBudget,
+        spentCents: hasBudget ? item.spent : 0,
+        amountCents: hasBudget ? item.amount ?? 0 : 0,
+        barWidth: hasBudget ? budgetBarWidth(item) : 0,
+        barValueText: hasBudget ? budgetBarValueText(item) : '',
+        level: hasBudget ? item.level : null,
+        subPrefix: hasBudget ? subLine.prefix : '',
+        subAmount: hasBudget ? subLine.amount : 0,
       }
     })
   })
@@ -113,16 +120,22 @@ export function useBudgetsViewModel(getMonth: () => string) {
   })
 
   async function load(): Promise<void> {
+    const requested = getMonth()
     isLoading.value = true
     error.value = null
     try {
-      budgets.value = await getBudgets(getMonth())
+      const answer = await getBudgets(requested)
+      // The answer carries its month: one for a month the screen already left is stale,
+      // and painting it would show another month's budgets.
+      if (answer.month !== requested || getMonth() !== requested) return
+      budgets.value = answer
     } catch (failure) {
+      if (getMonth() !== requested) return
       // The error replaces the data, like the analysis: a half-card would lie.
       budgets.value = null
       error.value = toUserMessage(failure)
     } finally {
-      isLoading.value = false
+      if (getMonth() === requested) isLoading.value = false
     }
   }
 
@@ -145,43 +158,57 @@ export function useBudgetsViewModel(getMonth: () => string) {
     dialogError.value = null
   }
 
-  async function save(): Promise<void> {
-    const category = dialogCategory.value
-    if (!canSave.value || category === null || cents.value === null) return
+  /**
+   * Runs a write of the dialog: on a failure the card stays as it was and the text shows
+   * under the buttons with the window open (AC9); on success the caller has already
+   * updated the card and the confirmation, and the window closes.
+   */
+  async function runDialogAction(action: () => Promise<void>): Promise<void> {
     isSaving.value = true
     dialogError.value = null
     try {
-      const saved = await saveBudget(category, cents.value)
-      // The answer is the updated budget, so only that row changes (AC4).
-      budgets.value = withItem(saved)
-      confirmation.value = BUDGET_SAVED
-      dialogCategory.value = null
-      amount.value = ''
+      await action()
     } catch (failure) {
-      // The budget stays as it was and the window stays open with the text (AC9).
       dialogError.value = dialogText(failure)
+      return
     } finally {
       isSaving.value = false
     }
+    // `closeDialog` refuses while `isSaving`, so the flag is already cleared here.
+    closeDialog()
+  }
+
+  async function save(): Promise<void> {
+    const category = dialogCategory.value
+    const targetCents = cents.value
+    if (!canSave.value || category === null || targetCents === null) return
+    await runDialogAction(async () => {
+      const saved = await saveBudget(category, targetCents)
+      // The answer is the updated budget, so only that row changes (AC4).
+      budgets.value = withItem(saved)
+      showConfirmation(BUDGET_SAVED)
+    })
   }
 
   /** AC5 and AC11: removing asks nothing more, and the row goes back to «Afegir ›». */
   async function remove(): Promise<void> {
     const category = dialogCategory.value
     if (category === null || isSaving.value || !dialogHasBudget.value) return
-    isSaving.value = true
-    dialogError.value = null
-    try {
+    await runDialogAction(async () => {
       await removeBudget(category)
       budgets.value = withoutBudget(category)
-      confirmation.value = BUDGET_REMOVED
-      dialogCategory.value = null
-      amount.value = ''
-    } catch (failure) {
-      dialogError.value = dialogText(failure)
-    } finally {
-      isSaving.value = false
-    }
+      showConfirmation(BUDGET_REMOVED)
+    })
+  }
+
+  /** The confirmation lives on the card for a few seconds, then takes itself away (F6). */
+  function showConfirmation(text: string): void {
+    confirmation.value = text
+    if (confirmationTimer !== null) clearTimeout(confirmationTimer)
+    confirmationTimer = setTimeout(() => {
+      confirmation.value = null
+      confirmationTimer = null
+    }, CONFIRMATION_MS)
   }
 
   function withItem(saved: Budget): MonthBudgets | null {
