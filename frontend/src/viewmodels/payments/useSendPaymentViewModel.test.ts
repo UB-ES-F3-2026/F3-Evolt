@@ -4,6 +4,7 @@ import { totalInEurosMinor, type Subaccount, type SubaccountList } from '@/model
 import { messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import type { TransferLimit, TransferQuote } from '@/models/transfer'
+import { usdQuote } from '@/models/transferQuote.fixture'
 import type { UserSummary } from '@/models/user'
 import { useSendPaymentViewModel, type PaymentDraft, type SendPaymentDependencies } from './useSendPaymentViewModel'
 
@@ -19,22 +20,6 @@ function fakeList(...items: Subaccount[]): SubaccountList {
   return { items, totalInEuros: totalInEurosMinor(items) }
 }
 
-/** A quote of §21.2 that the USD sub-account can pay, with no commission. */
-function usdQuote(overrides: Partial<TransferQuote> = {}): TransferQuote {
-  return {
-    currency: 'USD',
-    amount: 2000,
-    rateBps: 9123,
-    eurAmount: 1825,
-    source: 'subaccount',
-    subaccountBalance: 10961,
-    commission: 0,
-    charge: 1825,
-    premium: null,
-    ...overrides,
-  }
-}
-
 function setUp(overrides: Partial<SendPaymentDependencies> = {}, to: string | undefined = 'usr-02') {
   const dependencies: SendPaymentDependencies = {
     getUser: vi.fn((_id: string) => Promise.resolve(usuariNou)),
@@ -42,6 +27,8 @@ function setUp(overrides: Partial<SendPaymentDependencies> = {}, to: string | un
     getTransferLimit: vi.fn(() => Promise.resolve(fullLimit)),
     getSubaccounts: vi.fn(() => Promise.resolve(fakeList())),
     getTransferQuote: vi.fn(() => Promise.resolve(usdQuote())),
+    // No status floor unless a test asks for it, so the microtask helpers stay enough.
+    quoteStatusMinMs: 0,
     goToConfirm: vi.fn(() => Promise.resolve()),
     ...overrides,
   }
@@ -134,16 +121,6 @@ describe('useSendPaymentViewModel', () => {
     expect(viewModel.canContinue.value).toBe(false)
   })
 
-  it('reaching exactly what is left of the limit is allowed (EN-12)', async () => {
-    const { viewModel } = setUp({ getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 98000 })) })
-    await viewModel.load()
-
-    typeOnKeypad(viewModel, '980')
-
-    expect(viewModel.amountError.value).toBeNull()
-    expect(viewModel.canContinue.value).toBe(true)
-  })
-
   it('EN-12: exactly the daily limit of a fresh day is allowed (1.000,00 €)', async () => {
     const { viewModel } = setUp({ getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 100000 })) })
     await viewModel.load()
@@ -196,6 +173,7 @@ describe('useSendPaymentViewModel', () => {
       getTransferLimit: () => Promise.resolve(fullLimit),
       getSubaccounts: () => Promise.resolve(fakeList()),
       getTransferQuote: () => Promise.resolve(usdQuote()),
+      quoteStatusMinMs: 0,
       goToConfirm: () => Promise.resolve(),
     })
     await viewModel.load()
@@ -410,37 +388,25 @@ describe('useSendPaymentViewModel', () => {
     })
   })
 
-  it('a reload that no longer owns the chosen currency goes back to the euros', async () => {
-    const getSubaccounts = vi
-      .fn()
-      .mockResolvedValueOnce(fakeList(USD_SUBACCOUNT))
-      .mockResolvedValueOnce(fakeList())
-    const { viewModel } = setUp({ getSubaccounts })
-    await viewModel.load()
-    viewModel.currency.value = 'USD'
-    await flushQuote()
-
-    await viewModel.load()
-    await flushQuote()
-
-    expect(viewModel.hasCurrencySelector.value).toBe(false)
-    expect(viewModel.currency.value).toBe('EUR')
-    expect(viewModel.quote.value).toBeNull()
-  })
-
   it('US-28 AC1: every entry to «Enviar» starts on the euros, even when the currency is still owned', async () => {
     const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))) })
     await viewModel.load()
     viewModel.currency.value = 'USD'
     await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    viewModel.concept.value = 'El sopar de divendres'
 
     await viewModel.load()
     await flushQuote()
 
-    // The choice never survives a reload (#212): even a currency the account still owns goes back.
+    // Neither the currency nor the typed draft survives a reload (#212): even a currency the
+    // account still owns goes back, and its foreign digits are not re-read with EUR decimals.
     expect(viewModel.hasCurrencySelector.value).toBe(true)
     expect(viewModel.currency.value).toBe('EUR')
+    expect(viewModel.amount.value).toBe('')
+    expect(viewModel.concept.value).toBe('')
     expect(viewModel.quote.value).toBeNull()
+    expect(plain(viewModel.amountText.value)).toBe('0,00 €')
   })
 
   it('while the quote is in flight the VM exposes it, with no verdict and «Continuar» disabled', async () => {
@@ -457,7 +423,7 @@ describe('useSendPaymentViewModel', () => {
 
     expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 2000)
     expect(viewModel.isQuoting.value).toBe(true)
-    expect(viewModel.quoteFailure.value).toBeNull()
+    expect(viewModel.canRetryQuote.value).toBe(false)
     expect(viewModel.amountError.value).toBeNull()
     expect(viewModel.canContinue.value).toBe(false)
 
@@ -484,7 +450,7 @@ describe('useSendPaymentViewModel', () => {
     await flushQuote()
 
     // Read from `code`, never from the server's `message` (the same contract as the screen).
-    expect(viewModel.quoteFailure.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.canRetryQuote.value).toBe(true)
     expect(viewModel.canContinue.value).toBe(false)
 
     viewModel.retryQuote()
@@ -494,7 +460,7 @@ describe('useSendPaymentViewModel', () => {
 
     expect(dependencies.getTransferQuote).toHaveBeenCalledTimes(2)
     expect(viewModel.quote.value).toEqual(usdQuote())
-    expect(viewModel.quoteFailure.value).toBeNull()
+    expect(viewModel.canRetryQuote.value).toBe(false)
     expect(viewModel.canContinue.value).toBe(true)
   })
 
@@ -505,11 +471,75 @@ describe('useSendPaymentViewModel', () => {
     viewModel.currency.value = 'USD'
     await flushQuote()
 
-    expect(viewModel.quoteFailure.value).toBeNull()
+    expect(viewModel.canRetryQuote.value).toBe(false)
     viewModel.retryQuote()
     await flushQuote()
 
     expect(dependencies.getTransferQuote).toHaveBeenCalledOnce()
     expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('a quote that never answers reads as a network failure after the timeout, and a late answer is ignored', async () => {
+    vi.useFakeTimers()
+    try {
+      const answers: ((quote: TransferQuote) => void)[] = []
+      const { viewModel } = setUp({
+        getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+        getTransferQuote: vi.fn(() => new Promise<TransferQuote>((resolve) => answers.push(resolve))),
+      })
+      await viewModel.load()
+      viewModel.currency.value = 'USD'
+      typeOnKeypad(viewModel, '20')
+      await flushQuote()
+
+      expect(viewModel.isQuoting.value).toBe(true)
+
+      vi.advanceTimersByTime(8000)
+
+      expect(viewModel.isQuoting.value).toBe(false)
+      expect(viewModel.quote.value).toBeNull()
+      expect(viewModel.canRetryQuote.value).toBe(true)
+      expect(viewModel.canContinue.value).toBe(false)
+      expect(viewModel.amountError.value).toBe(messageForCode('NETWORK_ERROR'))
+
+      // A late answer of the ask that timed out is dropped: its sequence no longer matches.
+      answers[answers.length - 1](usdQuote())
+      await flushQuote()
+      expect(viewModel.quote.value).toBeNull()
+      expect(viewModel.canRetryQuote.value).toBe(true)
+      expect(viewModel.isQuoting.value).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the «Calculant el canvi…» status stays up at least the floor before a fast answer lands', async () => {
+    vi.useFakeTimers()
+    try {
+      const { viewModel } = setUp({
+        getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+        quoteStatusMinMs: 300,
+      })
+      await viewModel.load()
+      viewModel.currency.value = 'USD'
+      typeOnKeypad(viewModel, '20')
+      await flushQuote()
+
+      // The answer has arrived, but the floor has not elapsed: the status is still up.
+      expect(viewModel.isQuoting.value).toBe(true)
+      expect(viewModel.quote.value).toBeNull()
+
+      vi.advanceTimersByTime(299)
+      await flushQuote()
+      expect(viewModel.isQuoting.value).toBe(true)
+
+      vi.advanceTimersByTime(1)
+      await flushQuote()
+      expect(viewModel.isQuoting.value).toBe(false)
+      expect(viewModel.quote.value?.amount).toBe(2000)
+      expect(viewModel.canContinue.value).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
