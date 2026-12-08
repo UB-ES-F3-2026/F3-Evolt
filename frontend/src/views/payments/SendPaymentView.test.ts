@@ -1,16 +1,41 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { mockBalance } from '@/mocks'
 import { mockAddSubaccount } from '@/mocks/currencies'
 import { setMockCurrentUser } from '@/mocks/mockUser'
 import { DEMO_IDENTIFIER } from '@/mocks/seed'
+import type { CurrencyCode } from '@/models/currency'
+import { messageForCode } from '@/models/errorMessages'
 import { formatMinor } from '@/models/money'
+import type { TransferQuote } from '@/models/transfer'
 import SendPaymentView from './SendPaymentView.vue'
 
 // The «Enviar» screen with the mocks behind it (the default in tests): the «Divisa»
 // line of US-28 criteri 1 is fixed here, in the template where it lives.
+
+/** A quote ask held back by `quoteGate` until the test decides its answer (§21.2). */
+interface DeferredQuote {
+  resolve: (quote: TransferQuote) => void
+  reject: (failure: unknown) => void
+}
+
+// The real mock answers the quote instantly, so the «Calculant el canvi…» state of
+// US-28 criteri 4 would never be visible: `active` holds the asks until the test answers.
+const quoteGate = vi.hoisted(() => ({ active: false, pending: [] as DeferredQuote[] }))
+
+vi.mock('@/services/payments/transfersService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/payments/transfersService')>()
+  return {
+    ...actual,
+    // Only the quote can be held back: the limit keeps the real mock, the other tests read it.
+    getTransferQuote: (currency: CurrencyCode, amount: number) => {
+      if (!quoteGate.active) return actual.getTransferQuote(currency, amount)
+      return new Promise<TransferQuote>((resolve, reject) => quoteGate.pending.push({ resolve, reject }))
+    },
+  }
+})
 
 function makeRouter(): Router {
   const nothing = { render: () => null }
@@ -53,6 +78,8 @@ beforeEach(() => {
   setMockCurrentUser(DEMO_IDENTIFIER)
   setMockCurrentUser(null)
   document.body.innerHTML = ''
+  quoteGate.active = false
+  quoteGate.pending = []
 })
 
 describe('SendPaymentView (US-28)', () => {
@@ -132,5 +159,53 @@ describe('SendPaymentView (US-28)', () => {
       '⌫',
     ])
     expect(plain(view.find('.amount').text())).toBe('0 ¥')
+  })
+
+  it('US-28 criteris 4/5: while the quote is in flight the screen says «Calculant el canvi…», and a failed quote offers to retry', async () => {
+    mockAddSubaccount({ currency: 'USD' })
+    quoteGate.active = true
+    const view = await open()
+
+    await view.get('#send-currency').setValue('USD')
+    await key(view, '2').trigger('click')
+    await key(view, '0').trigger('click')
+    await flushPromises()
+
+    // Two keys, two asks; the rejection that lands is the latest ask's (§21.2).
+    expect(quoteGate.pending).toHaveLength(2)
+    expect(view.find('.loading').exists()).toBe(true)
+    expect(plain(view.find('.loading .label').text())).toBe('Calculant el canvi…')
+    expect(view.get('button.button').attributes('disabled')).toBeDefined()
+
+    quoteGate.pending[1].reject({ code: 'NETWORK_ERROR', message: 'lookup failed' })
+    await flushPromises()
+
+    // The message reads from the `code`, and the button is additive to it, not a copy.
+    expect(view.get('[role="alert"]').text()).toBe(messageForCode('NETWORK_ERROR'))
+    expect(view.get('button.retry-quote').text()).toBe('Torna-ho a provar')
+
+    await view.get('button.retry-quote').trigger('click')
+    await flushPromises()
+    expect(quoteGate.pending).toHaveLength(3)
+    expect(view.find('.loading').exists()).toBe(true)
+
+    // A quote the subaccount can pay recovers the screen with no message.
+    quoteGate.pending[2].resolve({
+      currency: 'USD',
+      amount: 2000,
+      rateBps: 9123,
+      eurAmount: 1825,
+      source: 'subaccount',
+      subaccountBalance: 10961,
+      commission: 0,
+      charge: 1825,
+      premium: null,
+    })
+    await flushPromises()
+
+    expect(view.find('.loading').exists()).toBe(false)
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.find('button.retry-quote').exists()).toBe(false)
+    expect(view.get('button.button').attributes('disabled')).toBeUndefined()
   })
 })

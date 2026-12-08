@@ -24,6 +24,9 @@ const {
   hasCurrencySelector,
   currencyBalanceText,
   decimals,
+  isQuoting,
+  quoteFailure,
+  retryQuote,
   load,
   pressKey,
   continueToConfirm,
@@ -79,6 +82,12 @@ watch(
         <p class="amount" aria-live="polite">{{ amountText }}</p>
         <p v-if="currencyBalanceText" class="balance">Saldo en {{ currency }}: {{ currencyBalanceText }}</p>
         <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>
+        <!-- The quote is the server's answer (§21.2): while it is in flight «Continuar» is
+             disabled, so the screen says so; if it could not be asked, offer to retry. -->
+        <LoadingIndicator v-if="isQuoting" inline label="Calculant el canvi…" />
+        <button v-else-if="quoteFailure" type="button" class="retry-quote" @click="retryQuote">
+          Torna-ho a provar
+        </button>
       </section>
 
       <div class="keypad">
@@ -101,6 +110,7 @@ watch(
         class="concept"
         type="text"
         autocomplete="off"
+        placeholder="Opcional"
         :maxlength="maxConceptLength"
       />
 
@@ -146,6 +156,19 @@ watch(
   margin: 0.5rem 0 0;
   font-weight: 600;
   color: var(--color-error);
+}
+
+/* The retry of a quote the server could not give (US-28 criteri 5): a plain link-like button. */
+.retry-quote {
+  align-self: flex-start;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* The grey balance of the selected currency (US-28 criteri 2). */
