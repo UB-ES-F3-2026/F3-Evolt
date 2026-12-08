@@ -210,11 +210,21 @@ export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): 
   if (toReceivedJson(request, now).status !== 'pending') {
     throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
   }
-  const { balance, movement } = mockSendTransfer({ toUserId: request.fromUserId, amount: request.amount, concept: request.concept })
-  // Paying a request is a §13.4 euro send (§15.3): it always records a movement on the
-  // payer's account. The null movement only exists on the subaccount path, which this
-  // flow never takes — if it ever shows up, the mock contract has drifted.
-  if (movement === null) throw new Error('A paid request always records a movement (§15.3).')
+  // §15.3 all-or-nothing: paying a request is a §13.4 euro send (no `currency`, no `source`) —
+  // the only mockSendTransfer branch that always records a movement. Checked against
+  // the arguments BEFORE any write, so a drifted call shape is rejected with nothing moved;
+  // a drift inside the euro branch itself is caught by the check below, after its write
+  // (accepted residual).
+  const euroSend = { toUserId: request.fromUserId, amount: request.amount, concept: request.concept } as const
+  if ('currency' in euroSend || 'source' in euroSend) {
+    throw mockError('INTERNAL_ERROR', 'Pagar una sol·licitud sempre mou els euros (§15.3).')
+  }
+  const { balance, movement } = mockSendTransfer(euroSend)
+  if (movement === null) {
+    // The null movement only exists on the subaccount path, which this flow never takes;
+    // reaching it means the mock contract has drifted from §15.3.
+    throw mockError('INTERNAL_ERROR', 'Pagar una sol·licitud sempre registra un moviment (§15.3).')
+  }
   request.savedStatus = 'paid'
   return { balance, movement, request: toReceivedJson(request, now) }
 }
