@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { PiggyBank } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
 import AutoContributionCard from '@/components/AutoContributionCard.vue'
@@ -37,6 +37,21 @@ const {
   confirmDeleteAutoContribution,
 } = usePotViewModel(props.potId)
 const { isHidden } = useBalanceVisibility()
+
+// After a delete the card turns back into its «no plan yet» state with no focus change, so a
+// live region says what appeared out loud (ux F5). It is always mounted, empty until then.
+const emptyAnnouncement = ref('')
+// Where the focus goes when the plan is gone: the «Eliminar» button it came from no longer exists.
+const autoCardHost = useTemplateRef<HTMLElement>('autoCardHost')
+
+async function confirmDelete(): Promise<void> {
+  await confirmDeleteAutoContribution()
+  // Still open means the server refused: the dialog keeps the focus and paints the error.
+  if (isDeleteDialogOpen.value) return
+  emptyAnnouncement.value = "Encara no n'has programat cap."
+  await nextTick()
+  autoCardHost.value?.focus()
+}
 
 // Every visit reloads, so a contribution or a withdrawal shows up when coming back.
 onMounted(load)
@@ -80,17 +95,23 @@ onMounted(load)
         </div>
       </section>
 
-      <!-- Its own card under the actions, as the US-21 mockups draw it. -->
-      <AutoContributionCard
-        :pot-id="pot.id"
-        :auto-contribution="autoContribution"
-        :hidden="isHidden"
-        :busy="isActionPending"
-        :action-error="actionError"
-        @pause="toggleAutoContribution"
-        @resume="toggleAutoContribution"
-        @delete="askToDeleteAutoContribution"
-      />
+      <!-- Its own card under the actions, as the US-21 mockups draw it. The host is focusable so
+           a finished delete can move the focus here once its own button is gone (ux F1). -->
+      <div ref="autoCardHost" class="auto-card-host" tabindex="-1">
+        <!-- A pause or a delete both wait: while either runs, the whole card is in flight. -->
+        <AutoContributionCard
+          :pot-id="pot.id"
+          :auto-contribution="autoContribution"
+          :hidden="isHidden"
+          :busy="isActionPending || isDeleting"
+          :action-error="actionError"
+          @toggle="toggleAutoContribution"
+          @delete="askToDeleteAutoContribution"
+        />
+      </div>
+
+      <!-- The card swapping back to its empty state is silent for a screen reader without this. -->
+      <p class="visually-hidden" role="status">{{ emptyAnnouncement }}</p>
 
       <section class="card">
         <h2 class="label">Historial</h2>
@@ -110,7 +131,7 @@ onMounted(load)
         :busy="isDeleting"
         :error="deleteError"
         @cancel="keepAutoContribution"
-        @confirm="confirmDeleteAutoContribution"
+        @confirm="confirmDelete"
       />
     </template>
   </AppShell>
@@ -198,6 +219,26 @@ onMounted(load)
   background: var(--color-border);
   color: var(--color-muted);
   cursor: not-allowed;
+}
+
+/* Focus lands here after a delete; the ring is the UA's, so a keyboard user sees where it went. */
+.auto-card-host:focus {
+  outline: none;
+}
+
+.auto-card-host:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .history {

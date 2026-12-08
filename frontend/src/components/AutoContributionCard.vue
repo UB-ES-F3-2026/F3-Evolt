@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
-import { autoContributionBadge, autoContributionSubtitle, type AutoContribution } from '@/models/pot'
+import {
+  autoContributionBadge,
+  autoContributionFrequencyLabel,
+  autoContributionSubtitle,
+  type AutoContribution,
+} from '@/models/pot'
 
 const props = withDefaults(
   defineProps<{
@@ -18,7 +23,9 @@ const props = withDefaults(
   { hidden: false, busy: false, actionError: null },
 )
 
-const emit = defineEmits<{ pause: []; resume: []; delete: [] }>()
+// One `toggle`, not a `pause` and a `resume`: the badge already knows which way the plan goes,
+// so the card never works the state out a second time.
+const emit = defineEmits<{ toggle: []; delete: [] }>()
 
 /** «Activa» while the plan runs, «Pausada» for either pause reason (models/pot.ts). */
 const badge = computed(() => autoContributionBadge(props.autoContribution))
@@ -26,6 +33,13 @@ const badge = computed(() => autoContributionBadge(props.autoContribution))
 /** The line under the amount, empty while the model has nothing to announce (models/pot.ts). */
 const subtitle = computed(() =>
   props.autoContribution === null ? '' : autoContributionSubtitle(props.autoContribution),
+)
+
+/** «cada mes» / «cada setmana», read mid-sentence from the one label the model owns. */
+const frequencyPhrase = computed(() =>
+  props.autoContribution === null
+    ? ''
+    : autoContributionFrequencyLabel(props.autoContribution.frequency).toLowerCase(),
 )
 </script>
 
@@ -49,29 +63,20 @@ const subtitle = computed(() =>
     <span class="card-title">Aportació automàtica</span>
     <div class="row" aria-live="polite">
       <div class="left">
-        <span class="line"><MoneyAmount :cents="autoContribution.amount" :hidden="hidden" /> cada {{ autoContribution.frequency === 'weekly' ? 'setmana' : 'mes' }}</span>
+        <span class="line"><MoneyAmount :cents="autoContribution.amount" :hidden="hidden" /> {{ frequencyPhrase }}</span>
         <span v-if="subtitle" class="sub">{{ subtitle }}</span>
       </div>
       <span v-if="badge" class="badge" :class="badge.state">{{ badge.label }}</span>
     </div>
 
     <div class="actions">
-      <button
-        v-if="autoContribution.status === 'active'"
-        type="button"
-        class="action"
-        :disabled="busy"
-        @click="emit('pause')"
-      >
-        Pausar
-      </button>
-      <button v-else type="button" class="action" :disabled="busy" @click="emit('resume')">
-        Reprendre
+      <button type="button" class="action" :disabled="busy" @click="emit('toggle')">
+        {{ badge?.state === 'active' ? 'Pausar' : 'Reprendre' }}
       </button>
       <router-link
         class="action"
         :class="{ disabled: busy }"
-        :aria-disabled="busy"
+        :aria-disabled="busy ? 'true' : undefined"
         :tabindex="busy ? -1 : undefined"
         :to="{ name: 'auto-contribution', params: { potId }, query: { mode: 'edit' } }"
       >

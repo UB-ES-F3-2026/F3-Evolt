@@ -74,11 +74,17 @@ beforeEach(() => {
   vi.mocked(getAutoContribution).mockResolvedValue(null)
 })
 
-async function mountView(pot: Pot, autoContribution: AutoContribution | null = null): Promise<VueWrapper> {
+async function mountView(
+  pot: Pot,
+  autoContribution: AutoContribution | null = null,
+  attachToBody = false,
+): Promise<VueWrapper> {
   vi.mocked(getPots).mockResolvedValue([pot])
   vi.mocked(getAutoContribution).mockResolvedValue(autoContribution)
   const wrapper = mount(PotView, {
     props: { potId: pot.id },
+    // Only the tests that read the document's focus need the screen inside the page.
+    ...(attachToBody ? { attachTo: document.body } : {}),
     global: {
       stubs: {
         // The shell only provides layout; its slot is what the view renders.
@@ -265,6 +271,72 @@ describe('PotView', () => {
     })
   })
 
+  it('Q5: while a pause is in flight every control of the card waits, and comes back when it answers', async () => {
+    let answer!: (plan: AutoContribution) => void
+    vi.mocked(pauseAutoContribution).mockReturnValue(
+      new Promise<AutoContribution>((resolve) => {
+        answer = resolve
+      }),
+    )
+    const wrapper = await mountView(vacances, monthly)
+
+    await wrapper.find('.auto-card button.action').trigger('click')
+
+    const card = wrapper.find('.auto-card')
+    expect(card.findAll('button.action').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    const edit = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')
+    // The edit link is not a button: it leaves the pointer and the tab order instead.
+    expect(edit?.attributes('aria-disabled')).toBe('true')
+    expect(edit?.attributes('tabindex')).toBe('-1')
+
+    answer({ ...monthly, status: 'paused', pausedReason: 'user', nextDate: null })
+    await flushPromises()
+
+    expect(card.findAll('button.action').every((button) => button.attributes('disabled') === undefined)).toBe(true)
+    expect(edit?.attributes('aria-disabled')).toBeUndefined()
+    // The card paints what the server answered, and it is usable again.
+    expect(card.findAll('button.action')[0].text()).toBe('Reprendre')
+    wrapper.unmount()
+  })
+
+  it('Q5: while the delete is in flight the card behind the dialog waits too', async () => {
+    let answer!: () => void
+    vi.mocked(deleteAutoContribution).mockReturnValue(
+      new Promise<void>((resolve) => {
+        answer = resolve
+      }),
+    )
+    const wrapper = await mountView(vacances, monthly)
+
+    await wrapper.find('.auto-card button.danger').trigger('click')
+    await wrapper.find('button.confirm').trigger('click')
+    await flushPromises()
+
+    const card = wrapper.find('.auto-card')
+    expect(card.findAll('button.action').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    const edit = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')
+    expect(edit?.attributes('aria-disabled')).toBe('true')
+
+    answer()
+    await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('AC-5: after a delete the focus lands on the card and the empty state is announced (ux F1, ux F5)', async () => {
+    vi.mocked(deleteAutoContribution).mockResolvedValue(undefined)
+    const wrapper = await mountView(vacances, monthly, true)
+
+    await wrapper.find('.auto-card button.danger').trigger('click')
+    await wrapper.find('button.confirm').trigger('click')
+    await flushPromises()
+
+    // The card swapped to its empty state with no focus change of its own: the status says it.
+    expect(wrapper.find('.visually-hidden[role="status"]').text()).toBe("Encara no n'has programat cap.")
+    // The «Eliminar» button went away with the plan, so the focus goes to the card that took its place.
+    expect(document.activeElement).toBe(wrapper.find('.auto-card-host').element)
+    wrapper.unmount()
+  })
+
   it('AC-6 GAP-10: a failed «Pausar» paints the error under the buttons and the plan stays active', async () => {
     vi.mocked(pauseAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
     const wrapper = await mountView(vacances, monthly)
@@ -279,5 +351,6 @@ describe('PotView', () => {
     // The failed call changes nothing on screen: still «Activa», the button still «Pausar».
     expect(card.find('.badge').text()).toBe('Activa')
     expect(card.findAll('button.action')[0].text()).toBe('Pausar')
+    wrapper.unmount()
   })
 })
