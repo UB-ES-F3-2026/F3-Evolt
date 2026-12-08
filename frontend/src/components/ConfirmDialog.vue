@@ -6,7 +6,9 @@ import DialogActions from './DialogActions.vue'
 // Without `cancelLabel` it is a notice with a single button; with it, a question
 // whose confirm button is red when `danger`. Esc, the click on the backdrop, the ids
 // and the keyboard rules live in BaseDialog, the shell both modals share; the row of
-// buttons lives in DialogActions, the row both modals share.
+// buttons lives in DialogActions, the row both modals share. Both windows pass
+// `trap-focus`, so Tab stays inside the window and the focus goes back to the opener
+// when it closes (WCAG 2.4.3).
 const props = withDefaults(
   defineProps<{
     title: string
@@ -44,6 +46,7 @@ function dismiss(): void {
     :message="message"
     :title-centered="cancelLabel === undefined"
     :busy="busy"
+    trap-focus
     @cancel="dismiss"
   >
     <template #footer>

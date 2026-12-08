@@ -1,26 +1,25 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useId, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue'
 
 // Frame shared by the modal windows (ConfirmDialog, BudgetDialog): backdrop, title and
 // the keyboard rules every dialog repeated on its own. Each dialog keeps its props,
-// content and buttons; this shell only owns Esc, a click on the backdrop, the Tab trap
-// and the focus that goes back to the opener, so the rules are written once (WCAG 2.4.3).
+// content and buttons; this shell only owns Esc, a click on the backdrop, the Tab trap,
+// the focus that comes in when the window opens and the focus that goes back to the
+// opener when it closes, so the rules are written once (WCAG 2.4.3).
 const props = withDefaults(
   defineProps<{
     /** Heading of the window; also the name a screen reader announces. */
     title: string
     /** Line under the title that describes the content; the window gives it its id. */
     message?: string
-    /** Id of a description the caller renders itself, when it names that line. */
-    describedBy?: string
     /** A single-button notice centres its title; a question leaves it on the left. */
     titleCentered?: boolean
     /** While the request runs nothing closes the window. */
     busy?: boolean
-    /** Keep Tab inside the window and give the focus back when it closes (WCAG 2.4.3). */
+    /** Keep Tab inside the window; every window gives the focus back when it closes. */
     trapFocus?: boolean
   }>(),
-  { message: undefined, describedBy: undefined, titleCentered: false, busy: false, trapFocus: false },
+  { message: undefined, titleCentered: false, busy: false, trapFocus: false },
 )
 
 const emit = defineEmits<{ cancel: [] }>()
@@ -103,11 +102,11 @@ let opener: HTMLElement | null = null
 onMounted(() => {
   // Capture phase: a key on the page behind the backdrop reaches the window too.
   document.addEventListener('keydown', handleKeydown, true)
-  if (props.trapFocus) {
-    // A child mounts before its wrapper focuses its field, so the opener is still the
-    // focused element at this point; capturing it later would catch the field itself.
-    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  }
+  // A child mounts before its wrapper focuses its field, so the opener is still the
+  // focused element at this point; capturing it later would catch the field itself.
+  // Every window remembers it, not only the trapped ones: a notice that closes with the
+  // keyboard must not leave the page without a focus either (WCAG 2.4.3).
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   // The window is the focus anchor of the modal: without it a key has nowhere to go
   // once the focus falls out (WCAG 2.4.3). A child that already focused itself — the
   // amount of BudgetDialog focuses on mount — keeps the focus it took.
@@ -115,10 +114,28 @@ onMounted(() => {
   if (dialog && !dialog.contains(document.activeElement)) dialog.focus()
 })
 
+// While the request runs the buttons disable themselves, and the click that started it
+// leaves the focus on one of them: a disabled button is not focusable, so the focus falls
+// on the body, where a screen reader cannot tell the window is working. The window takes
+// it back (WCAG 4.1.3), unless a child already put the focus on a control of its own that
+// stays reachable — the readonly amount of BudgetDialog.
+watch(
+  () => props.busy,
+  async (busy) => {
+    if (!busy) return
+    await nextTick()
+    const dialog = dialogWindow.value
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus()
+  },
+)
+
 onBeforeUnmount(() => {
   // Same listener reference and same capture flag as the add, or the key would outlive the window.
   document.removeEventListener('keydown', handleKeydown, true)
-  if (props.trapFocus) opener?.focus()
+  // The keyboard goes back where it came from. A row that no longer exists — the
+  // subaccount it belonged to was deleted — cannot take the focus, and stopping there
+  // beats guessing another element.
+  if (opener?.isConnected) opener.focus()
 })
 </script>
 
@@ -131,14 +148,13 @@ onBeforeUnmount(() => {
       aria-modal="true"
       tabindex="-1"
       :aria-labelledby="titleId"
-      :aria-describedby="describedBy ?? (message ? descriptionId : undefined)"
+      :aria-describedby="message ? descriptionId : undefined"
       :aria-busy="busy"
     >
       <h2 :id="titleId" class="title" :class="{ centered: titleCentered }">{{ title }}</h2>
       <p v-if="message" :id="descriptionId" class="message">{{ message }}</p>
-      <slot :description-id="descriptionId" />
+      <slot />
       <slot name="footer" />
-      <slot name="alert" />
     </div>
   </div>
 </template>
@@ -149,22 +165,33 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 10;
   display: grid;
-  place-items: center;
+  /* An auto track is sized by max-content, so on a 360 px phone the window grew to
+     378.9 px and its right edge — the «€» and half of «Desar» — went off the fixed
+     backdrop, which cannot scroll. The column never exceeds the backdrop. */
+  grid-template-columns: minmax(0, 1fr);
+  overflow: auto;
   padding: 1rem;
   background: rgb(26 34 51 / 50%);
 }
 
 .dialog {
-  width: 100%;
-  max-width: 24rem;
+  /* The auto margins centre the window and, when the content is taller than the
+     screen, they shrink to nothing so the title starts at the top instead of being
+     pushed above the viewport edge. */
+  width: min(100%, 24rem);
+  min-width: 0;
+  margin: auto;
   padding: 1.5rem;
   border-radius: calc(var(--radius) * 1.5);
   background: var(--color-surface);
 }
 
-/* The window takes the focus for the trap, so it must not paint a ring around itself. */
-.dialog:focus {
-  outline: none;
+/* The window takes the focus to anchor the trap, so it paints a ring only when the
+   keyboard is what brought the focus there — and then the ring has to be visible
+   (WCAG 2.4.7), instead of the outline the shell used to cancel. */
+.dialog:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .title {

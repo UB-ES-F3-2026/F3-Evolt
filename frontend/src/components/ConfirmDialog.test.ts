@@ -88,5 +88,47 @@ describe('ConfirmDialog', () => {
 
     expect(wrapper.find('.error').exists()).toBe(false)
   })
+
+  it('F2 · Tab stays inside the question and closing gives the focus back to the opener', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+
+    const dialog = mount(ConfirmDialog, {
+      attachTo: document.body,
+      props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar', danger: true },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const confirm = dialog.get<HTMLButtonElement>('.confirm')
+    confirm.element.focus()
+    await confirm.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog.get('.cancel').element)
+
+    await dialog.get('.cancel').trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(confirm.element)
+
+    dialog.unmount()
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
+  })
+
+  it('F4 · while the request runs the window takes the focus back from the body', async () => {
+    const dialog = mount(ConfirmDialog, {
+      attachTo: document.body,
+      props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // The click that starts the request disables the button it lands on.
+    dialog.get<HTMLButtonElement>('.confirm').element.blur()
+    await dialog.setProps({ busy: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const window = dialog.get('[role="dialog"]')
+    expect(document.activeElement).toBe(window.element)
+    expect(window.attributes('aria-busy')).toBe('true')
+    dialog.unmount()
+  })
 })
 

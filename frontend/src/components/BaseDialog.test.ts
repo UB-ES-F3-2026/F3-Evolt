@@ -1,23 +1,21 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { h } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 
 const slots = {
   default: '<p id="dialog-body" class="body">Contingut</p>',
-  footer: '<div class="buttons"><button class="first">Primer</button><button class="last">Últim</button></div>',
-  alert: '<p class="server-error" role="alert">Error del servidor</p>',
+  footer: '<div class="buttons"><button class="first">Primer</button><button class="last">Últim</button></div><p class="server-error" role="alert">Error del servidor</p>',
 }
 
 describe('BaseDialog', () => {
-  it('is a dialog named by its title, with the body, footer and alert slots in DOM order', () => {
-    const dialog = mount(BaseDialog, { props: { title: 'Títol', describedBy: 'dialog-body' }, slots })
+  it('is a dialog named by its title, with the body and footer slots in DOM order', () => {
+    const dialog = mount(BaseDialog, { props: { title: 'Títol' }, slots })
 
     const window = dialog.get('[role="dialog"]')
     expect(window.attributes('aria-modal')).toBe('true')
     expect(dialog.get(`#${window.attributes('aria-labelledby')}`).text()).toBe('Títol')
-    expect(window.attributes('aria-describedby')).toBe('dialog-body')
+    expect(window.attributes('aria-describedby')).toBeUndefined()
     expect(Array.from(window.element.children).map((element) => element.className)).toEqual([
       'title',
       'body',
@@ -78,19 +76,22 @@ describe('BaseDialog', () => {
     opener.remove()
   })
 
-  it('without trapFocus the window does not give the focus back to the opener', () => {
+  it('without trapFocus the focus still comes back to the opener, only Tab is not trapped', () => {
     const opener = document.createElement('button')
     document.body.append(opener)
     opener.focus()
 
     const dialog = mount(BaseDialog, { attachTo: document.body, props: { title: 'Títol' }, slots })
 
-    dialog.get<HTMLButtonElement>('.first').element.focus()
-    expect(document.activeElement).toBe(dialog.get('.first').element)
+    const last = dialog.get<HTMLButtonElement>('.last')
+    last.element.focus()
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true })
+    document.body.dispatchEvent(tab)
+    // Tab is the browser's: only a trapped window holds it.
+    expect(tab.defaultPrevented).toBe(false)
 
     dialog.unmount()
-
-    expect(document.activeElement).not.toBe(opener)
+    expect(document.activeElement).toBe(opener)
     opener.remove()
   })
   it('closes on Esc when the focus has fallen to the body, and not while the request runs', async () => {
@@ -142,8 +143,7 @@ describe('BaseDialog', () => {
       props: { title: 'Títol', trapFocus: true },
       slots: {
         default: '<select class="picker"><option>Op</option></select>',
-        footer: '<div class="buttons"><button class="first">Primer</button><button class="last">Últim</button></div>',
-        alert: '<a href="#fi" class="link">Fi</a>',
+        footer: '<div class="buttons"><button class="first">Primer</button><button class="last">Últim</button></div><a href="#fi" class="link">Fi</a>',
       },
     })
 
@@ -160,23 +160,45 @@ describe('BaseDialog', () => {
     dialog.unmount()
   })
 
-  it('names the description itself and hands the id to the content that points at it', () => {
-    let givenId: string | undefined
-    const dialog = mount(BaseDialog, {
-      props: { title: 'Títol', message: 'No es pot desfer.' },
-      slots: {
-        default: (scope: { descriptionId?: string }) => {
-          givenId = scope.descriptionId
-          return h('p', { class: 'extra' }, 'Extra')
-        },
-      },
-    })
+  it('names the description it renders itself, and only when it has one', () => {
+    const dialog = mount(BaseDialog, { props: { title: 'Títol', message: 'No es pot desfer.' }, slots })
 
     const window = dialog.get('[role="dialog"]')
-    // The window names the line it renders itself, and the id the description points at
-    // is the one the content receives: nothing outside this shell makes up an id.
     expect(dialog.get(`#${window.attributes('aria-describedby')}`).text()).toBe('No es pot desfer.')
-    expect(givenId).toBe(window.attributes('aria-describedby'))
+
+    const plain = mount(BaseDialog, { props: { title: 'Títol' }, slots })
+    expect(plain.get('[role="dialog"]').attributes('aria-describedby')).toBeUndefined()
+    dialog.unmount()
+    plain.unmount()
+  })
+
+  it('while busy the window takes the focus back when it has fallen on the body', async () => {
+    const dialog = mount(BaseDialog, { attachTo: document.body, props: { title: 'Títol' }, slots })
+
+    // A click on a button that then disables itself drops the focus on the body.
+    const first = dialog.get<HTMLButtonElement>('.first')
+    first.element.focus()
+    first.element.blur()
+    await dialog.setProps({ busy: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(document.activeElement).toBe(dialog.get('.dialog').element)
+    dialog.unmount()
+  })
+
+  it('while busy it does not steal the focus a field inside the window holds', async () => {
+    const dialog = mount(BaseDialog, {
+      attachTo: document.body,
+      props: { title: 'Títol' },
+      slots: { default: '<input class="field" />', footer: '<button class="first">Primer</button>' },
+    })
+
+    const field = dialog.get<HTMLInputElement>('.field')
+    field.element.focus()
+    await dialog.setProps({ busy: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(document.activeElement).toBe(field.element)
     dialog.unmount()
   })
 })
