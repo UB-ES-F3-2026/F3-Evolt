@@ -15,14 +15,13 @@ import {
 } from '@/models/budget'
 import type { MovementCategory } from '@/models/movementCategory'
 import { apiGet, apiPost } from '../apiClient'
+import { monthQuery } from './monthQuery'
 
 /** GET /api/budgets?month= — the six categories of that month, with or without a budget. */
 export async function getBudgets(month?: string): Promise<MonthBudgets> {
   const json = useMocks()
     ? mockBudgets(month)
-    : await apiGet<MonthBudgetsJson>(
-        `/api/budgets${month === undefined ? '' : `?${new URLSearchParams({ month })}`}`,
-      )
+    : await apiGet<MonthBudgetsJson>(`/api/budgets${monthQuery(month)}`)
   return fromApiBudgets(json)
 }
 

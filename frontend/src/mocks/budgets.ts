@@ -9,18 +9,13 @@
  */
 
 import type { BudgetJson, MonthBudgetsJson } from '@/models/budget'
-import type { ApiError } from '@/models/apiError'
 import { currentMadridMonth } from '@/models/analysis'
 import { CATEGORIES, toCategory, type MovementCategory } from '@/models/movementCategory'
 import { mockAnalysis } from './analysis'
 import { mockError } from './index'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
+import { monthOffset, mockValidationError } from './monthWindow'
 import { hasDemoData } from './seed'
-
-const MONTH_FORMAT = /^\d{4}-(0[1-9]|1[0-2])$/
-
-/** The current month plus the 5 before it (P114), same constant as the backend. */
-const MONTHS_AVAILABLE = 5
 
 type MonthAmounts = Partial<Record<MovementCategory, number>>
 
@@ -57,9 +52,9 @@ export function mockBudgets(month?: string): MonthBudgetsJson {
  */
 export function mockSaveBudget(category: MovementCategory, amountCents: number): BudgetJson {
   if (!(CATEGORIES as readonly string[]).includes(category)) {
-    throw validationError()
+    throw mockValidationError()
   }
-  if (!Number.isInteger(amountCents)) throw validationError()
+  if (!Number.isInteger(amountCents)) throw mockValidationError()
   if (amountCents <= 0) throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
 
   current[category] = amountCents
@@ -69,7 +64,7 @@ export function mockSaveBudget(category: MovementCategory, amountCents: number):
 
 /** POST /api/budgets/{category}/delete — `200` even without a budget, like the backend. */
 export function mockRemoveBudget(category: MovementCategory): void {
-  if (!(CATEGORIES as readonly string[]).includes(category)) throw validationError()
+  if (!(CATEGORIES as readonly string[]).includes(category)) throw mockValidationError()
   current[category] = undefined
 }
 
@@ -100,21 +95,4 @@ function spentByCategory(month: string): MonthAmounts {
     if (known !== null) spent[known] = category.amount
   }
   return spent
-}
-
-/** Distance in months from `requested` to the current one; a bad or distant month is a `VALIDATION_ERROR`. */
-function monthOffset(requested: string): number {
-  if (!MONTH_FORMAT.test(requested)) throw validationError()
-  const offset = monthIndex(currentMadridMonth()) - monthIndex(requested)
-  if (offset < 0 || offset > MONTHS_AVAILABLE) throw validationError()
-  return offset
-}
-
-function monthIndex(month: string): number {
-  const [year, number] = month.split('-').map(Number)
-  return year * 12 + number - 1
-}
-
-function validationError(): ApiError {
-  return mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
 }
