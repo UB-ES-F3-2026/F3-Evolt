@@ -18,7 +18,6 @@ import threading
 import uuid
 from collections.abc import Iterator
 from dataclasses import replace
-from datetime import datetime, timedelta
 from datetime import date, datetime, timedelta
 
 import pytest
