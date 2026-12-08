@@ -488,11 +488,8 @@ function seedPlan(potId: string, request: ScheduleAutoContributionRequest): void
 
 /** Removes the pot's plan if it has one: deleting a missing one is an error of its own (§19.5). */
 function resetPlan(potId: string): void {
-  try {
-    mockDeleteAutoContribution(potId)
-  } catch {
-    // No plan yet: there is nothing to remove before seeding one.
-  }
+  if (mockGetAutoContribution(potId).autoContribution === null) return
+  mockDeleteAutoContribution(potId)
 }
 
 describe('mockPauseAutoContribution / mockResumeAutoContribution (docs/api.md §19.4, US-41)', () => {
