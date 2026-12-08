@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MoneyAmount from '@/components/MoneyAmount.vue'
+import ProgressBar from '@/components/ProgressBar.vue'
 import type { BudgetRow as BudgetRowData } from '@/viewmodels/analysis/useBudgetsViewModel'
 
 withDefaults(
@@ -29,17 +30,11 @@ withDefaults(
     </span>
 
     <template v-if="row.hasBudget">
-      <span
-        class="progress"
-        role="progressbar"
-        :aria-label="`Pressupost de ${row.label}`"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        :aria-valuenow="row.barWidth"
-      >
-        <!-- The level is the backend's: purple, orange from 80 % and red when exceeded. -->
-        <span class="fill" :class="row.level" :style="{ width: row.barWidth + '%' }"></span>
-      </span>
+      <ProgressBar
+        :width="row.barWidth"
+        :level="row.level"
+        :label="`Pressupost de ${row.label}`"
+      />
       <span class="subline">
         {{ row.subPrefix }} <MoneyAmount :cents="row.subAmount" :hidden="hidden" />
       </span>
@@ -74,31 +69,6 @@ withDefaults(
   font-size: 0.8125rem;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.progress {
-  display: block;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-border);
-}
-
-.fill {
-  display: block;
-  height: 100%;
-}
-
-.fill.normal {
-  background: var(--color-primary);
-}
-
-.fill.warning {
-  background: var(--color-warning);
-}
-
-.fill.exceeded {
-  background: var(--color-expense);
 }
 
 .subline {

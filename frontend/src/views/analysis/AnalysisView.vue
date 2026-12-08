@@ -7,6 +7,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
+import ProgressBar from '@/components/ProgressBar.vue'
 import { useAnalysisViewModel } from '@/viewmodels/analysis/useAnalysisViewModel'
 import { useBudgetsViewModel } from '@/viewmodels/analysis/useBudgetsViewModel'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
@@ -111,7 +112,7 @@ onMounted(() => {
             <span class="name">{{ row.label }}</span>
             <MoneyAmount :cents="row.amount" :hidden="isHidden" />
           </span>
-          <span class="progress"><span :style="{ width: row.barWidth + '%' }"></span></span>
+          <ProgressBar :width="row.barWidth" />
           <span class="subline">{{ row.subLine }}</span>
         </button>
       </section>
@@ -255,20 +256,6 @@ onMounted(() => {
 
 .name {
   font-weight: 600;
-}
-
-.progress {
-  display: block;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-border);
-}
-
-.progress > span {
-  display: block;
-  height: 100%;
-  background: var(--color-primary);
 }
 
 .subline {
