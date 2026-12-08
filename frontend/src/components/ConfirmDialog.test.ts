@@ -75,6 +75,55 @@ describe('ConfirmDialog', () => {
     dialog.unmount()
   })
 
+  it('Tab wraps from the last control to the first and back, inside the window', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar' },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // The confirm button is the last control, so Tab goes back to the first one.
+    await dialog.get('.confirm').trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog.get('.cancel').element)
+
+    // Shift+Tab from the first control wraps forward to the last one.
+    await dialog.get('.cancel').trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(dialog.get('.confirm').element)
+
+    dialog.unmount()
+  })
+
+  it('Esc cancels from a control inside the window', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar' },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    await dialog.get('.cancel').trigger('keydown', { key: 'Escape' })
+
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+    expect(dialog.emitted('confirm')).toBeUndefined()
+    dialog.unmount()
+  })
+
+  it('Esc cancels even when the focus escaped to the page behind the window', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar' },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const behind = document.createElement('button')
+    document.body.appendChild(behind)
+    behind.focus()
+
+    behind.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+    behind.remove()
+    dialog.unmount()
+  })
+
   it('US-40: an error goes in red under the buttons and the window stays open', () => {
     const wrapper = mount(ConfirmDialog, {
       props: { title: 'Rebutjar sol·licitud', confirmLabel: 'Rebutjar', cancelLabel: 'Cancel·lar', danger: true, error: 'Error' },

@@ -102,6 +102,8 @@ export function usePotViewModel(potId: string) {
       // Deleting the plan moves no money (docs/api.md §19.5): the pot and its history stay as they are.
       autoContribution.value = null
       isDeleteDialogOpen.value = false
+      // A failure of an earlier pause/resume must not outlive the plan it talked about.
+      actionError.value = null
     } catch (failure) {
       // The dialog stays open with the error, to try again or cancel.
       deleteError.value = toUserMessage(failure)

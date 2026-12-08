@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 
 // Modal window over the screen (US-26: the two windows of «Eliminar subcompte").
 // Without `cancelLabel` it is a notice with a single button; with it, a question
@@ -26,6 +26,8 @@ const props = withDefaults(
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
 const confirmButton = ref<HTMLButtonElement | null>(null)
+const backdrop = ref<HTMLElement | null>(null)
+const dialog = ref<HTMLElement | null>(null)
 
 function dismiss(): void {
   if (props.busy) return
@@ -33,16 +35,49 @@ function dismiss(): void {
   else emit('cancel')
 }
 
+/** Tab and Shift+Tab wrap inside the window, so the focus never reaches the page behind it. */
+function trapTab(event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || dialog.value === null) return
+  const controls = Array.from(dialog.value.querySelectorAll<HTMLButtonElement>('button:not([disabled])'))
+  // No focusable control left (every button busy): let the browser move the focus.
+  if (controls.length === 0) return
+  const active = document.activeElement
+  const isInside = active instanceof Node && dialog.value.contains(active)
+  if (event.shiftKey && (!isInside || active === controls[0])) {
+    event.preventDefault()
+    controls[controls.length - 1].focus()
+  } else if (!event.shiftKey && (!isInside || active === controls[controls.length - 1])) {
+    event.preventDefault()
+    controls[0].focus()
+  }
+}
+
+// Esc works wherever the focus is: the backdrop cancels while the focus is inside the
+// window, and this document listener catches the focus that escaped it.
+function onDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    const target = event.target
+    if (target instanceof Node && backdrop.value !== null && backdrop.value.contains(target)) return
+    dismiss()
+    return
+  }
+  trapTab(event)
+}
+
 // The focus goes into the window, so the keyboard (and a screen reader) starts there.
 onMounted(async () => {
+  document.addEventListener('keydown', onDocumentKeydown)
   await nextTick()
   confirmButton.value?.focus()
 })
+
+onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
 </script>
 
 <template>
-  <div class="backdrop" @click.self="dismiss" @keydown.esc="dismiss">
+  <div ref="backdrop" class="backdrop" @click.self="dismiss" @keydown.esc="dismiss">
     <div
+      ref="dialog"
       class="dialog"
       role="dialog"
       aria-modal="true"

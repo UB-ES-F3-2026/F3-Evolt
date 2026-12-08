@@ -47,7 +47,7 @@ const subtitle = computed(() =>
 
   <section v-else class="card auto-card">
     <span class="card-title">Aportació automàtica</span>
-    <div class="row">
+    <div class="row" aria-live="polite">
       <div class="left">
         <span class="line"><MoneyAmount :cents="autoContribution.amount" :hidden="hidden" /> cada {{ autoContribution.frequency === 'weekly' ? 'setmana' : 'mes' }}</span>
         <span v-if="subtitle" class="sub">{{ subtitle }}</span>
@@ -70,6 +70,9 @@ const subtitle = computed(() =>
       </button>
       <router-link
         class="action"
+        :class="{ disabled: busy }"
+        :aria-disabled="busy"
+        :tabindex="busy ? -1 : undefined"
         :to="{ name: 'auto-contribution', params: { potId }, query: { mode: 'edit' } }"
       >
         Editar
@@ -159,13 +162,15 @@ const subtitle = computed(() =>
 }
 
 .badge.paused {
-  background: var(--color-border);
-  color: var(--color-muted);
+  background: var(--color-status-expired-bg);
+  color: var(--color-status-expired-text);
 }
 
 /* Three equal-width controls under the plan (mockups US-41-programada / US-41-pausada). */
 .actions {
   display: flex;
+  /* Wraps 2+1 at 320px so «Eliminar» is never clipped (US-41 mockup order intact). */
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 8px;
 }
@@ -176,7 +181,7 @@ const subtitle = computed(() =>
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 10px;
+  padding: 11px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
@@ -184,6 +189,9 @@ const subtitle = computed(() =>
   font-family: inherit;
   font-size: 0.875rem;
   font-weight: 600;
+  /* The UA gives buttons line-height normal while the link inherits the body's:
+     pinned, so every control shares the same ~45px box (mockup .btn touch target). */
+  line-height: 1.5;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -198,6 +206,13 @@ const subtitle = computed(() =>
 .action:disabled {
   color: var(--color-muted);
   cursor: default;
+}
+
+/* The edit link while busy, declared last for the same reason: out of the pointer
+   and the tab order, like the disabled buttons next to it. */
+.action.disabled {
+  pointer-events: none;
+  color: var(--color-muted);
 }
 
 .action-error {

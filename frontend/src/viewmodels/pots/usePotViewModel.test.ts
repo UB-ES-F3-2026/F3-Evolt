@@ -271,6 +271,10 @@ describe('usePotViewModel', () => {
   it('US-41 AC-5: confirming the delete removes the plan, closes the dialog and does not reload', async () => {
     const viewModel = await loadedWithPlan(monthly25)
     vi.mocked(deleteAutoContribution).mockResolvedValue()
+    // A pause that failed earlier left its error on the card (AC-6)...
+    vi.mocked(pauseAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
+    await viewModel.toggleAutoContribution()
+    expect(viewModel.actionError.value).not.toBeNull()
 
     viewModel.askToDeleteAutoContribution()
     expect(viewModel.isDeleteDialogOpen.value).toBe(true)
@@ -281,6 +285,8 @@ describe('usePotViewModel', () => {
     expect(viewModel.autoContribution.value).toBeNull()
     expect(viewModel.isDeleteDialogOpen.value).toBe(false)
     expect(viewModel.isDeleting.value).toBe(false)
+    // ...and the successful delete clears it: no stale error outlives the plan.
+    expect(viewModel.actionError.value).toBeNull()
     // Deleting the plan moves no money: the pot and its history are not fetched again.
     expect(vi.mocked(getPots)).toHaveBeenCalledOnce()
     expect(vi.mocked(getPotMovements)).toHaveBeenCalledOnce()
