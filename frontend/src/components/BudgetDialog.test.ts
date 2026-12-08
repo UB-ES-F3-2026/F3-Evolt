@@ -165,11 +165,29 @@ describe('BudgetDialog (US-35)', () => {
 
     const input = dialog.get('input')
     input.element.focus()
-    await input.trigger('keydown', { key: 'Tab' })
+    // jsdom never moves the focus on Tab the way a browser does, so the trap is observed
+    // through the key it cancels: with every button disabled the field is the only stop,
+    // so Tab wraps onto it instead of escaping the window.
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
+    input.element.dispatchEvent(tab)
 
+    expect(tab.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(input.element)
     expect(input.attributes('readonly')).toBeDefined()
     expect(input.attributes('disabled')).toBeUndefined()
+    dialog.unmount()
+  })
+
+  it('when the request starts the field takes the focus, so the busy state is announced', async () => {
+    const dialog = mountDialog()
+    await flushPromises()
+
+    // The click that starts the request leaves the focus on the button it disables,
+    // and a disabled button announces nothing: the readonly field takes the focus back.
+    dialog.get<HTMLButtonElement>('.confirm').element.focus()
+    await dialog.setProps({ busy: true })
+
+    expect(document.activeElement).toBe(dialog.get('input').element)
     dialog.unmount()
   })
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, useTemplateRef } from 'vue'
+import { nextTick, onMounted, useTemplateRef, watch } from 'vue'
 import BaseDialog from './BaseDialog.vue'
+import DialogActions from './DialogActions.vue'
 
 // «Pressupost de <categoria>» (US-35, criterion 3): the monthly amount in euros, «Desar»,
 // «Cancel·lar» and, only when a budget exists, «Treure pressupost» as an outline button.
@@ -46,6 +47,17 @@ onMounted(async () => {
   await nextTick()
   amountInput.value?.focus()
 })
+
+// The request usually starts on «Desar»: disabling the clicked button drops the focus
+// on the body, where a screen reader cannot tell the window is working. The field stays
+// in the Tab order while the buttons are off, so it takes the focus back and the busy
+// state is perceivable (WCAG 4.1.3).
+watch(
+  () => props.busy,
+  (busy) => {
+    if (busy) amountInput.value?.focus()
+  },
+)
 </script>
 
 <template>
@@ -73,19 +85,24 @@ onMounted(async () => {
     </div>
     <p v-if="amountError" id="budget-dialog-amount-error" class="error" role="alert">{{ amountError }}</p>
 
-    <button v-if="hasBudget" type="button" class="remove" :disabled="busy" @click="emit('remove')">
-      Treure pressupost
-    </button>
-
     <template #footer>
-      <div class="buttons">
-        <button type="button" class="cancel" :disabled="busy" @click="cancel">Cancel·lar</button>
-        <button type="button" class="confirm" :disabled="!canSave || busy" @click="emit('save')">Desar</button>
-      </div>
-    </template>
-
-    <template #alert>
-      <p v-if="error" class="error server" role="alert">{{ error }}</p>
+      <DialogActions
+        cancel-label="Cancel·lar"
+        confirm-label="Desar"
+        :busy="busy"
+        :confirm-disabled="!canSave"
+        @cancel="cancel"
+        @confirm="emit('save')"
+      >
+        <template #leading>
+          <button v-if="hasBudget" type="button" class="remove" :disabled="busy" @click="emit('remove')">
+            Treure pressupost
+          </button>
+        </template>
+        <template #notice>
+          <p v-if="error" class="error server" role="alert">{{ error }}</p>
+        </template>
+      </DialogActions>
     </template>
   </BaseDialog>
 </template>
@@ -179,36 +196,6 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-.buttons {
-  display: flex;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-
-.cancel,
-.confirm {
-  flex: 1;
-  padding: 0.75rem;
-  border-radius: var(--radius);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cancel {
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.confirm {
-  border: none;
-  background: var(--color-primary);
-  color: var(--color-surface);
-}
-
-.cancel:disabled,
-.confirm:disabled,
 .remove:disabled {
   opacity: 0.6;
   cursor: not-allowed;
