@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
+import { h } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 
 const slots = {
@@ -91,5 +92,91 @@ describe('BaseDialog', () => {
 
     expect(document.activeElement).not.toBe(opener)
     opener.remove()
+  })
+  it('closes on Esc when the focus has fallen to the body, and not while the request runs', async () => {
+    const dialog = mount(BaseDialog, { attachTo: document.body, props: { title: 'Títol' }, slots })
+
+    // A click on a button that then disables itself drops the focus on the body, and the
+    // page behind the window is what hears the key there.
+    dialog.get<HTMLDivElement>('.dialog').element.blur()
+    expect(document.activeElement).toBe(document.body)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true }))
+
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+
+    await dialog.setProps({ busy: true })
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true }))
+
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+    dialog.unmount()
+  })
+
+  it('with the focus on the body, Tab and Shift+Tab are caught and land inside the window', () => {
+    const dialog = mount(BaseDialog, {
+      attachTo: document.body,
+      props: { title: 'Títol', trapFocus: true },
+      slots,
+    })
+
+    dialog.get<HTMLDivElement>('.dialog').element.blur()
+    expect(document.activeElement).toBe(document.body)
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true, bubbles: true })
+    document.body.dispatchEvent(tab)
+
+    expect(tab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(dialog.get('.first').element)
+
+    dialog.get<HTMLDivElement>('.dialog').element.blur()
+    const shiftTab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true, bubbles: true })
+    document.body.dispatchEvent(shiftTab)
+
+    expect(shiftTab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(dialog.get('.last').element)
+
+    dialog.unmount()
+  })
+
+  it('counts links and selects as part of the Tab order, like the buttons', async () => {
+    const dialog = mount(BaseDialog, {
+      attachTo: document.body,
+      props: { title: 'Títol', trapFocus: true },
+      slots: {
+        default: '<select class="picker"><option>Op</option></select>',
+        footer: '<div class="buttons"><button class="first">Primer</button><button class="last">Últim</button></div>',
+        alert: '<a href="#fi" class="link">Fi</a>',
+      },
+    })
+
+    const link = dialog.get<HTMLAnchorElement>('.link')
+    link.element.focus()
+    await link.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog.get('.picker').element)
+
+    const picker = dialog.get<HTMLSelectElement>('.picker')
+    picker.element.focus()
+    await picker.trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(link.element)
+
+    dialog.unmount()
+  })
+
+  it('names the description itself and hands the id to the content that points at it', () => {
+    let givenId: string | undefined
+    const dialog = mount(BaseDialog, {
+      props: { title: 'Títol', message: 'No es pot desfer.' },
+      slots: {
+        default: (scope: { descriptionId?: string }) => {
+          givenId = scope.descriptionId
+          return h('p', { class: 'extra' }, 'Extra')
+        },
+      },
+    })
+
+    const window = dialog.get('[role="dialog"]')
+    // The window names the line it renders itself, and the id the description points at
+    // is the one the content receives: nothing outside this shell makes up an id.
+    expect(dialog.get(`#${window.attributes('aria-describedby')}`).text()).toBe('No es pot desfer.')
+    expect(givenId).toBe(window.attributes('aria-describedby'))
+    dialog.unmount()
   })
 })
