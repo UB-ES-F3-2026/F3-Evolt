@@ -26,7 +26,7 @@ const home = makeHome({
 function setUp(overrides: Partial<HomeDependencies> = {}) {
   const dependencies: HomeDependencies = {
     getHome: vi.fn(() => Promise.resolve(home)),
-    showXpAnswer: vi.fn((_answer: XpChanges) => undefined),
+    showXpAnswer: vi.fn((_answer: XpChanges, _generation: number) => undefined),
     ...overrides,
   }
   return { viewModel: useHomeViewModel(dependencies), dependencies }
@@ -120,7 +120,7 @@ describe('useHomeViewModel', () => {
     await viewModel.load()
 
     expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveledPending)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveledPending, expect.any(Number))
   })
 
   it('a pendingXp without changes still reaches showXpAnswer as a no-op answer', async () => {
@@ -128,6 +128,6 @@ describe('useHomeViewModel', () => {
 
     await viewModel.load()
 
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(home.pendingXp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(home.pendingXp, expect.any(Number))
   })
 })

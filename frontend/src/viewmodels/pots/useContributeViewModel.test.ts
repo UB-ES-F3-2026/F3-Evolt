@@ -1,9 +1,17 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import { makeHome } from '@/mocks/fixtures'
 import type { Contribution, Pot } from '@/models/pot'
 import type { XpChanges, XpEntry } from '@/models/xp'
+import { closeSession } from '@/services/session'
+import {
+  resetLevelUpCelebrationForTests,
+  useLevelUpCelebration,
+} from '@/viewmodels/gamification/useLevelUpCelebration'
+import { resetXpNoticesForTests, useXpNotices } from '@/viewmodels/useXpNotices'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 import { useContributeViewModel, type ContributeDependencies } from './useContributeViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
@@ -38,7 +46,7 @@ function setUp(overrides: Partial<ContributeDependencies> = {}) {
     contribute: vi.fn((_potId: string, _cents: number) => Promise.resolve(done)),
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
-    showXpAnswer: vi.fn((_answer: XpChanges) => undefined),
+    showXpAnswer: vi.fn((_answer: XpChanges, _generation: number) => undefined),
     ...overrides,
   }
   return { viewModel: useContributeViewModel('pot-01', dependencies), dependencies }
@@ -128,12 +136,10 @@ describe('useContributeViewModel', () => {
     await viewModel.submit()
 
     expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith({
-      changes: [contributionXp, goalXp],
-      total: 230,
-      level: 2,
-      levelUp: false,
-    })
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(
+      { changes: [contributionXp, goalXp], total: 230, level: 2, levelUp: false },
+      expect.any(Number),
+    )
     expect(calls).toEqual(['pause', 'goToPot', 'showXpAnswer'])
   })
 
@@ -146,7 +152,7 @@ describe('useContributeViewModel', () => {
     await viewModel.submit()
 
     expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveled.xp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveled.xp, expect.any(Number))
   })
 
   it('XPP-04: forwards an empty list of notices for a contribution that gives no XP', async () => {
@@ -158,7 +164,10 @@ describe('useContributeViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith({ changes: [], total: 150, level: 2, levelUp: false })
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(
+      { changes: [], total: 150, level: 2, levelUp: false },
+      expect.any(Number),
+    )
   })
 
   it('XPP-02: forwards no XP when the contribution fails', async () => {
@@ -212,5 +221,54 @@ describe('useContributeViewModel', () => {
 
     expect(sent).toBe(false)
     expect(dependencies.contribute).not.toHaveBeenCalled()
+  })
+
+  // The two tests below are the TOCTOU pair: the answer is produced by the server
+  // while the session is still open, and the only difference is whether the session
+  // closes before that answer comes back. The first one proves the second one's
+  // assertions can fail (notice queued, celebration released), so it is not a
+  // test that passes because it asserts nothing.
+  it('control: with the session still open the answer is published, notice and celebration', async () => {
+    resetXpNoticesForTests()
+    resetLevelUpCelebrationForTests()
+    let sendAnswer!: (value: Contribution) => void
+    const inFlight = new Promise<Contribution>((resolve) => (sendAnswer = resolve))
+    const { viewModel } = setUp({
+      contribute: vi.fn(() => inFlight),
+      showXpAnswer,
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    const sent = viewModel.submit()
+    sendAnswer({ ...done, xp: { changes: [contributionXp], total: 230, level: 3, levelUp: true } })
+    await sent
+
+    expect(useXpNotices().current.value).not.toBeNull()
+    useXpNotices().dismiss()
+    expect(useLevelUpCelebration().celebration.value).toEqual({ level: 3, total: 230 })
+  })
+
+  it('S1: a session closed while the contribution is in flight publishes no XP and no celebration', async () => {
+    resetXpNoticesForTests()
+    resetLevelUpCelebrationForTests()
+    let sendAnswer!: (value: Contribution) => void
+    const inFlight = new Promise<Contribution>((resolve) => (sendAnswer = resolve))
+    const { viewModel, dependencies } = setUp({
+      contribute: vi.fn(() => inFlight),
+      showXpAnswer,
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    const sent = viewModel.submit()
+    // The person logs out (or gets a 401, or goes inactive) before the answer lands.
+    closeSession()
+    sendAnswer({ ...done, xp: { changes: [contributionXp], total: 230, level: 3, levelUp: true } })
+    await sent
+
+    expect(dependencies.contribute).toHaveBeenCalledOnce()
+    expect(useXpNotices().current.value).toBeNull()
+    expect(useLevelUpCelebration().celebration.value).toBeNull()
   })
 })

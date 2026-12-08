@@ -38,7 +38,7 @@ function setUp(overrides: Partial<WithdrawDependencies> = {}) {
     withdraw: vi.fn((_potId: string, _cents: number) => Promise.resolve(done)),
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
-    showXpAnswer: vi.fn((_answer: XpChanges) => undefined),
+    showXpAnswer: vi.fn((_answer: XpChanges, _generation: number) => undefined),
     ...overrides,
   }
   return { viewModel: useWithdrawViewModel('pot-01', dependencies), dependencies }
@@ -141,7 +141,7 @@ describe('useWithdrawViewModel', () => {
     await viewModel.submit()
 
     expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(done.xp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(done.xp, expect.any(Number))
     expect(calls).toEqual(['goToPot', 'showXpAnswer'])
   })
 
@@ -169,7 +169,10 @@ describe('useWithdrawViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith({ changes: [], total: 120, level: 2, levelUp: false })
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(
+      { changes: [], total: 120, level: 2, levelUp: false },
+      expect.any(Number),
+    )
   })
 
   it('XPP-05: answers with no XP when the withdrawal fails', async () => {

@@ -22,7 +22,7 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
   const dependencies = {
     createPot: vi.fn((_request: CreatePotRequest) => Promise.resolve(created)),
     goToPots: vi.fn(() => Promise.resolve()),
-    showXpAnswer: vi.fn((_answer: XpChanges) => undefined),
+    showXpAnswer: vi.fn((_answer: XpChanges, _generation: number) => undefined),
     ...overrides,
   }
   return { viewModel: useCreatePotViewModel(dependencies), dependencies }
@@ -116,7 +116,7 @@ describe('useCreatePotViewModel', () => {
     await viewModel.submit()
 
     expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(created.xp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(created.xp, expect.any(Number))
     expect(calls).toEqual(['goToPots', 'showXpAnswer'])
   })
 
@@ -130,7 +130,7 @@ describe('useCreatePotViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveled.xp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveled.xp, expect.any(Number))
   })
 
   it('XPP-01: a user who already had pots gets an empty answer', async () => {
@@ -141,7 +141,10 @@ describe('useCreatePotViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showXpAnswer).toHaveBeenCalledWith({ changes: [], total: 120, level: 2, levelUp: false })
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(
+      { changes: [], total: 120, level: 2, levelUp: false },
+      expect.any(Number),
+    )
   })
 
   it('XPP-01: forwards no answer to showXpAnswer when creating the pot fails', async () => {
