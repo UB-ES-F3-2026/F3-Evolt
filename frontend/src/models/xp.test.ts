@@ -57,6 +57,12 @@ describe('fromApiXpChanges', () => {
 
     expect(fromApiXpChanges(json).changes).toEqual([])
   })
+
+  it('an unusable element inside `changes` is dropped, the usable ones keep their order', () => {
+    const json = { changes: [null, contribution], total: 120, level: 2, levelUp: false } as unknown as XpChangesJson
+
+    expect(fromApiXpChanges(json).changes.map((entry) => entry.id)).toEqual(['xp-09'])
+  })
 })
 
 describe('fromApiXpStatus', () => {
@@ -122,19 +128,41 @@ describe('fromApiXpHistory', () => {
     expect(fromApiXpHistory({})).toEqual([])
     expect(fromApiXpHistory(null)).toEqual([])
   })
+
+  it('an unusable element inside `items` is dropped, the usable ones keep their order', () => {
+    const json = { items: [null, contribution, 'xp-10', { ...contribution, reason: 'nonsense' }] } as unknown as XpHistoryJson
+
+    expect(fromApiXpHistory(json).map((entry) => entry.id)).toEqual(['xp-09'])
+  })
 })
 
 describe('fromApiXpEntry', () => {
   it('a broken amount never reaches the screen as NaN', () => {
     const broken = { ...contribution, amount: NaN }
 
-    expect(fromApiXpEntry(broken).amount).toBe(0)
+    expect(fromApiXpEntry(broken)?.amount).toBe(0)
   })
 
   it('accepts a numeric string amount, so it never becomes NaN', () => {
     const numericString = { ...contribution, amount: '10' } as unknown as XpEntryJson
 
-    expect(fromApiXpEntry(numericString).amount).toBe(10)
+    expect(fromApiXpEntry(numericString)?.amount).toBe(10)
+  })
+
+  it('keeps an entry the wire can show as it came (docs/api.md §20.1)', () => {
+    expect(fromApiXpEntry(contribution)).toEqual(contribution)
+  })
+
+  it('answers null for an element nobody can show, instead of throwing (failure closed)', () => {
+    expect(fromApiXpEntry(null)).toBeNull()
+    expect(fromApiXpEntry(undefined)).toBeNull()
+    expect(fromApiXpEntry({})).toBeNull()
+    expect(fromApiXpEntry({ ...contribution, id: null } as unknown as XpEntryJson)).toBeNull()
+    expect(fromApiXpEntry({ ...contribution, date: 1_700_000_000 } as unknown as XpEntryJson)).toBeNull()
+    expect(fromApiXpEntry({ ...contribution, concept: 12 } as unknown as XpEntryJson)).toBeNull()
+    expect(fromApiXpEntry({ ...contribution, type: 'sideways' } as unknown as XpEntryJson)).toBeNull()
+    expect(fromApiXpEntry({ ...contribution, reason: 'who_knows' } as unknown as XpEntryJson)).toBeNull()
+    expect(fromApiXpEntry('xp-09' as unknown as XpEntryJson)).toBeNull()
   })
 })
 

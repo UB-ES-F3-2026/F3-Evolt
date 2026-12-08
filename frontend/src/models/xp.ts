@@ -6,8 +6,9 @@
  * - `changes` come in the order they happened: the contribution before its «objectiu assolit».
  * - The level, the missing XP and the percentage come from the server (§20.2): the
  *   frontend paints them and never computes them.
- * - The answer is read defensively: an absent or non-array field never throws, and no
- *   number reaches the screens as `NaN`. (A broken element *inside* a list can still.)
+ * - The answer is read defensively: an absent or non-array field never throws, no
+ *   number reaches the screens as `NaN`, and an element inside a list that cannot be
+ *   read (a `null`, an unknown type) is dropped instead of thrown.
  */
 
 export type XpEntryType = 'gain' | 'loss'
@@ -26,6 +27,11 @@ export interface XpEntry {
 }
 
 export type XpEntryJson = XpEntry
+
+/** The two directions the wire can send (docs/api.md §20.1), as runtime values. */
+const XP_ENTRY_TYPES: XpEntryType[] = ['gain', 'loss']
+/** The closed list of reasons (docs/api.md §20.1), as runtime values. */
+const XP_REASONS: XpReason[] = ['first_pot', 'contribution', 'goal_achieved', 'withdrawal', 'budget_month']
 
 /** Total XP, level and progress towards the next level (docs/api.md §20.2). */
 export interface XpStatus {
@@ -92,7 +98,17 @@ function clampPercentage(value: unknown): number {
   return Math.min(100, Math.max(0, toFiniteInt(value, 0)))
 }
 
-export function fromApiXpEntry(json: XpEntryJson): XpEntry {
+/**
+ * One change of the history, or `null` when the wire sent something unusable: a
+ * `null` element, no id, an unknown direction or reason, no date… The screens drop
+ * those entries rather than paint `undefined` or throw (failure closed).
+ */
+export function fromApiXpEntry(json: Partial<XpEntryJson> | null | undefined): XpEntry | null {
+  if (typeof json !== 'object' || json === null) return null
+  if (typeof json.id !== 'string' || json.id === '') return null
+  if (typeof json.concept !== 'string' || typeof json.date !== 'string') return null
+  if (json.type === undefined || !XP_ENTRY_TYPES.includes(json.type)) return null
+  if (json.reason === undefined || !XP_REASONS.includes(json.reason)) return null
   return {
     id: json.id,
     // A broken amount would paint «NaN XP» in the history and in the notice.
@@ -104,11 +120,16 @@ export function fromApiXpEntry(json: XpEntryJson): XpEntry {
   }
 }
 
+/** The entries a list can actually show, in the order the wire sent them. */
+function usableEntries(items: XpEntryJson[]): XpEntry[] {
+  return items.map(fromApiXpEntry).filter((entry): entry is XpEntry => entry !== null)
+}
+
 // The wire can lie (older backend, half-written answer), so each parser accepts
 // a partial answer and answers with a usable default instead of throwing.
 export function fromApiXpHistory(json: Partial<XpHistoryJson> | null | undefined): XpEntry[] {
   const source: Partial<XpHistoryJson> = json ?? {}
-  return Array.isArray(source.items) ? source.items.map(fromApiXpEntry) : []
+  return Array.isArray(source.items) ? usableEntries(source.items) : []
 }
 
 export function fromApiXpStatus(json: Partial<XpStatusJson> | null | undefined): XpStatus {
@@ -126,7 +147,7 @@ export function fromApiXpStatus(json: Partial<XpStatusJson> | null | undefined):
 export function fromApiXpChanges(json: Partial<XpChangesJson> | null | undefined): XpChanges {
   const source: Partial<XpChangesJson> = json ?? {}
   return {
-    changes: Array.isArray(source.changes) ? source.changes.map(fromApiXpEntry) : [],
+    changes: Array.isArray(source.changes) ? usableEntries(source.changes) : [],
     total: toFiniteInt(source.total, 0),
     level: toFiniteInt(source.level, 0),
     // An answer without `levelUp` (older backend) means no level up.
