@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { messageForCode } from '@/models/errorMessages'
 import type { XpStatus } from '@/models/xp'
+import { flat } from '@/mocks/fixtures'
 import { getXpStatus } from '@/services/gamification/xpService'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import ProfileView from './ProfileView.vue'
@@ -14,11 +15,6 @@ vi.mock('@/services/gamification/xpService', () => ({ getXpStatus: vi.fn() }))
 
 const status: XpStatus = { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 70, percentage: 53 }
 const maxLevel: XpStatus = { total: 720, level: 5, nextLevel: null, nextLevelXp: null, remainingXp: null, percentage: 100 }
-
-/** The whitespace of the templates collapses in the browser; the assertions ignore it. */
-function flat(element: { text: () => string }): string {
-  return element.text().replace(/\s+/g, ' ').trim()
-}
 
 async function mountView(): Promise<VueWrapper> {
   const router = createRouter({
@@ -54,6 +50,16 @@ describe('ProfileView', () => {
     expect(flat(wrapper.find('.progress'))).toBe('180 / 250 XP')
     expect(flat(wrapper.find('.hint'))).toBe('Et falten 70 XP per al nivell 3')
     expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('53')
+    expect(wrapper.find('[role="progressbar"]').attributes('aria-valuetext')).toBe('53 % del nivell')
+  })
+
+  it('does not invent «Et falten 0 XP» when the answer has no remaining XP', async () => {
+    vi.mocked(getXpStatus).mockResolvedValue({ ...status, remainingXp: null })
+    const wrapper = await mountView()
+
+    expect(wrapper.find('.hint').exists()).toBe(false)
+    expect(wrapper.find('.max').exists()).toBe(false)
+    expect(flat(wrapper)).not.toContain('Et falten')
   })
 
   it("US-24, criterion 3: the row to «Historial d'XP» opens its screen", async () => {
@@ -99,6 +105,10 @@ describe('ProfileView', () => {
       expect(flat(wrapper.find('.total'))).toBe('•••• XP en total')
       expect(flat(wrapper.find('.progress'))).toBe('•••• / •••• XP')
       expect(wrapper.find('.level').text()).toBe('2')
+      const bar = wrapper.find('[role="progressbar"]')
+      expect(bar.attributes('aria-valuenow')).toBeUndefined()
+      expect(bar.attributes('aria-valuetext')).toBe('Progrés ocult')
+      expect(bar.find('.fill').attributes('style') ?? '').not.toContain('53%')
     } finally {
       if (isHidden.value) toggle()
     }

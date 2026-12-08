@@ -9,11 +9,21 @@ const props = withDefaults(
     percentage: number
     /** Inici variant: thinner track, without the full-size margins. */
     compact?: boolean
+    /** Masks the percentage like every other amount (balance visibility). */
+    hidden?: boolean
   }>(),
-  { compact: false },
+  { compact: false, hidden: false },
 )
 
 const clampedPercentage = computed(() => Math.max(0, Math.min(100, props.percentage)))
+
+/**
+ * Fill width while the amounts are hidden: a neutral placeholder, never the real
+ * percentage. `aria-valuenow` is left out (the ARIA way of saying «value unknown»)
+ * and `aria-valuetext` says «Progrés ocult»; the fill keeps this fixed width because
+ * an empty bar would read as «0 XP» instead of hidden (US-24, criterion 9).
+ */
+const HIDDEN_FILL_WIDTH = '50%'
 </script>
 
 <template>
@@ -24,10 +34,10 @@ const clampedPercentage = computed(() => Math.max(0, Math.min(100, props.percent
     aria-label="Progrés de nivell"
     aria-valuemin="0"
     aria-valuemax="100"
-    :aria-valuenow="clampedPercentage"
-    :aria-valuetext="`${clampedPercentage} % del nivell`"
+    :aria-valuenow="hidden ? undefined : clampedPercentage"
+    :aria-valuetext="hidden ? 'Progrés ocult' : `${clampedPercentage} % del nivell`"
   >
-    <div class="fill" :style="{ width: clampedPercentage + '%' }"></div>
+    <div class="fill" :style="{ width: hidden ? HIDDEN_FILL_WIDTH : `${clampedPercentage}%` }"></div>
   </div>
 </template>
 

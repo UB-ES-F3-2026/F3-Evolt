@@ -8,7 +8,9 @@ withDefaults(
     /** Icon of the empty state; the mockups use a star (US-24), the default is the inbox. */
     icon?: Component
   }>(),
-  { message: 'Encara no tens moviments', icon: undefined },
+  // `icon: Inbox` would be CALLED by Vue as a default factory (lucide icons are functional
+  // components) and `icon: undefined` is a no-op; wrapping it in a factory returns the real default.
+  { message: 'Encara no tens moviments', icon: () => Inbox },
 )
 </script>
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { messageForCode } from '@/models/errorMessages'
 import type { XpEntry } from '@/models/xp'
+import { flat } from '@/mocks/fixtures'
 import { getXpHistory } from '@/services/gamification/xpService'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import XpHistoryView from './XpHistoryView.vue'
@@ -27,11 +28,6 @@ const withdrawal: XpEntry = {
   reason: 'withdrawal',
   concept: 'Retirada de Vacances',
   date: '2026-11-03T11:00:00+01:00',
-}
-
-/** The whitespace of the templates collapses in the browser; the assertions ignore it. */
-function flat(element: { text: () => string }): string {
-  return element.text().replace(/\s+/g, ' ').trim()
 }
 
 async function mountView(): Promise<VueWrapper> {
@@ -78,6 +74,8 @@ describe('XpHistoryView', () => {
     vi.mocked(getXpHistory).mockResolvedValue([])
     const wrapper = await mountView()
 
+    // Mockup US-24-historial-xp-buit: no card around the empty state.
+    expect(wrapper.find('.card').exists()).toBe(false)
     expect(flat(wrapper.find('.empty-state'))).toBe(
       'Encara no has guanyat XP. Crea una guardiola per començar.',
     )

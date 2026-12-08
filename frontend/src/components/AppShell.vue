@@ -52,7 +52,7 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1rem 1.25rem;
+  padding: 1rem var(--page-gutter);
   background: var(--color-surface);
   border-bottom: 1px solid #e6ebf4;
 }
@@ -128,8 +128,8 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
 }
 
 .content {
-  padding: 1.25rem;
-  max-width: 48rem;
+  padding: var(--page-gutter);
+  max-width: var(--page-max-width);
   margin: 0 auto;
 }
 </style>
