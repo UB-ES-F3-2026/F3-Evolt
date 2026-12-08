@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import { nextTick, onMounted, useTemplateRef } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 
 // «Pressupost de <categoria>» (US-35, criterion 3): the monthly amount in euros, «Desar»,
-// «Cancel·lar» and, only when a budget exists, «Treure pressupost» in red. Like
-// ConfirmDialog, Esc and a click on the backdrop cancel; the text of an answer stays
+// «Cancel·lar» and, only when a budget exists, «Treure pressupost» as an outline button.
+// Like ConfirmDialog, Esc and a click on the backdrop cancel; the text of an answer stays
 // under the buttons until the amount changes (criterion 9).
 // Unlike a notice, this window opens from a list of rows, so it gives the focus back to
-// the row that opened it and keeps Tab inside while it is open (WCAG 2.4.3).
+// the row that opened it and keeps Tab inside while it is open (WCAG 2.4.3): both rules
+// live in BaseDialog, the shell the two modals share.
 const props = withDefaults(
   defineProps<{
     title: string
@@ -29,10 +31,6 @@ const amount = defineModel<string>({ required: true })
 const emit = defineEmits<{ save: []; remove: []; cancel: [] }>()
 
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
-const dialogWindow = useTemplateRef<HTMLDivElement>('dialogWindow')
-
-/** The row that opened the window, to give it the focus back when it closes. */
-let opener: HTMLElement | null = null
 
 function cancel(): void {
   if (!props.busy) emit('cancel')
@@ -43,106 +41,60 @@ function submit(): void {
   if (props.canSave && !props.busy) emit('save')
 }
 
-/** Tab goes round the window: the page behind it is not reachable while it is open. */
-function keepFocusInside(event: KeyboardEvent): void {
-  const focusable = dialogWindow.value?.querySelectorAll<HTMLElement>('input, button:not([disabled])')
-  if (focusable === undefined || focusable === null || focusable.length === 0) return
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last?.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first?.focus()
-  }
-}
-
-// The keyboard (and a screen reader) starts on the amount, and Esc reaches the window.
+// The keyboard (and a screen reader) starts on the amount.
 onMounted(async () => {
-  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   await nextTick()
   amountInput.value?.focus()
-})
-
-onBeforeUnmount(() => {
-  opener?.focus()
 })
 </script>
 
 <template>
-  <div class="backdrop" @click.self="cancel" @keydown.esc="cancel" @keydown.tab="keepFocusInside">
-    <div
-      ref="dialogWindow"
-      class="dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="budget-dialog-title"
-      :aria-busy="busy"
-    >
-      <h2 id="budget-dialog-title" class="title">{{ title }}</h2>
+  <BaseDialog :title="title" :busy="busy" trap-focus @cancel="cancel">
+    <label class="label" for="budget-dialog-amount">Import mensual</label>
+    <div class="field" :class="{ invalid: amountError }">
+      <!-- While the request runs the buttons are disabled, and a disabled field would
+           leave the Tab trap with nothing to focus: readonly keeps the value, the
+           appearance and the tab order, and the field cannot be edited anyway. -->
+      <input
+        id="budget-dialog-amount"
+        ref="amountInput"
+        v-model="amount"
+        class="input"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        placeholder="0,00"
+        :readonly="busy"
+        :aria-invalid="amountError !== null"
+        :aria-describedby="amountError ? 'budget-dialog-amount-error' : undefined"
+        @keydown.enter.prevent="submit"
+      />
+      <span class="currency" aria-hidden="true">€</span>
+    </div>
+    <p v-if="amountError" id="budget-dialog-amount-error" class="error" role="alert">{{ amountError }}</p>
 
-      <label class="label" for="budget-dialog-amount">Import mensual</label>
-      <div class="field" :class="{ invalid: amountError }">
-        <input
-          id="budget-dialog-amount"
-          ref="amountInput"
-          v-model="amount"
-          class="input"
-          type="text"
-          inputmode="decimal"
-          autocomplete="off"
-          placeholder="0,00"
-          :disabled="busy"
-          :aria-invalid="amountError !== null"
-          :aria-describedby="amountError ? 'budget-dialog-amount-error' : undefined"
-          @keydown.enter.prevent="submit"
-        />
-        <span class="currency" aria-hidden="true">€</span>
-      </div>
-      <p v-if="amountError" id="budget-dialog-amount-error" class="error" role="alert">{{ amountError }}</p>
+    <button v-if="hasBudget" type="button" class="remove" :disabled="busy" @click="emit('remove')">
+      Treure pressupost
+    </button>
 
-      <button v-if="hasBudget" type="button" class="remove" :disabled="busy" @click="emit('remove')">
-        Treure pressupost
-      </button>
-
+    <template #footer>
       <div class="buttons">
         <button type="button" class="cancel" :disabled="busy" @click="cancel">Cancel·lar</button>
         <button type="button" class="confirm" :disabled="!canSave || busy" @click="emit('save')">Desar</button>
       </div>
+    </template>
 
+    <template #alert>
       <p v-if="error" class="error server" role="alert">{{ error }}</p>
-    </div>
-  </div>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgb(26 34 51 / 50%);
-}
-
-.dialog {
-  width: 100%;
-  max-width: 24rem;
-  padding: 1.5rem;
-  border-radius: calc(var(--radius) * 1.5);
-  background: var(--color-surface);
-}
-
-.title {
-  margin: 0 0 1rem;
-  font-size: 1.125rem;
-}
-
 .label {
   display: block;
-  margin-bottom: 0.25rem;
+  /* The title above no longer carries the gap: the label keeps it. */
+  margin: 1rem 0 0.25rem;
   font-size: 0.875rem;
   color: var(--color-muted);
 }
@@ -187,6 +139,12 @@ onBeforeUnmount(() => {
   outline: none;
 }
 
+/* Readonly, not disabled: readonly keeps the value in the tab order, so the trap
+   always finds the field while the buttons are disabled. */
+.input[readonly] {
+  cursor: default;
+}
+
 .currency {
   padding-right: 0.75rem;
   font-size: 1.25rem;
@@ -206,14 +164,15 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+/* Outline, not bare red text: the mockup of US-35-posar draws it like .btn-danger-text. */
 .remove {
   display: block;
   width: 100%;
   margin: 1rem 0 0;
   padding: 0.5rem;
-  border: none;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: none;
+  background: var(--color-surface);
   color: var(--color-expense);
   font: inherit;
   font-weight: 600;

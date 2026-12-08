@@ -158,4 +158,18 @@ describe('BudgetDialog (US-35)', () => {
     expect(dialog.get('[role="dialog"]').attributes('aria-busy')).toBe('true')
     dialog.unmount()
   })
+
+  it('F2 · while the request runs the amount stays in the Tab order (readonly, not disabled)', async () => {
+    const dialog = mountDialog({ busy: true })
+    await flushPromises()
+
+    const input = dialog.get('input')
+    input.element.focus()
+    await input.trigger('keydown', { key: 'Tab' })
+
+    expect(document.activeElement).toBe(input.element)
+    expect(input.attributes('readonly')).toBeDefined()
+    expect(input.attributes('disabled')).toBeUndefined()
+    dialog.unmount()
+  })
 })

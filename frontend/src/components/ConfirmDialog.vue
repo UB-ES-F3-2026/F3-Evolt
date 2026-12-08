@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
+import BaseDialog from './BaseDialog.vue'
 
 // Modal window over the screen (US-26: the two windows of «Eliminar subcompte").
 // Without `cancelLabel` it is a notice with a single button; with it, a question
-// whose confirm button is red when `danger`. Esc and a click on the backdrop
-// cancel, like the cancel button (or close the notice).
+// whose confirm button is red when `danger`. Esc, the click on the backdrop and
+// the keyboard rules live in BaseDialog, the shell both modals share.
 const props = withDefaults(
   defineProps<{
     title: string
@@ -27,8 +28,9 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
 const confirmButton = ref<HTMLButtonElement | null>(null)
 
+// The busy gate sits in BaseDialog (Esc and the backdrop do not reach here while the
+// request runs), so this only picks the way out: a notice confirms, a question cancels.
 function dismiss(): void {
-  if (props.busy) return
   if (props.cancelLabel === undefined) emit('confirm')
   else emit('cancel')
 }
@@ -41,16 +43,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="backdrop" @click.self="dismiss" @keydown.esc="dismiss">
-    <div
-      class="dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-dialog-title"
-      :aria-describedby="message ? 'confirm-dialog-message' : undefined"
-    >
-      <h2 id="confirm-dialog-title" class="title" :class="{ centered: cancelLabel === undefined }">{{ title }}</h2>
-      <p v-if="message" id="confirm-dialog-message" class="message">{{ message }}</p>
+  <BaseDialog
+    :title="title"
+    :described-by="message ? 'confirm-dialog-message' : undefined"
+    :title-centered="cancelLabel === undefined"
+    :busy="busy"
+    @cancel="dismiss"
+  >
+    <p v-if="message" id="confirm-dialog-message" class="message">{{ message }}</p>
+    <template #footer>
       <div class="buttons">
         <button v-if="cancelLabel !== undefined" type="button" class="cancel" :disabled="busy" @click="emit('cancel')">
           {{ cancelLabel }}
@@ -66,46 +67,14 @@ onMounted(async () => {
           {{ confirmLabel }}
         </button>
       </div>
+    </template>
+    <template #alert>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-    </div>
-  </div>
+    </template>
+  </BaseDialog>
 </template>
 
 <style scoped>
-.error {
-  margin: 0.75rem 0 0;
-  color: var(--color-error);
-  font-weight: 600;
-  text-align: center;
-}
-
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgb(26 34 51 / 50%);
-}
-
-.dialog {
-  width: 100%;
-  max-width: 24rem;
-  padding: 1.5rem;
-  border-radius: calc(var(--radius) * 1.5);
-  background: var(--color-surface);
-}
-
-.title {
-  margin: 0;
-  font-size: 1.125rem;
-}
-
-.title.centered {
-  text-align: center;
-}
-
 .message {
   margin: 0.75rem 0 0;
   color: var(--color-text);
@@ -147,5 +116,12 @@ onMounted(async () => {
 .confirm:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.error {
+  margin: 0.75rem 0 0;
+  color: var(--color-error);
+  font-weight: 600;
+  text-align: center;
 }
 </style>
