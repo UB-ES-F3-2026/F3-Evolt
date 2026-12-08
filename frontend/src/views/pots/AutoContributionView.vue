@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { CircleCheck } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -8,6 +9,11 @@ import { WEEKDAY_LABELS, type AutoContributionFrequency } from '@/models/pot'
 import { useAutoContributionViewModel } from '@/viewmodels/pots/useAutoContributionViewModel'
 
 const props = defineProps<{ potId: string }>()
+
+// The same screen serves create and edit (US-41): edit arrives through the ?mode=edit
+// query, and any other value stays in create mode.
+const route = useRoute()
+const mode = route.query.mode === 'edit' ? 'edit' : 'create'
 
 // The ViewModel checks the amount while it is typed, so `amountError` is already there
 // before submitting. A server answer (`submitError`) goes under the button and leaves the
@@ -25,9 +31,10 @@ const {
   submitError,
   confirmation,
   canSubmit,
+  submitLabel,
   load,
   submit,
-} = useAutoContributionViewModel(props.potId)
+} = useAutoContributionViewModel(props.potId, undefined, mode)
 
 // The two frequencies of the contract (docs/api.md §19.1), in the order the mockup draws them.
 const frequencyOptions: { value: AutoContributionFrequency; label: string }[] = [
@@ -116,7 +123,7 @@ onMounted(load)
       <p class="hint">{{ frequency === 'monthly' ? 'Del 1 al 28.' : 'De dilluns a diumenge.' }}</p>
 
       <button type="submit" class="button" :disabled="!canSubmit">
-        {{ isSubmitting ? 'Enviant…' : 'Programar' }}
+        {{ isSubmitting ? 'Enviant…' : submitLabel }}
       </button>
       <p v-if="submitError" class="error submit-error" role="alert">{{ submitError }}</p>
       <router-link :to="{ name: 'pot', params: { potId } }" class="cancel">Cancel·lar</router-link>

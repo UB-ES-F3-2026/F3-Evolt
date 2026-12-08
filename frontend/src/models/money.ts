@@ -45,6 +45,15 @@ export function eurosToCents(text: string): number | null {
   return Number.isSafeInteger(cents) ? cents : null
 }
 
+/**
+ * Cents as typed in an amount field: `2500` → `"25,00"` (no symbol). US-41 edit prefill.
+ * The inverse direction of `eurosToCents`: cents back to the text the field shows when
+ * editing an existing plan.
+ */
+export function typedCents(cents: number): string {
+  return (cents / 100).toFixed(2).replace('.', ',')
+}
+
 // Symbol shown after the amount for each currency (US-25 mockup). CHF has no
 // symbol, its code is the symbol.
 const SYMBOLS: Record<CurrencyCode, string> = {

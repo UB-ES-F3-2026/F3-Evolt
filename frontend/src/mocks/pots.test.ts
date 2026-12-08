@@ -4,9 +4,13 @@ import { madridDayKey, madridDaysAgoAt } from './madridTime'
 import {
   mockContribute,
   mockCreatePot,
+  mockDeleteAutoContribution,
+  mockEditAutoContribution,
   mockGetAutoContribution,
+  mockPauseAutoContribution,
   mockPotMovements,
   mockPots,
+  mockResumeAutoContribution,
   mockScheduleAutoContribution,
   mockTotalSaved,
   mockWithdraw,
@@ -459,6 +463,171 @@ describe('auto-contribution copies (docs/api.md §19, US-21)', () => {
         nextDate: created.nextDate,
       },
     })
+  })
+})
+
+// US-41 (issue #301): the four actions on a plan. Stateful like the rest: pot-01 keeps the
+// monthly 2500 on the 1st, pot-02 the weekly 1000, pot-03 the monthly 1000 on the 15th and
+// pot-04 the monthly 500 scheduled above.
+describe('mockPauseAutoContribution / mockResumeAutoContribution (docs/api.md §19.4, US-41)', () => {
+  it('asks for the pot first and then for its plan', () => {
+    const { pot } = mockCreatePot({ name: 'Sense pla de pausa' })
+
+    for (const action of [mockPauseAutoContribution, mockResumeAutoContribution]) {
+      expect(() => action('pot-99')).toThrow(expect.objectContaining({ code: 'POT_NOT_FOUND' }) as Error)
+      expect(() => action(pot.id)).toThrow(expect.objectContaining({ code: 'AUTO_CONTRIBUTION_NOT_FOUND' }) as Error)
+    }
+  })
+
+  it('pauses an active plan: paused by the person, no next date, the plan kept and no money moved', () => {
+    const money = { home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-01') }
+    expect(mockGetAutoContribution('pot-01').autoContribution?.nextDate).not.toBeNull()
+
+    const paused = mockPauseAutoContribution('pot-01')
+
+    expect(paused).toEqual({
+      potId: 'pot-01',
+      amount: 2500,
+      frequency: 'monthly',
+      day: 1,
+      status: 'paused',
+      pausedReason: 'user',
+      nextDate: null,
+    })
+    expect(mockGetAutoContribution('pot-01').autoContribution).toEqual(paused)
+    expect({ home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-01') }).toEqual(money)
+  })
+
+  it('pausing a plan that is already paused changes nothing', () => {
+    const paused = mockGetAutoContribution('pot-01').autoContribution
+    expect(paused?.status).toBe('paused')
+
+    expect(mockPauseAutoContribution('pot-01')).toEqual(paused)
+    expect(mockGetAutoContribution('pot-01').autoContribution).toEqual(paused)
+  })
+
+  it('resumes a paused plan on the same first day from tomorrow a fresh schedule would pick', () => {
+    const { pot } = mockCreatePot({ name: 'Referencia de represa' })
+    const reference = mockScheduleAutoContribution(pot.id, { amount: 2500, frequency: 'monthly', day: 1 })
+
+    const resumed = mockResumeAutoContribution('pot-01')
+
+    expect(resumed).toMatchObject({
+      potId: 'pot-01',
+      amount: 2500,
+      frequency: 'monthly',
+      day: 1,
+      status: 'active',
+      pausedReason: null,
+    })
+    // The «primer dia» rule of §19.3, the same one scheduling uses: no contribution is made for
+    // the days it stayed paused (US-41, criteri 2).
+    expect(resumed.nextDate).toBe(reference.nextDate)
+    expect(resumed.nextDate).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\+0[12]:00$/)
+    expect(mockGetAutoContribution('pot-01').autoContribution).toEqual(resumed)
+    mockDeleteAutoContribution(pot.id)
+  })
+
+  it('resuming a plan that is already active changes nothing, not even its next date', () => {
+    const active = mockGetAutoContribution('pot-01').autoContribution
+    expect(active?.status).toBe('active')
+
+    expect(mockResumeAutoContribution('pot-01')).toEqual(active)
+    expect(mockGetAutoContribution('pot-01').autoContribution).toEqual(active)
+  })
+})
+
+describe('mockEditAutoContribution (docs/api.md §19.5, US-41)', () => {
+  it.each([
+    // Steps 1 to 3 of §19.3 come first: body format, pot, amount.
+    ['pot-99', {}, 'VALIDATION_ERROR'],
+    ['pot-99', { amount: 1000, frequency: 'monthly', day: 29 }, 'VALIDATION_ERROR'],
+    ['pot-99', { amount: 1000, frequency: 'monthly', day: 3 }, 'POT_NOT_FOUND'],
+    ['pot-99', { amount: 0, frequency: 'monthly', day: 3 }, 'POT_NOT_FOUND'],
+    ['pot-02', { amount: 0, frequency: 'monthly', day: 3 }, 'INVALID_AMOUNT'],
+  ])('rejects %s with %j as %s and keeps the plan as it was', (potId, body, code) => {
+    const before = mockGetAutoContribution('pot-02')
+
+    expect(() => mockEditAutoContribution(potId, body)).toThrow(expect.objectContaining({ code }) as Error)
+
+    expect(mockGetAutoContribution('pot-02')).toEqual(before)
+  })
+
+  it('answers AUTO_CONTRIBUTION_NOT_FOUND for a pot without a plan, after checking the amount', () => {
+    const { pot } = mockCreatePot({ name: 'Sense pla per editar' })
+
+    // The amount is still step 3 of §19.3: it wins over the missing plan (§19.5).
+    expect(() => mockEditAutoContribution(pot.id, { amount: 0, frequency: 'monthly', day: 3 })).toThrow(
+      expect.objectContaining({ code: 'INVALID_AMOUNT' }) as Error,
+    )
+    expect(() => mockEditAutoContribution(pot.id, { amount: 1000, frequency: 'monthly', day: 3 })).toThrow(
+      expect.objectContaining({ code: 'AUTO_CONTRIBUTION_NOT_FOUND' }) as Error,
+    )
+    expect(mockGetAutoContribution(pot.id).autoContribution).toBeNull()
+  })
+
+  it('edits an active plan and recalculates its next date with the new rule, moving no money', () => {
+    const { pot } = mockCreatePot({ name: 'Referencia edicio' })
+    const reference = mockScheduleAutoContribution(pot.id, { amount: 4000, frequency: 'monthly', day: 10 })
+    const money = { home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-02') }
+
+    const edited = mockEditAutoContribution('pot-02', { amount: 4000, frequency: 'monthly', day: 10 })
+
+    expect(edited).toMatchObject({
+      potId: 'pot-02',
+      amount: 4000,
+      frequency: 'monthly',
+      day: 10,
+      status: 'active',
+      pausedReason: null,
+    })
+    // Still the «primer dia» rule of §19.3, even though only the amount kept its value.
+    expect(edited.nextDate).toBe(reference.nextDate)
+    expect(mockGetAutoContribution('pot-02').autoContribution).toEqual(edited)
+    expect({ home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-02') }).toEqual(money)
+    mockDeleteAutoContribution(pot.id)
+  })
+
+  it('edits a paused plan without resuming it: same reason and no next date', () => {
+    mockPauseAutoContribution('pot-03')
+
+    const edited = mockEditAutoContribution('pot-03', { amount: 900, frequency: 'weekly', day: 2 })
+
+    expect(edited).toEqual({
+      potId: 'pot-03',
+      amount: 900,
+      frequency: 'weekly',
+      day: 2,
+      status: 'paused',
+      pausedReason: 'user',
+      nextDate: null,
+    })
+    expect(mockGetAutoContribution('pot-03').autoContribution).toEqual(edited)
+  })
+})
+
+describe('mockDeleteAutoContribution (docs/api.md §19.5, US-41)', () => {
+  it('asks for the pot first and then for its plan', () => {
+    const { pot } = mockCreatePot({ name: 'Sense pla per eliminar' })
+
+    expect(() => mockDeleteAutoContribution('pot-99')).toThrow(expect.objectContaining({ code: 'POT_NOT_FOUND' }) as Error)
+    expect(() => mockDeleteAutoContribution(pot.id)).toThrow(
+      expect.objectContaining({ code: 'AUTO_CONTRIBUTION_NOT_FOUND' }) as Error,
+    )
+  })
+
+  it('removes the plan, leaves the money alone and lets the pot schedule a new one', () => {
+    const money = { home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-04') }
+    expect(mockGetAutoContribution('pot-04').autoContribution).not.toBeNull()
+
+    expect(mockDeleteAutoContribution('pot-04')).toBeUndefined()
+
+    expect(mockGetAutoContribution('pot-04').autoContribution).toBeNull()
+    // The contributions already made keep their movements, history entries and balances (§19.5).
+    expect({ home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-04') }).toEqual(money)
+
+    const rescheduled = mockScheduleAutoContribution('pot-04', { amount: 1200, frequency: 'weekly', day: 5 })
+    expect(mockGetAutoContribution('pot-04').autoContribution).toEqual(rescheduled)
   })
 })
 

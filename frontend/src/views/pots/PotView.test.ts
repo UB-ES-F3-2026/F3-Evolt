@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatCents } from '@/models/money'
 import type { AutoContribution, Pot } from '@/models/pot'
-import { getAutoContribution, getPotMovements, getPots } from '@/services/pots/potsService'
+import {
+  deleteAutoContribution,
+  getAutoContribution,
+  getPotMovements,
+  getPots,
+  pauseAutoContribution,
+  resumeAutoContribution,
+} from '@/services/pots/potsService'
 import PotView from './PotView.vue'
 
 // The view is thin over usePotViewModel, so the services it talks to are mocked and
@@ -11,6 +19,9 @@ vi.mock('@/services/pots/potsService', () => ({
   getPots: vi.fn(),
   getPotMovements: vi.fn(),
   getAutoContribution: vi.fn(),
+  pauseAutoContribution: vi.fn(),
+  resumeAutoContribution: vi.fn(),
+  deleteAutoContribution: vi.fn(),
 }))
 
 const vacances: Pot = {
@@ -43,10 +54,21 @@ const monthly: AutoContribution = {
   nextDate: '2026-12-01T00:00:00+01:00',
 }
 
+// The plan of the mockup US-41-pausada: stopped by the person, so the server sends no next date.
+const pausedByPerson: AutoContribution = {
+  ...monthly,
+  status: 'paused',
+  pausedReason: 'user',
+  nextDate: null,
+}
+
 beforeEach(() => {
   vi.mocked(getPots).mockReset()
   vi.mocked(getPotMovements).mockReset()
   vi.mocked(getAutoContribution).mockReset()
+  vi.mocked(pauseAutoContribution).mockReset()
+  vi.mocked(resumeAutoContribution).mockReset()
+  vi.mocked(deleteAutoContribution).mockReset()
   vi.mocked(getPotMovements).mockResolvedValue([])
   // Most tests only care about the pot itself: no plan scheduled unless stated.
   vi.mocked(getAutoContribution).mockResolvedValue(null)
@@ -115,9 +137,28 @@ describe('PotView', () => {
     expect(card.find('.badge').text()).toBe('Activa')
     // Green pill, the same one the mockup paints for a running plan.
     expect(card.find('.badge').classes()).toContain('active')
-    // US-41 adds the actions: until then the card only shows the plan (no link, no chevron).
+    // A plan card paints no link and no chevron; the actions row lives under it (US-41).
     expect(cardLink(wrapper)).toBeUndefined()
     expect(card.find('.chevron').exists()).toBe(false)
+  })
+
+  it('AC-1 GAP-01: an active plan carries «Pausar», «Editar» and an outlined red «Eliminar» (US-41)', async () => {
+    const wrapper = await mountView(vacances, monthly)
+
+    const card = wrapper.find('.auto-card')
+    const buttons = card.findAll('button.action')
+    expect(buttons.map((button) => button.text())).toEqual(['Pausar', 'Eliminar'])
+    // «Eliminar» is red text on the same outlined box as the rest, never a solid red button.
+    expect(buttons[1].classes()).toEqual(['action', 'danger'])
+    expect(buttons[0].classes()).toEqual(['action'])
+
+    // «Editar» opens the US-21 form in edit mode for this pot.
+    const edit = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')
+    expect(edit?.props('to')).toEqual({
+      name: 'auto-contribution',
+      params: { potId: 'pot-01' },
+      query: { mode: 'edit' },
+    })
   })
 
   it('AUP-08: a plan paused by the reached goal says «Pausada» and «Objectiu assolit» (US-21 criteri 8)', async () => {
@@ -134,16 +175,109 @@ describe('PotView', () => {
     expect(card.find('.sub').text()).toBe('Objectiu assolit')
   })
 
-  it('paints no badge and no line while the plan is paused by the person (that state is US-41 T41.2)', async () => {
+  it('AC-3 GAP-09: a plan paused by the reached goal also offers «Reprendre» (US-41)', async () => {
     const wrapper = await mountView(vacances, {
       ...monthly,
       status: 'paused',
-      pausedReason: 'user',
+      pausedReason: 'goal_achieved',
       nextDate: null,
     })
 
     const card = wrapper.find('.auto-card')
-    expect(card.find('.badge').exists()).toBe(false)
-    expect(card.find('.sub').exists()).toBe(false)
+    expect(card.find('.badge').text()).toBe('Pausada')
+    // Resume works for either pause reason, so the first action flips to «Reprendre».
+    expect(card.findAll('button.action')[0].text()).toBe('Reprendre')
+  })
+
+  it('AC-2 GAP-02: a plan paused by the person paints «Pausada», the day line and «Reprendre» (US-41)', async () => {
+    const wrapper = await mountView(vacances, pausedByPerson)
+
+    const card = wrapper.find('.auto-card')
+    expect(card.find('.badge').text()).toBe('Pausada')
+    expect(card.find('.badge').classes()).toContain('paused')
+    // The server sends no next date while paused: the line keeps the day, without «propera».
+    expect(card.find('.sub').text()).toBe('El dia 1')
+    expect(card.find('.sub').text()).not.toContain('propera')
+    expect(card.findAll('button.action')[0].text()).toBe('Reprendre')
+  })
+
+  describe('«Eliminar» (US-41 AC-5)', () => {
+    /** «Eliminar» on the plan card only opens the dialog; nothing is sent yet. */
+    async function openDeleteDialog(): Promise<VueWrapper> {
+      const wrapper = await mountView(vacances, monthly)
+      await wrapper.find('.auto-card button.danger').trigger('click')
+      return wrapper
+    }
+
+    it('AC-5 GAP-06: it opens «Eliminar aportació automàtica» with the copy and both buttons', async () => {
+      const wrapper = await openDeleteDialog()
+
+      const dialog = wrapper.find('[role="dialog"]')
+      expect(dialog.find('h2').text()).toBe('Eliminar aportació automàtica')
+      expect(dialog.find('.message').text()).toBe(
+        `Ja no es faran més aportacions de ${formatCents(2500)} a Vacances. Les que ja s'han fet es queden.`,
+      )
+      expect(dialog.find('button.cancel').text()).toBe('Cancel·lar')
+      expect(dialog.find('button.confirm').text()).toBe('Eliminar')
+      // Opening the question deletes nothing.
+      expect(deleteAutoContribution).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('AC-5 GAP-07: «Cancel·lar» closes it and the plan stays as it was', async () => {
+      const wrapper = await openDeleteDialog()
+
+      await wrapper.find('button.cancel').trigger('click')
+
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(deleteAutoContribution).not.toHaveBeenCalled()
+      expect(wrapper.find('.auto-card .badge').text()).toBe('Activa')
+      wrapper.unmount()
+    })
+
+    it('AC-5 GAP-08: «Eliminar» deletes the plan and the card invites to program one', async () => {
+      vi.mocked(deleteAutoContribution).mockResolvedValue(undefined)
+      const wrapper = await openDeleteDialog()
+
+      await wrapper.find('button.confirm').trigger('click')
+      await flushPromises()
+
+      expect(deleteAutoContribution).toHaveBeenCalledWith('pot-01')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      // Back to the empty card, which is again the link to the form.
+      expect(wrapper.find('.auto-card').text()).toContain("Encara no n'has programat cap.")
+      expect(cardLink(wrapper)?.props('to')).toEqual({ name: 'auto-contribution', params: { potId: 'pot-01' } })
+      wrapper.unmount()
+    })
+
+    it('AC-5: a failed delete keeps the dialog open with the red text and the plan untouched', async () => {
+      vi.mocked(deleteAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
+      const wrapper = await openDeleteDialog()
+
+      await wrapper.find('button.confirm').trigger('click')
+      await flushPromises()
+
+      const dialog = wrapper.find('[role="dialog"]')
+      expect(dialog.exists()).toBe(true)
+      expect(dialog.find('[role="alert"]').text()).toBe("S'ha produït un error inesperat. Torna-ho a provar més tard.")
+      expect(wrapper.find('.auto-card .badge').text()).toBe('Activa')
+      wrapper.unmount()
+    })
+  })
+
+  it('AC-6 GAP-10: a failed «Pausar» paints the error under the buttons and the plan stays active', async () => {
+    vi.mocked(pauseAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
+    const wrapper = await mountView(vacances, monthly)
+
+    await wrapper.find('.auto-card button.action').trigger('click')
+    await flushPromises()
+
+    const card = wrapper.find('.auto-card')
+    expect(card.find('.action-error').text()).toBe("S'ha produït un error inesperat. Torna-ho a provar més tard.")
+    // Right under the button row, as the AC asks (not floating over the screen).
+    expect(card.find('.actions + .action-error').exists()).toBe(true)
+    // The failed call changes nothing on screen: still «Activa», the button still «Pausar».
+    expect(card.find('.badge').text()).toBe('Activa')
+    expect(card.findAll('button.action')[0].text()).toBe('Pausar')
   })
 })

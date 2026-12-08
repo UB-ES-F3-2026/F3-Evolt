@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
-import { autoContributionSubtitle, type AutoContribution } from '@/models/pot'
+import { autoContributionBadge, autoContributionSubtitle, type AutoContribution } from '@/models/pot'
 
 const props = withDefaults(
   defineProps<{
@@ -10,21 +10,18 @@ const props = withDefaults(
     autoContribution: AutoContribution | null
     /** Masks the amount, like every other amount (T07.10). */
     hidden?: boolean
+    /** True while the screen runs pause/resume/delete, so both buttons wait (US-41). */
+    busy?: boolean
+    /** Failure copy the screen prepared for the last action; the card only paints it (AC-6). */
+    actionError?: string | null
   }>(),
-  { hidden: false },
+  { hidden: false, busy: false, actionError: null },
 )
 
-/**
- * The badge of the two states US-21 paints: «Activa» while the plan runs and «Pausada»
- * once the goal paused it. A pause by the person belongs to US-41 (T41.2), so until that
- * story the card shows no badge for it.
- */
-const badge = computed(() => {
-  const ac = props.autoContribution
-  if (ac === null) return null
-  if (ac.status === 'active') return { label: 'Activa', state: 'active' }
-  return ac.pausedReason === 'goal_achieved' ? { label: 'Pausada', state: 'paused' } : null
-})
+const emit = defineEmits<{ pause: []; resume: []; delete: [] }>()
+
+/** «Activa» while the plan runs, «Pausada» for either pause reason (models/pot.ts). */
+const badge = computed(() => autoContributionBadge(props.autoContribution))
 
 /** The line under the amount, empty while the model has nothing to announce (models/pot.ts). */
 const subtitle = computed(() =>
@@ -33,9 +30,9 @@ const subtitle = computed(() =>
 </script>
 
 <template>
-  <!-- Without a plan the whole card is the tap target that opens the form; with a plan the
-       card paints only the two US-21 states (running, or paused by the reached goal), and
-       the pause/edit/delete actions arrive with US-41. -->
+  <!-- Without a plan the whole card is the tap target that opens the form; with a plan it
+       paints the two states (running, or paused) plus the pause/resume, edit and delete
+       actions of US-41. -->
   <router-link
     v-if="autoContribution === null"
     class="card auto-card"
@@ -57,6 +54,32 @@ const subtitle = computed(() =>
       </div>
       <span v-if="badge" class="badge" :class="badge.state">{{ badge.label }}</span>
     </div>
+
+    <div class="actions">
+      <button
+        v-if="autoContribution.status === 'active'"
+        type="button"
+        class="action"
+        :disabled="busy"
+        @click="emit('pause')"
+      >
+        Pausar
+      </button>
+      <button v-else type="button" class="action" :disabled="busy" @click="emit('resume')">
+        Reprendre
+      </button>
+      <router-link
+        class="action"
+        :to="{ name: 'auto-contribution', params: { potId }, query: { mode: 'edit' } }"
+      >
+        Editar
+      </router-link>
+      <button type="button" class="action danger" :disabled="busy" @click="emit('delete')">
+        Eliminar
+      </button>
+    </div>
+
+    <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
   </section>
 </template>
 
@@ -138,5 +161,48 @@ const subtitle = computed(() =>
 .badge.paused {
   background: var(--color-border);
   color: var(--color-muted);
+}
+
+/* Three equal-width controls under the plan (mockups US-41-programada / US-41-pausada). */
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+/* Same box for the two buttons and the edit link, so the row looks like one control set. */
+.action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Destructive action stays outlined: red text only, never a solid red box. */
+.action.danger {
+  color: var(--color-error);
+}
+
+/* Declared after .danger so a disabled danger button reads as muted, not enabled. */
+.action:disabled {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.action-error {
+  margin: 8px 0 0;
+  color: var(--color-error);
+  font-size: 0.875rem;
 }
 </style>

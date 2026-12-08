@@ -3,19 +3,39 @@ import { onMounted } from 'vue'
 import { PiggyBank } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
 import AutoContributionCard from '@/components/AutoContributionCard.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import MovementRow from '@/components/MovementRow.vue'
 import PotProgress from '@/components/PotProgress.vue'
+import { autoContributionDeleteMessage } from '@/models/pot'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { usePotViewModel } from '@/viewmodels/pots/usePotViewModel'
 
 const props = defineProps<{ potId: string }>()
 
-const { pot, history, autoContribution, title, hasHistory, canWithdraw, isLoading, error, load } =
-  usePotViewModel(props.potId)
+const {
+  pot,
+  history,
+  autoContribution,
+  title,
+  hasHistory,
+  canWithdraw,
+  isLoading,
+  error,
+  isActionPending,
+  actionError,
+  isDeleteDialogOpen,
+  deleteError,
+  isDeleting,
+  load,
+  toggleAutoContribution,
+  askToDeleteAutoContribution,
+  keepAutoContribution,
+  confirmDeleteAutoContribution,
+} = usePotViewModel(props.potId)
 const { isHidden } = useBalanceVisibility()
 
 // Every visit reloads, so a contribution or a withdrawal shows up when coming back.
@@ -61,7 +81,16 @@ onMounted(load)
       </section>
 
       <!-- Its own card under the actions, as the US-21 mockups draw it. -->
-      <AutoContributionCard :pot-id="pot.id" :auto-contribution="autoContribution" :hidden="isHidden" />
+      <AutoContributionCard
+        :pot-id="pot.id"
+        :auto-contribution="autoContribution"
+        :hidden="isHidden"
+        :busy="isActionPending"
+        :action-error="actionError"
+        @pause="toggleAutoContribution"
+        @resume="toggleAutoContribution"
+        @delete="askToDeleteAutoContribution"
+      />
 
       <section class="card">
         <h2 class="label">Historial</h2>
@@ -70,6 +99,19 @@ onMounted(load)
         </ul>
         <EmptyState v-else message="Encara no hi has aportat diners" />
       </section>
+
+      <ConfirmDialog
+        v-if="isDeleteDialogOpen && autoContribution !== null && pot !== null"
+        title="Eliminar aportació automàtica"
+        :message="autoContributionDeleteMessage(autoContribution, pot.name)"
+        cancel-label="Cancel·lar"
+        confirm-label="Eliminar"
+        danger
+        :busy="isDeleting"
+        :error="deleteError"
+        @cancel="keepAutoContribution"
+        @confirm="confirmDeleteAutoContribution"
+      />
     </template>
   </AppShell>
 </template>

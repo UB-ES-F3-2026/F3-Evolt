@@ -1,20 +1,28 @@
 // @vitest-environment jsdom
 import { flushPromises, mount, RouterLinkStub, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useRoute } from 'vue-router'
 import { messageForCode } from '@/models/errorMessages'
 import type { AutoContribution, Pot } from '@/models/pot'
-import { getPots, scheduleAutoContribution } from '@/services/pots/potsService'
+import {
+  editAutoContribution,
+  getAutoContribution,
+  getPots,
+  scheduleAutoContribution,
+} from '@/services/pots/potsService'
 import AutoContributionView from './AutoContributionView.vue'
 
 // The view is thin over useAutoContributionViewModel, so the services and the router it talks
 // to are mocked and the real viewmodel runs: mount triggers `load` onMounted (US-21).
-vi.mock('@/services/pots/potsService', () => ({ getPots: vi.fn(), scheduleAutoContribution: vi.fn() }))
+vi.mock('@/services/pots/potsService', () => ({ getPots: vi.fn(), scheduleAutoContribution: vi.fn(), getAutoContribution: vi.fn(), editAutoContribution: vi.fn() }))
 
 const router = { replace: vi.fn(() => Promise.resolve()) }
 // The viewmodel's default dependencies go back to the pot after the confirmation (AUP-05).
+// The view reads the ?mode=edit query through `useRoute`; the default here is create mode.
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRouter: () => router,
+  useRoute: vi.fn(() => ({ query: {} })),
 }))
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
@@ -32,9 +40,18 @@ beforeEach(() => {
   vi.useRealTimers()
   vi.mocked(getPots).mockReset()
   vi.mocked(scheduleAutoContribution).mockReset()
+  vi.mocked(getAutoContribution).mockReset()
+  vi.mocked(editAutoContribution).mockReset()
   router.replace.mockClear()
   vi.mocked(getPots).mockResolvedValue([vacances])
+  // Back to create mode: a test that wants US-41 edit mode sets the query itself.
+  setRouteQuery({})
 })
+
+/** The view decides create or edit once, from the query it reads at setup. */
+function setRouteQuery(query: Record<string, string>): void {
+  vi.mocked(useRoute).mockReturnValue({ query } as unknown as ReturnType<typeof useRoute>)
+}
 
 async function mountView(): Promise<VueWrapper> {
   const wrapper = mount(AutoContributionView, {
@@ -184,5 +201,58 @@ describe('AutoContributionView', () => {
     ).toBeTruthy()
     expect(screen.find('form').exists()).toBe(true)
     expect(screen.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('edit form preloads «25,00», «Cada mes» and day 1 and asks to «Desar» (US-41, AC-4)', async () => {
+    setRouteQuery({ mode: 'edit' })
+    vi.mocked(getAutoContribution).mockResolvedValue(scheduled)
+    const screen = await mountView()
+
+    expect((screen.find('#auto-amount').element as HTMLInputElement).value).toBe('25,00')
+    const chips = screen.findAll('.chip')
+    expect(chips[0].classes()).not.toContain('sel')
+    expect(chips[1].classes()).toContain('sel')
+    // The day survives the frequency watcher: the prefill shows the saved plan, not an empty select.
+    expect((screen.find('#auto-day').element as HTMLSelectElement).value).toBe('1')
+
+    expect(submitButton(screen).text()).toBe('Desar')
+    expect(screen.text()).not.toContain('Programar')
+    expect(submitButton(screen).attributes('disabled')).toBeUndefined()
+  })
+
+  it('saving the edit calls the edit endpoint and shows «Aportació automàtica actualitzada.» (US-41, AC-4)', async () => {
+    setRouteQuery({ mode: 'edit' })
+    vi.mocked(getAutoContribution).mockResolvedValue(scheduled)
+    vi.mocked(editAutoContribution).mockResolvedValue({ ...scheduled, amount: 4000 })
+    const screen = await mountView()
+    await screen.find('#auto-amount').setValue('40')
+
+    // Same 1500 ms confirmation as the create flow, so the clock is faked from here (AUP-05).
+    vi.useFakeTimers()
+    await screen.find('form').trigger('submit')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(editAutoContribution).toHaveBeenCalledWith('pot-01', {
+      amount: 4000,
+      frequency: 'monthly',
+      day: 1,
+    })
+    expect(scheduleAutoContribution).not.toHaveBeenCalled()
+    expect(screen.find('[role="status"]').text()).toContain('Aportació automàtica actualitzada.')
+
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(router.replace).toHaveBeenCalledWith({ name: 'pot', params: { potId: 'pot-01' } })
+  })
+
+  it('editing a plan that no longer exists shows the generic §19.9 text (US-41, AC-4)', async () => {
+    setRouteQuery({ mode: 'edit' })
+    vi.mocked(getAutoContribution).mockResolvedValue(null)
+    const screen = await mountView()
+
+    expect(screen.find('.error-state .message').text()).toBe(
+      messageForCode('AUTO_CONTRIBUTION_NOT_FOUND'),
+    )
+    expect(screen.find('form').exists()).toBe(false)
   })
 })

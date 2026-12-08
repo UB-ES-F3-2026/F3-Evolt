@@ -9,7 +9,7 @@
 import type { ApiErrorCode } from './apiError'
 import { formatDay } from './date'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
-import { eurosToCents } from './money'
+import { eurosToCents, formatCents } from './money'
 import { fromApiMovement, type Movement, type MovementJson, type MovementType } from './movement'
 import { fromApiXpChanges, type XpChanges, type XpChangesJson } from './xp'
 
@@ -304,19 +304,35 @@ function weekdayLabel(day: number): string | undefined {
 }
 
 /**
- * The line under the auto contribution card (docs/api.md §19.1). US-21 paints two states:
- * «Els dimecres · propera: 3 de des.» (weekly) or «El dia 1 · propera: 1 de des.» (monthly)
- * while active, and «Objectiu assolit» when the goal paused it.
- * A pause by the person belongs to US-41 (T41.2), so until that story it paints no line at all.
- * A weekly plan names its weekday in plural (P-Q1); a monthly day is a number, and so is a
- * day outside the weekdays. `nextDate` is null while paused, so only a running schedule
- * announces its next contribution.
+ * The line under the auto contribution card (docs/api.md §19.1). An active plan paints
+ * «Els dimecres · propera: 3 de des.» (weekly) or «El dia 1 · propera: 1 de des.» (monthly).
+ * The backend owns `nextDate`, so a plan paused by the person (US-41) shows only the day
+ * line, and a pause by the goal shows «Objectiu assolit». A weekly plan names its weekday
+ * in plural (P-Q1); a monthly day is a number, and so is a day outside the weekdays.
  */
 export function autoContributionSubtitle(ac: AutoContribution): string {
-  if (ac.status !== 'active') return ac.pausedReason === 'goal_achieved' ? 'Objectiu assolit' : ''
   // A weekly plan reads «Els dimecres»; an unknown server value is not a weekday, so a
   // number outside 1–7 keeps «El dia 8» instead of «Els undefined».
   const weekday = ac.frequency === 'weekly' ? weekdayLabel(ac.day) : undefined
   const base = weekday === undefined ? `El dia ${ac.day}` : `Els ${weekday}`
+  if (ac.status !== 'active') {
+    if (ac.pausedReason === 'goal_achieved') return 'Objectiu assolit'
+    if (ac.pausedReason === 'user') return base
+    // A paused plan without a reason is a malformed server answer: no line.
+    return ''
+  }
   return ac.nextDate !== null ? `${base} · propera: ${formatDay(ac.nextDate)}` : base
+}
+
+/** Card badge for the schedule state (docs/api.md §19.1): both pause reasons read «Pausada». */
+export function autoContributionBadge(
+  ac: AutoContribution | null,
+): { label: 'Activa'; state: 'active' } | { label: 'Pausada'; state: 'paused' } | null {
+  if (ac === null) return null
+  return ac.status === 'active' ? { label: 'Activa', state: 'active' } : { label: 'Pausada', state: 'paused' }
+}
+
+/** Confirmation copy for deleting the plan (US-41 AC-5): the contributions already made stay. */
+export function autoContributionDeleteMessage(ac: AutoContribution, potName: string): string {
+  return `Ja no es faran més aportacions de ${formatCents(ac.amount)} a ${potName}. Les que ja s'han fet es queden.`
 }

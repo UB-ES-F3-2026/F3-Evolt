@@ -1,13 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
 import type { AutoContribution, Pot, PotMovement } from '@/models/pot'
-import { getAutoContribution, getPotMovements, getPots } from '@/services/pots/potsService'
+import {
+  deleteAutoContribution,
+  getAutoContribution,
+  getPotMovements,
+  getPots,
+  pauseAutoContribution,
+  resumeAutoContribution,
+} from '@/services/pots/potsService'
 import { usePotViewModel } from './usePotViewModel'
 
 vi.mock('@/services/pots/potsService', () => ({
   getPots: vi.fn(),
   getPotMovements: vi.fn(),
   getAutoContribution: vi.fn(),
+  pauseAutoContribution: vi.fn(),
+  resumeAutoContribution: vi.fn(),
+  deleteAutoContribution: vi.fn(),
 }))
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 18000, target: 100000, color: 'blue' }
@@ -24,14 +34,41 @@ const monthly25: AutoContribution = {
   pausedReason: null,
   nextDate: '2026-12-01T00:00:00+01:00',
 }
+/** The same plan stopped by the person (US-41 AC-2): a paused plan has no next date. */
+const pausedByUser: AutoContribution = {
+  ...monthly25,
+  status: 'paused',
+  pausedReason: 'user',
+  nextDate: null,
+}
+/** A plan the goal stopped (US-41 AC-3): it resumes exactly like one paused by the person. */
+const pausedByGoal: AutoContribution = {
+  ...monthly25,
+  status: 'paused',
+  pausedReason: 'goal_achieved',
+  nextDate: null,
+}
 
 beforeEach(() => {
   vi.mocked(getPots).mockReset()
   vi.mocked(getPotMovements).mockReset()
   vi.mocked(getAutoContribution).mockReset()
+  vi.mocked(pauseAutoContribution).mockReset()
+  vi.mocked(resumeAutoContribution).mockReset()
+  vi.mocked(deleteAutoContribution).mockReset()
   // A pot without a plan is the seeded default, so every test starts from «Encara no n'has programat cap.».
   vi.mocked(getAutoContribution).mockResolvedValue(null)
 })
+
+/** Loads the screen with the given plan on it, so the US-41 actions start from a real state. */
+async function loadedWithPlan(plan: AutoContribution) {
+  vi.mocked(getPots).mockResolvedValue([vacances])
+  vi.mocked(getPotMovements).mockResolvedValue([])
+  vi.mocked(getAutoContribution).mockResolvedValue(plan)
+  const viewModel = usePotViewModel('pot-01')
+  await viewModel.load()
+  return viewModel
+}
 
 describe('usePotViewModel', () => {
   it('starts loading, with the generic title', () => {
@@ -140,5 +177,136 @@ describe('usePotViewModel', () => {
 
     expect(viewModel.error.value).toBe(messageForCode('NETWORK_ERROR'))
     expect(viewModel.isLoading.value).toBe(false)
+  })
+
+  it('US-41 AC-2: «Pausar» sends the pause for the pot and paints the answer with nothing recomputed', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    vi.mocked(pauseAutoContribution).mockResolvedValue(pausedByUser)
+
+    await viewModel.toggleAutoContribution()
+
+    expect(vi.mocked(pauseAutoContribution)).toHaveBeenCalledWith('pot-01')
+    expect(vi.mocked(resumeAutoContribution)).not.toHaveBeenCalled()
+    // The whole plan is the API answer: paused, paused by the user and with no next date.
+    expect(viewModel.autoContribution.value).toEqual(pausedByUser)
+    expect(viewModel.actionError.value).toBeNull()
+    expect(viewModel.isActionPending.value).toBe(false)
+  })
+
+  it('US-41 AC-3: «Reprendre» sends the resume and paints the answer with its backend next date', async () => {
+    const viewModel = await loadedWithPlan(pausedByUser)
+    const resumed: AutoContribution = { ...monthly25, nextDate: '2027-01-01T00:00:00+01:00' }
+    vi.mocked(resumeAutoContribution).mockResolvedValue(resumed)
+
+    await viewModel.toggleAutoContribution()
+
+    expect(vi.mocked(resumeAutoContribution)).toHaveBeenCalledWith('pot-01')
+    expect(vi.mocked(pauseAutoContribution)).not.toHaveBeenCalled()
+    expect(viewModel.autoContribution.value).toEqual(resumed)
+    expect(viewModel.autoContribution.value?.status).toBe('active')
+    expect(viewModel.autoContribution.value?.nextDate).toBe('2027-01-01T00:00:00+01:00')
+    expect(viewModel.actionError.value).toBeNull()
+  })
+
+  it('US-41 AC-3: a plan paused by the goal resumes the same way', async () => {
+    const viewModel = await loadedWithPlan(pausedByGoal)
+    vi.mocked(resumeAutoContribution).mockResolvedValue(monthly25)
+
+    await viewModel.toggleAutoContribution()
+
+    expect(vi.mocked(resumeAutoContribution)).toHaveBeenCalledWith('pot-01')
+    expect(vi.mocked(pauseAutoContribution)).not.toHaveBeenCalled()
+    expect(viewModel.autoContribution.value).toEqual(monthly25)
+  })
+
+  it('US-41 AC-2: a second tap while the first one is in flight sends nothing', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    let resolvePause!: (plan: AutoContribution) => void
+    vi.mocked(pauseAutoContribution).mockReturnValue(
+      new Promise<AutoContribution>((resolve) => {
+        resolvePause = resolve
+      }),
+    )
+
+    // Nothing awaited between the taps: the first call already raised `isActionPending`
+    // synchronously, so the second one hits the guard. This proves the in-flight guard
+    // without depending on timers (same technique as useAutoContributionViewModel's test).
+    const first = viewModel.toggleAutoContribution()
+    const second = viewModel.toggleAutoContribution()
+
+    expect(viewModel.isActionPending.value).toBe(true)
+    expect(vi.mocked(pauseAutoContribution)).toHaveBeenCalledOnce()
+
+    resolvePause(pausedByUser)
+    await first
+    await second
+
+    expect(viewModel.isActionPending.value).toBe(false)
+    expect(vi.mocked(pauseAutoContribution)).toHaveBeenCalledOnce()
+    expect(viewModel.autoContribution.value).toEqual(pausedByUser)
+  })
+
+  it('US-41 AC-6: a pause the server rejects shows the generic error and leaves the plan untouched', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    vi.mocked(pauseAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
+
+    await viewModel.toggleAutoContribution()
+
+    expect(viewModel.actionError.value).toBe("S'ha produït un error inesperat. Torna-ho a provar més tard.")
+    expect(viewModel.autoContribution.value).toEqual(monthly25)
+    expect(viewModel.isActionPending.value).toBe(false)
+  })
+
+  it('US-41 AC-6: a pause without connection shows the network error and leaves the plan untouched', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    vi.mocked(pauseAutoContribution).mockRejectedValue({ code: 'NETWORK_ERROR', message: 'x' })
+
+    await viewModel.toggleAutoContribution()
+
+    expect(viewModel.actionError.value).toBe('No hi ha connexió amb el servidor. Torna-ho a provar.')
+    expect(viewModel.autoContribution.value).toEqual(monthly25)
+    expect(viewModel.isActionPending.value).toBe(false)
+  })
+
+  it('US-41 AC-5: confirming the delete removes the plan, closes the dialog and does not reload', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    vi.mocked(deleteAutoContribution).mockResolvedValue()
+
+    viewModel.askToDeleteAutoContribution()
+    expect(viewModel.isDeleteDialogOpen.value).toBe(true)
+
+    await viewModel.confirmDeleteAutoContribution()
+
+    expect(vi.mocked(deleteAutoContribution)).toHaveBeenCalledWith('pot-01')
+    expect(viewModel.autoContribution.value).toBeNull()
+    expect(viewModel.isDeleteDialogOpen.value).toBe(false)
+    expect(viewModel.isDeleting.value).toBe(false)
+    // Deleting the plan moves no money: the pot and its history are not fetched again.
+    expect(vi.mocked(getPots)).toHaveBeenCalledOnce()
+    expect(vi.mocked(getPotMovements)).toHaveBeenCalledOnce()
+  })
+
+  it('US-41 AC-5: cancelling the delete closes the dialog and sends nothing', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    viewModel.askToDeleteAutoContribution()
+
+    viewModel.keepAutoContribution()
+
+    expect(viewModel.isDeleteDialogOpen.value).toBe(false)
+    expect(vi.mocked(deleteAutoContribution)).not.toHaveBeenCalled()
+    expect(viewModel.autoContribution.value).toEqual(monthly25)
+  })
+
+  it('US-41 AC-5 and AC-6: a failed delete keeps the dialog open with the error and the plan untouched', async () => {
+    const viewModel = await loadedWithPlan(monthly25)
+    vi.mocked(deleteAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
+    viewModel.askToDeleteAutoContribution()
+
+    await viewModel.confirmDeleteAutoContribution()
+
+    expect(viewModel.isDeleteDialogOpen.value).toBe(true)
+    expect(viewModel.deleteError.value).toBe("S'ha produït un error inesperat. Torna-ho a provar més tard.")
+    expect(viewModel.autoContribution.value).toEqual(monthly25)
+    expect(viewModel.isDeleting.value).toBe(false)
   })
 })
