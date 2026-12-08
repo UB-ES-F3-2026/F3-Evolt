@@ -1,5 +1,4 @@
 import { computed, ref, watch } from 'vue'
-import { isApiError } from '@/models/apiError'
 import {
   budgetBarValueText,
   budgetBarWidth,
@@ -9,7 +8,7 @@ import {
   type BudgetLevel,
   type MonthBudgets,
 } from '@/models/budget'
-import { amountErrorMessage, messageForCode, toUserMessage } from '@/models/errorMessages'
+import { amountErrorMessage, dialogMessage, toUserMessage } from '@/models/errorMessages'
 import { centsToTypedEuros, eurosToCents } from '@/models/money'
 import { CATEGORY_LABELS, type MovementCategory } from '@/models/movementCategory'
 import { getBudgets, removeBudget, saveBudget } from '@/services/analysis/budgetsService'
@@ -126,8 +125,12 @@ export function useBudgetsViewModel(getMonth: () => string) {
     try {
       const answer = await getBudgets(requested)
       // The answer carries its month: one for a month the screen already left is stale,
-      // and painting it would show another month's budgets.
-      if (answer.month !== requested || getMonth() !== requested) return
+      // and painting it would show another month's budgets. The state is cleared too, so
+      // the month the screen left is never painted under the new month's header (S3).
+      if (answer.month !== requested || getMonth() !== requested) {
+        budgets.value = null
+        return
+      }
       budgets.value = answer
     } catch (failure) {
       if (getMonth() !== requested) return
@@ -169,7 +172,7 @@ export function useBudgetsViewModel(getMonth: () => string) {
     try {
       await action()
     } catch (failure) {
-      dialogError.value = dialogText(failure)
+      dialogError.value = dialogMessage(failure, DIALOG_OWN_CODES)
       return
     } finally {
       isSaving.value = false
@@ -255,13 +258,8 @@ export function useBudgetsViewModel(getMonth: () => string) {
 }
 
 /**
- * The text under the dialog buttons (§18.10): only the amount and the connection have
- * their own text; everything else, `VALIDATION_ERROR` included, is unexpected here.
- * Decided by `code`, never by the message the server sent.
+ * The codes of §18.10 with their own text under the dialog buttons: only the amount and
+ * the connection. Every other failure, `VALIDATION_ERROR` included, is unexpected here —
+ * `dialogMessage` decides from `code`, never from the message the server sent.
  */
-function dialogText(failure: unknown): string {
-  if (isApiError(failure) && (failure.code === 'INVALID_AMOUNT' || failure.code === 'NETWORK_ERROR')) {
-    return messageForCode(failure.code)
-  }
-  return messageForCode('INTERNAL_ERROR')
-}
+const DIALOG_OWN_CODES = ['INVALID_AMOUNT', 'NETWORK_ERROR'] as const

@@ -179,6 +179,33 @@ describe('useBudgetsViewModel (US-35)', () => {
     expect(viewModel.rows.value[0]).toMatchObject({ spentCents: 23810, amountCents: 28000 })
   })
 
+  it('Q7 · the busy gate: closing does nothing while a save runs and closes it once it answers', async () => {
+    let finishSave!: (saved: Budget) => void
+    vi.mocked(saveBudget).mockReturnValue(
+      new Promise<Budget>((resolve) => {
+        finishSave = resolve
+      }),
+    )
+    const { viewModel } = await loaded()
+    viewModel.openDialog('shopping')
+    viewModel.amount.value = '300,00'
+
+    const saving = viewModel.save()
+    expect(viewModel.isSaving.value).toBe(true)
+
+    viewModel.closeDialog()
+
+    // The write owns the dialog until it answers: nothing was closed or cleared.
+    expect(viewModel.isDialogOpen.value).toBe(true)
+    expect(viewModel.amount.value).toBe('300,00')
+
+    finishSave({ category: 'shopping', amount: 30000, spent: 0, percent: 0, level: 'normal' })
+    await saving
+
+    expect(viewModel.isSaving.value).toBe(false)
+    expect(viewModel.isDialogOpen.value).toBe(false)
+  })
+
   it('AC5 and AC11 · removing takes the budget away and the row goes back to «Afegir ›»', async () => {
     vi.mocked(removeBudget).mockResolvedValue(undefined)
     const { viewModel } = await loaded()
@@ -285,6 +312,38 @@ describe('useBudgetsViewModel (US-35)', () => {
     expect(viewModel.rows.value).toEqual([])
     expect(viewModel.error.value).toBeNull()
     expect(viewModel.isLoading.value).toBe(false)
+  })
+
+  it('S3 · a stale answer landing after the month changed clears the old month (S3)', async () => {
+    // Every read hangs until the test lands it, so the test owns the order of the lands.
+    const lands: ((answer: MonthBudgets) => void)[] = []
+    vi.mocked(getBudgets).mockImplementation(
+      () =>
+        new Promise<MonthBudgets>((resolve) => {
+          lands.push(resolve)
+        }),
+    )
+    const month = ref(current)
+    const viewModel = useBudgetsViewModel(() => month.value)
+
+    // The current month is painted first…
+    const first = viewModel.load()
+    lands[0](monthBudgets)
+    await first
+    expect(viewModel.rows.value).toHaveLength(6)
+
+    // …a second read of it is still on its way…
+    const slow = viewModel.load()
+    // …the screen moves to another month, which starts its own read…
+    month.value = previous
+    await vi.waitFor(() => expect(lands).toHaveLength(3))
+    // …and only now the answer of the month the screen left lands.
+    lands[1](monthBudgets)
+    await slow
+
+    // Nothing of the month the screen left stays under the new month's header (S3).
+    expect(viewModel.rows.value).toEqual([])
+    expect(viewModel.error.value).toBeNull()
   })
 
   it('F6 · the confirmation stays for a few seconds and then takes itself away', async () => {
