@@ -11,6 +11,14 @@ export type SessionEndReason = 'inactivity' | 'unauthenticated'
 
 let inactivityTimer: ReturnType<typeof setTimeout> | null = null
 let sessionEndedListener: ((reason: SessionEndReason) => void) | null = null
+/**
+ * Two notification channels: "closed" fires whenever the person left (logout, 401,
+ * inactivity) so viewmodels can wipe their module-level state before the next account
+ * sees it — nobody needs redirecting there. "ended" stays a single slot for the router
+ * (last registration wins, it must send the person to login). Viewmodels register their
+ * own listeners at module scope (viewmodel→service); the service never imports a viewmodel.
+ */
+const sessionClosedListeners: Array<() => void> = []
 
 export function getToken(): string | null {
   return sessionStorage.getItem(TOKEN_KEY)
@@ -36,10 +44,11 @@ export function touchSession(): void {
   inactivityTimer = setTimeout(() => endSession('inactivity'), INACTIVITY_MS)
 }
 
-/** The person left: no one needs to be told. */
+/** The person left: viewmodels hear about it to clear their state; no redirect needed. */
 export function closeSession(): void {
   stopInactivityTimer()
   sessionStorage.removeItem(TOKEN_KEY)
+  for (const listener of sessionClosedListeners) listener()
 }
 
 /** The session was lost without asking for it. */
@@ -51,6 +60,11 @@ export function endSession(reason: SessionEndReason): void {
 /** The router listens here, so that this layer does not need to know about screens. */
 export function onSessionEnded(listener: (reason: SessionEndReason) => void): void {
   sessionEndedListener = listener
+}
+
+/** Viewmodels register at module scope to wipe their state on closeSession (see above). */
+export function onSessionClosed(listener: () => void): void {
+  sessionClosedListeners.push(listener)
 }
 
 function stopInactivityTimer(): void {

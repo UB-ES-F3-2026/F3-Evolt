@@ -22,8 +22,7 @@ function setUp(overrides: Partial<CreatePotDependencies> = {}) {
   const dependencies = {
     createPot: vi.fn((_request: CreatePotRequest) => Promise.resolve(created)),
     goToPots: vi.fn(() => Promise.resolve()),
-    showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
-    showLevelUp: vi.fn((_answer: XpChanges) => undefined),
+    showXpAnswer: vi.fn((_answer: XpChanges) => undefined),
     ...overrides,
   }
   return { viewModel: useCreatePotViewModel(dependencies), dependencies }
@@ -106,21 +105,22 @@ describe('useCreatePotViewModel', () => {
     expect(dependencies.goToPots).toHaveBeenCalledOnce()
   })
 
-  it('XPP-01: shows the «Primera guardiola» notice once it has gone to the list', async () => {
+  it('XPP-01: forwards the «Primera guardiola» notice to showXpAnswer once it has gone to the list', async () => {
     const calls: string[] = []
     const { viewModel, dependencies } = setUp({
       goToPots: vi.fn(() => Promise.resolve(calls.push('goToPots'))),
-      showXpNotices: vi.fn(() => void calls.push('showXpNotices')),
+      showXpAnswer: vi.fn(() => void calls.push('showXpAnswer')),
     })
     await type(viewModel.name, 'Viatge')
 
     await viewModel.submit()
 
-    expect(dependencies.showXpNotices).toHaveBeenCalledWith([firstPotXp])
-    expect(calls).toEqual(['goToPots', 'showXpNotices'])
+    expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(created.xp)
+    expect(calls).toEqual(['goToPots', 'showXpAnswer'])
   })
 
-  it('US-24, criterion 4: queues the level-up celebration with the level and the total of the answer', async () => {
+  it('US-24, criterion 4: forwards a level-up answer to showXpAnswer with the level and the total of the answer', async () => {
     const leveled: PotCreated = {
       ...created,
       xp: { changes: [firstPotXp], total: 160, level: 2, levelUp: true },
@@ -130,10 +130,10 @@ describe('useCreatePotViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showLevelUp).toHaveBeenCalledWith(leveled.xp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveled.xp)
   })
 
-  it('XPP-01: a user who already had pots gets an empty list of notices', async () => {
+  it('XPP-01: a user who already had pots gets an empty answer', async () => {
     const { viewModel, dependencies } = setUp({
       createPot: vi.fn(() => Promise.resolve({ ...created, xp: { changes: [], total: 120, level: 2, levelUp: false } })),
     })
@@ -141,10 +141,10 @@ describe('useCreatePotViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showXpNotices).toHaveBeenCalledWith([])
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith({ changes: [], total: 120, level: 2, levelUp: false })
   })
 
-  it('XPP-01: shows no notice when creating the pot fails', async () => {
+  it('XPP-01: forwards no answer to showXpAnswer when creating the pot fails', async () => {
     const { viewModel, dependencies } = setUp({
       createPot: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })),
     })
@@ -152,7 +152,7 @@ describe('useCreatePotViewModel', () => {
 
     await viewModel.submit()
 
-    expect(dependencies.showXpNotices).not.toHaveBeenCalled()
+    expect(dependencies.showXpAnswer).not.toHaveBeenCalled()
   })
 
   it('creates a pot without target, with the default colour', async () => {

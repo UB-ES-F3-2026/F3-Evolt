@@ -2,16 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import type { XpChanges, XpEntry } from '@/models/xp'
+import { makeHome } from '@/mocks/fixtures'
 import { useHomeViewModel, type HomeDependencies } from './useHomeViewModel'
 
 const xp = { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 70, percentage: 53 }
-/** §20.8: the pending XP carries the total and the level of the current status. */
-const pendingXp: XpChanges = { changes: [], total: 180, level: 2, levelUp: false }
-const home: Home = {
+const home = makeHome({
   balance: 125050,
   totalSaved: 30000,
   xp,
-  pendingXp,
   lastMovements: [
     {
       id: 'mov-20',
@@ -23,13 +21,12 @@ const home: Home = {
       category: 'food',
     },
   ],
-}
+})
 
 function setUp(overrides: Partial<HomeDependencies> = {}) {
   const dependencies: HomeDependencies = {
     getHome: vi.fn(() => Promise.resolve(home)),
-    showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
-    showLevelUp: vi.fn((_answer: XpChanges) => undefined),
+    showXpAnswer: vi.fn((_answer: XpChanges) => undefined),
     ...overrides,
   }
   return { viewModel: useHomeViewModel(dependencies), dependencies }
@@ -72,12 +69,15 @@ describe('useHomeViewModel', () => {
   })
 
   it('shows the shared message for the error code when the summary cannot be loaded', async () => {
-    const { viewModel } = setUp({ getHome: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })) })
+    const { viewModel, dependencies } = setUp({
+      getHome: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })),
+    })
 
     await viewModel.load()
 
     expect(viewModel.error.value).toBe(messageForCode('NETWORK_ERROR'))
     expect(viewModel.isLoading.value).toBe(false)
+    expect(dependencies.showXpAnswer).not.toHaveBeenCalled()
   })
 
   it('clears the error when a later load works', async () => {
@@ -95,7 +95,7 @@ describe('useHomeViewModel', () => {
   })
 
   it('knows when there are no movements', async () => {
-    const empty: Home = { balance: 0, totalSaved: 0, lastMovements: [], xp, pendingXp }
+    const empty = makeHome()
     const { viewModel } = setUp({ getHome: vi.fn(() => Promise.resolve(empty)) })
 
     await viewModel.load()
@@ -103,7 +103,7 @@ describe('useHomeViewModel', () => {
     expect(viewModel.hasMovements.value).toBe(false)
   })
 
-  it('queues the pending budget XP as notices first and then the celebration (§20.8)', async () => {
+  it('the pending level-up answer reaches showXpAnswer once, whole (§20.8)', async () => {
     const budgetEntry: XpEntry = {
       id: 'xp-12',
       amount: 50,
@@ -119,20 +119,15 @@ describe('useHomeViewModel', () => {
 
     await viewModel.load()
 
-    expect(dependencies.showXpNotices).toHaveBeenCalledWith([budgetEntry])
-    expect(dependencies.showLevelUp).toHaveBeenCalledWith(leveledPending)
-    // Notices before the celebration: the celebration releases only once the queue is empty.
-    expect(vi.mocked(dependencies.showXpNotices).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(dependencies.showLevelUp).mock.invocationCallOrder[0],
-    )
+    expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveledPending)
   })
 
-  it('a pendingXp without changes still reaches both notices and celebration as a no-op answer', async () => {
+  it('a pendingXp without changes still reaches showXpAnswer as a no-op answer', async () => {
     const { viewModel, dependencies } = setUp()
 
     await viewModel.load()
 
-    expect(dependencies.showXpNotices).toHaveBeenCalledWith([])
-    expect(dependencies.showLevelUp).toHaveBeenCalledWith(home.pendingXp)
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(home.pendingXp)
   })
 })
