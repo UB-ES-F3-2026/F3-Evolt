@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { ScheduleAutoContributionRequest } from '@/models/pot'
 import { mockHome, mockMovements } from './index'
 import { madridDayKey, madridDaysAgoAt } from './madridTime'
 import {
@@ -466,10 +467,37 @@ describe('auto-contribution copies (docs/api.md §19, US-21)', () => {
   })
 })
 
-// US-41 (issue #301): the four actions on a plan. Stateful like the rest: pot-01 keeps the
-// monthly 2500 on the 1st, pot-02 the weekly 1000, pot-03 the monthly 1000 on the 15th and
-// pot-04 the monthly 500 scheduled above.
+/**
+ * US-41 (issue #301): the actions below read and change plans, so every test of them has to start
+ * from the same board instead of from whatever the test before it left behind (a shuffled file
+ * used to break them).
+ */
+function seedAllPlans(): void {
+  seedPlan('pot-01', { amount: 2500, frequency: 'monthly', day: 1 })
+  seedPlan('pot-02', { amount: 1000, frequency: 'weekly', day: 3 })
+  seedPlan('pot-03', { amount: 1000, frequency: 'monthly', day: 15 })
+  seedPlan('pot-04', { amount: 500, frequency: 'monthly', day: 5 })
+}
+
+/** Puts one plan back; a pot an earlier describe has not created yet has none to seed. */
+function seedPlan(potId: string, request: ScheduleAutoContributionRequest): void {
+  if (!mockPots().items.some((pot) => pot.id === potId)) return
+  resetPlan(potId)
+  mockScheduleAutoContribution(potId, request)
+}
+
+/** Removes the pot's plan if it has one: deleting a missing one is an error of its own (§19.5). */
+function resetPlan(potId: string): void {
+  try {
+    mockDeleteAutoContribution(potId)
+  } catch {
+    // No plan yet: there is nothing to remove before seeding one.
+  }
+}
+
 describe('mockPauseAutoContribution / mockResumeAutoContribution (docs/api.md §19.4, US-41)', () => {
+  beforeEach(seedAllPlans)
+
   it('asks for the pot first and then for its plan', () => {
     const { pot } = mockCreatePot({ name: 'Sense pla de pausa' })
 
@@ -499,8 +527,8 @@ describe('mockPauseAutoContribution / mockResumeAutoContribution (docs/api.md §
   })
 
   it('pausing a plan that is already paused changes nothing', () => {
-    const paused = mockGetAutoContribution('pot-01').autoContribution
-    expect(paused?.status).toBe('paused')
+    const paused = mockPauseAutoContribution('pot-01')
+    expect(paused.status).toBe('paused')
 
     expect(mockPauseAutoContribution('pot-01')).toEqual(paused)
     expect(mockGetAutoContribution('pot-01').autoContribution).toEqual(paused)
@@ -509,6 +537,7 @@ describe('mockPauseAutoContribution / mockResumeAutoContribution (docs/api.md §
   it('resumes a paused plan on the same first day from tomorrow a fresh schedule would pick', () => {
     const { pot } = mockCreatePot({ name: 'Referencia de represa' })
     const reference = mockScheduleAutoContribution(pot.id, { amount: 2500, frequency: 'monthly', day: 1 })
+    mockPauseAutoContribution('pot-01')
 
     const resumed = mockResumeAutoContribution('pot-01')
 
@@ -538,6 +567,8 @@ describe('mockPauseAutoContribution / mockResumeAutoContribution (docs/api.md §
 })
 
 describe('mockEditAutoContribution (docs/api.md §19.5, US-41)', () => {
+  beforeEach(seedAllPlans)
+
   it.each([
     // Steps 1 to 3 of §19.3 come first: body format, pot, amount.
     ['pot-99', {}, 'VALIDATION_ERROR'],
@@ -617,17 +648,20 @@ describe('mockDeleteAutoContribution (docs/api.md §19.5, US-41)', () => {
   })
 
   it('removes the plan, leaves the money alone and lets the pot schedule a new one', () => {
-    const money = { home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-04') }
-    expect(mockGetAutoContribution('pot-04').autoContribution).not.toBeNull()
+    // The test brings its own pot and plan, so it does not depend on what the tests above left.
+    const { pot } = mockCreatePot({ name: 'Per eliminar' })
+    mockScheduleAutoContribution(pot.id, { amount: 1200, frequency: 'monthly', day: 20 })
+    const money = { home: mockHome(), pots: mockPots(), history: mockPotMovements(pot.id) }
+    expect(mockGetAutoContribution(pot.id).autoContribution).not.toBeNull()
 
-    expect(mockDeleteAutoContribution('pot-04')).toBeUndefined()
+    expect(mockDeleteAutoContribution(pot.id)).toBeUndefined()
 
-    expect(mockGetAutoContribution('pot-04').autoContribution).toBeNull()
+    expect(mockGetAutoContribution(pot.id).autoContribution).toBeNull()
     // The contributions already made keep their movements, history entries and balances (§19.5).
-    expect({ home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-04') }).toEqual(money)
+    expect({ home: mockHome(), pots: mockPots(), history: mockPotMovements(pot.id) }).toEqual(money)
 
-    const rescheduled = mockScheduleAutoContribution('pot-04', { amount: 1200, frequency: 'weekly', day: 5 })
-    expect(mockGetAutoContribution('pot-04').autoContribution).toEqual(rescheduled)
+    const rescheduled = mockScheduleAutoContribution(pot.id, { amount: 1200, frequency: 'weekly', day: 5 })
+    expect(mockGetAutoContribution(pot.id).autoContribution).toEqual(rescheduled)
   })
 })
 
