@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  budgetAmountsText,
+  budgetBarValueText,
   budgetBarWidth,
   budgetSubLine,
   fromApiBudget,
@@ -88,17 +88,6 @@ describe('hasAmount', () => {
   })
 })
 
-describe('budgetAmountsText (AC1)', () => {
-  it('writes the spent and the budget with a single symbol', () => {
-    expect(plain(budgetAmountsText(budget()))).toBe('238,10 / 280,00 €')
-    expect(plain(budgetAmountsText(budget({ spent: 9630, amount: 8000 })))).toBe('96,30 / 80,00 €')
-  })
-
-  it('writes nothing without a budget', () => {
-    expect(budgetAmountsText(budget({ amount: null }))).toBe('')
-  })
-})
-
 describe('budgetBarWidth (AC2)', () => {
   it('uses the API percent', () => {
     expect(budgetBarWidth(budget())).toBe(85)
@@ -111,6 +100,21 @@ describe('budgetBarWidth (AC2)', () => {
 
   it('has no bar without a percent', () => {
     expect(budgetBarWidth(budget({ percent: null }))).toBe(0)
+  })
+})
+
+describe('budgetBarValueText (AC2)', () => {
+  it('reads the API percent as it is', () => {
+    expect(budgetBarValueText(budget({ level: 'normal' }))).toBe('85 %')
+    expect(budgetBarValueText(budget({ percent: 0 }))).toBe('0 %')
+  })
+
+  it('says «superat» instead of clamping the percent of an exceeded budget', () => {
+    expect(budgetBarValueText(budget({ percent: 120, level: 'exceeded' }))).toBe('120 % · superat')
+  })
+
+  it('has no text without a percent', () => {
+    expect(budgetBarValueText(budget({ percent: null, level: null }))).toBe('')
   })
 })
 

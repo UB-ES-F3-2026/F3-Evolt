@@ -8,8 +8,10 @@ const withBudget: BudgetRowData = {
   category: 'food',
   label: 'Menjar',
   hasBudget: true,
-  amountsText: '238,10 / 280,00 €',
+  spentCents: 23810,
+  amountCents: 28000,
   barWidth: 85,
+  barValueText: '85 %',
   level: 'warning',
   subPrefix: '85 % · et queden',
   subAmount: 4190,
@@ -19,8 +21,10 @@ const withoutBudget: BudgetRowData = {
   category: 'shopping',
   label: 'Compres',
   hasBudget: false,
-  amountsText: '',
+  spentCents: 0,
+  amountCents: 0,
   barWidth: 0,
+  barValueText: '',
   level: null,
   subPrefix: '',
   subAmount: 0,
@@ -39,6 +43,7 @@ describe('BudgetRow (US-35)', () => {
     expect(plain(row.text())).toContain('85 % · et queden 41,90 €')
     expect(row.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('85')
     expect(row.get('[role="progressbar"]').attributes('aria-label')).toBe('Pressupost de Menjar')
+    expect(row.get('[role="progressbar"]').attributes('aria-valuetext')).toBe('85 %')
     expect(row.get('.fill').attributes('style')).toContain('width: 85%')
     expect(row.get('.fill').classes()).toContain('warning')
   })
@@ -50,6 +55,7 @@ describe('BudgetRow (US-35)', () => {
           ...withBudget,
           label: 'Oci',
           barWidth: 100,
+          barValueText: '120 % · superat',
           level: 'exceeded',
           subPrefix: 'Has superat el pressupost en',
           subAmount: 1630,
@@ -59,6 +65,8 @@ describe('BudgetRow (US-35)', () => {
 
     expect(row.get('.fill').classes()).toContain('exceeded')
     expect(row.get('.fill').attributes('style')).toContain('width: 100%')
+    // The bar is full at 100, so the reader hears the real percent from `valueText`.
+    expect(row.get('[role="progressbar"]').attributes('aria-valuetext')).toBe('120 % · superat')
     expect(plain(row.text())).toContain('Has superat el pressupost en 16,30 €')
   })
 
@@ -83,6 +91,7 @@ describe('BudgetRow (US-35)', () => {
     expect(row.text()).not.toContain('238,10')
     expect(row.text()).not.toContain('41,90')
     expect(plain(row.text())).toContain('85 % · et queden')
-    expect(row.findAll('[aria-label="Import ocult"]')).toHaveLength(2)
+    // The pair (spent / budget) and what is left: three amounts, each masked on its own.
+    expect(row.findAll('[aria-label="Import ocult"]')).toHaveLength(3)
   })
 })

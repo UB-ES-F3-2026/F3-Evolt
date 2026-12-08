@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, reactive } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import BudgetDialog from '@/components/BudgetDialog.vue'
 import BudgetRow from '@/components/BudgetRow.vue'
@@ -30,33 +30,16 @@ const {
 } = useAnalysisViewModel()
 
 // The budgets card follows the month of the analysis (US-35): the getter is the one
-// the header changes, so both sections always show the same month.
-const {
-  isLoading: budgetsLoading,
-  error: budgetsError,
-  confirmation: budgetConfirmation,
-  editable: budgetEditable,
-  rows: budgetRows,
-  isDialogOpen: isBudgetDialogOpen,
-  dialogTitle: budgetDialogTitle,
-  dialogHasBudget: budgetDialogHasBudget,
-  amount: budgetAmount,
-  amountError: budgetAmountError,
-  canSave: budgetCanSave,
-  isSaving: budgetSaving,
-  dialogError: budgetDialogError,
-  load: loadBudgets,
-  openDialog: openBudgetDialog,
-  closeDialog: closeBudgetDialog,
-  save: saveBudget,
-  remove: removeBudget,
-} = useBudgetsViewModel(() => month.value)
+// the header changes, so both sections always show the same month. `reactive` keeps the
+// ViewModel whole under one name, so the template reads `budgets.rows` and
+// `budgets.amount` and its refs unwrap like the top-level bindings of the analysis.
+const budgets = reactive(useBudgetsViewModel(() => month.value))
 
 const { isHidden } = useBalanceVisibility()
 
 onMounted(() => {
   void load()
-  void loadBudgets()
+  void budgets.load()
 })
 </script>
 
@@ -121,19 +104,19 @@ onMounted(() => {
       <section class="card budgets">
         <h2 class="budgets-title">Pressupostos del mes</h2>
 
-        <LoadingIndicator v-if="budgetsLoading" inline />
-        <ErrorState v-else-if="budgetsError" :message="budgetsError" inline @retry="loadBudgets" />
+        <LoadingIndicator v-if="budgets.isLoading" inline />
+        <ErrorState v-else-if="budgets.error" :message="budgets.error" inline @retry="budgets.load" />
 
         <template v-else>
-          <p v-if="budgetConfirmation" class="confirmation" role="status">{{ budgetConfirmation }}</p>
+          <p v-if="budgets.confirmation" class="confirmation" role="status">{{ budgets.confirmation }}</p>
           <ul class="budget-list">
-            <li v-for="row in budgetRows" :key="row.category">
+            <li v-for="row in budgets.rows" :key="row.category">
               <!-- Only the current month can be changed (AC8): the previous ones paint the row only. -->
               <button
-                v-if="budgetEditable"
+                v-if="budgets.editable"
                 type="button"
                 class="budget-hit"
-                @click="openBudgetDialog(row.category)"
+                @click="budgets.openDialog(row.category)"
               >
                 <BudgetRow :row="row" :hidden="isHidden" show-add />
               </button>
@@ -146,17 +129,17 @@ onMounted(() => {
       </section>
 
       <BudgetDialog
-        v-if="isBudgetDialogOpen"
-        v-model="budgetAmount"
-        :title="budgetDialogTitle"
-        :has-budget="budgetDialogHasBudget"
-        :amount-error="budgetAmountError"
-        :can-save="budgetCanSave"
-        :busy="budgetSaving"
-        :error="budgetDialogError"
-        @save="saveBudget"
-        @remove="removeBudget"
-        @cancel="closeBudgetDialog"
+        v-if="budgets.isDialogOpen"
+        v-model="budgets.amount"
+        :title="budgets.dialogTitle"
+        :has-budget="budgets.dialogHasBudget"
+        :amount-error="budgets.amountError"
+        :can-save="budgets.canSave"
+        :busy="budgets.isSaving"
+        :error="budgets.dialogError"
+        @save="budgets.save"
+        @remove="budgets.remove"
+        @cancel="budgets.closeDialog"
       />
     </template>
   </AppShell>
@@ -177,6 +160,12 @@ onMounted(() => {
 }
 
 .arrow {
+  /* The glyph stays the same size, but the hit box is at least 24×24 (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
   padding: 0.25rem 0.5rem;
   border: none;
   background: none;

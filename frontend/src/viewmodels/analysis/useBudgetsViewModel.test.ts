@@ -37,10 +37,6 @@ beforeEach(() => {
   vi.mocked(removeBudget).mockReset()
 })
 
-function plain(text: string): string {
-  return text.replace(/[\u00a0\u202f]/g, ' ')
-}
-
 async function loaded(data: MonthBudgets = monthBudgets) {
   vi.mocked(getBudgets).mockResolvedValue(data)
   const month = ref(current)
@@ -69,18 +65,25 @@ describe('useBudgetsViewModel (US-35)', () => {
       'Oci',
       'Altres',
     ])
-    expect(plain(viewModel.rows.value[0].amountsText)).toBe('238,10 / 280,00 €')
     expect(viewModel.rows.value[0]).toEqual({
       category: 'food',
       label: 'Menjar',
       hasBudget: true,
-      amountsText: viewModel.rows.value[0].amountsText,
+      spentCents: 23810,
+      amountCents: 28000,
       barWidth: 85,
+      barValueText: '85 %',
       level: 'warning',
       subPrefix: '85 % · et queden',
       subAmount: 4190,
     })
-    expect(viewModel.rows.value[1]).toMatchObject({ hasBudget: false, amountsText: '', subPrefix: '' })
+    expect(viewModel.rows.value[1]).toMatchObject({
+      hasBudget: false,
+      spentCents: 0,
+      amountCents: 0,
+      barValueText: '',
+      subPrefix: '',
+    })
   })
 
   it('AC2 · takes the percent and the level from the API, and fills the bar when it is exceeded', async () => {
@@ -149,9 +152,11 @@ describe('useBudgetsViewModel (US-35)', () => {
     expect(saveBudget).toHaveBeenCalledWith('shopping', 30000)
     expect(viewModel.isDialogOpen.value).toBe(false)
     expect(viewModel.confirmation.value).toBe(BUDGET_SAVED)
-    expect(plain(viewModel.rows.value[2].amountsText)).toBe('0,00 / 300,00 €')
     expect(viewModel.rows.value[2]).toMatchObject({
       hasBudget: true,
+      spentCents: 0,
+      amountCents: 30000,
+      barValueText: '0 %',
       barWidth: 0,
       level: 'normal',
       subPrefix: '0 % · et queden',
@@ -169,7 +174,7 @@ describe('useBudgetsViewModel (US-35)', () => {
     expect(viewModel.isDialogOpen.value).toBe(false)
     expect(viewModel.amount.value).toBe('')
     expect(saveBudget).not.toHaveBeenCalled()
-    expect(plain(viewModel.rows.value[0].amountsText)).toBe('238,10 / 280,00 €')
+    expect(viewModel.rows.value[0]).toMatchObject({ spentCents: 23810, amountCents: 28000 })
   })
 
   it('AC5 and AC11 · removing takes the budget away and the row goes back to «Afegir ›»', async () => {
@@ -184,7 +189,9 @@ describe('useBudgetsViewModel (US-35)', () => {
     expect(viewModel.confirmation.value).toBe(BUDGET_REMOVED)
     expect(viewModel.rows.value[0]).toMatchObject({
       hasBudget: false,
-      amountsText: '',
+      spentCents: 0,
+      amountCents: 0,
+      barValueText: '',
       barWidth: 0,
       subPrefix: '',
     })
@@ -211,7 +218,7 @@ describe('useBudgetsViewModel (US-35)', () => {
 
     expect(viewModel.isDialogOpen.value).toBe(true)
     expect(viewModel.dialogError.value).toBe(messageForCode('INTERNAL_ERROR'))
-    expect(plain(viewModel.rows.value[0].amountsText)).toBe('238,10 / 280,00 €')
+    expect(viewModel.rows.value[0]).toMatchObject({ spentCents: 23810, amountCents: 28000 })
     expect(viewModel.confirmation.value).toBeNull()
   })
 
@@ -275,12 +282,5 @@ describe('useBudgetsViewModel (US-35)', () => {
 
     expect(viewModel.isDialogOpen.value).toBe(false)
     expect(viewModel.editable.value).toBe(false)
-  })
-
-  it('masks nothing by itself: the amounts travel as cents for the view to paint', async () => {
-    const { viewModel } = await loaded()
-
-    expect(plain(viewModel.rows.value[0].amountsText)).toBe('238,10 / 280,00 €')
-    expect(viewModel.rows.value[0].subAmount).toBe(4190)
   })
 })

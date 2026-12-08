@@ -22,10 +22,10 @@ withDefaults(
   <span class="budget-line">
     <span class="row-top">
       <span class="name">{{ row.label }}</span>
-      <template v-if="row.hasBudget">
-        <span v-if="hidden" class="amounts" role="img" aria-label="Import ocult">•••• / ••••</span>
-        <span v-else class="amounts">{{ row.amountsText }}</span>
-      </template>
+      <span v-if="row.hasBudget" class="amounts">
+        <MoneyAmount :cents="row.spentCents" :hidden="hidden" plain /> /
+        <MoneyAmount :cents="row.amountCents" :hidden="hidden" plain /> €
+      </span>
       <span v-else-if="showAdd" class="add">Afegir ›</span>
     </span>
 
@@ -34,6 +34,7 @@ withDefaults(
         :width="row.barWidth"
         :level="row.level"
         :label="`Pressupost de ${row.label}`"
+        :value-text="row.barValueText"
       />
       <span class="subline">
         {{ row.subPrefix }} <MoneyAmount :cents="row.subAmount" :hidden="hidden" />

@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { isApiError } from '@/models/apiError'
 import {
-  budgetAmountsText,
+  budgetBarValueText,
   budgetBarWidth,
   budgetSubLine,
   hasAmount,
@@ -22,10 +22,14 @@ export interface BudgetRow {
   category: MovementCategory
   label: string
   hasBudget: boolean
-  /** «238,10 / 280,00 €», empty without a budget. Only painted when the amounts are visible. */
-  amountsText: string
+  /** Integer cents spent this month; 0 without a budget. */
+  spentCents: number
+  /** Integer cents of the budget; 0 without a budget. */
+  amountCents: number
   /** Widest bar is 100: the API's percent, clamped because an exceeded bar is full. */
   barWidth: number
+  /** The API's percent unclamped, for `aria-valuetext` («85 %», «120 % · superat»). */
+  barValueText: string
   level: BudgetLevel | null
   /** «85 % · et queden» / «Has superat el pressupost en», empty without a budget. */
   subPrefix: string
@@ -66,8 +70,10 @@ export function useBudgetsViewModel(getMonth: () => string) {
         category: item.category,
         label: CATEGORY_LABELS[item.category],
         hasBudget: row,
-        amountsText: row ? budgetAmountsText(item) : '',
+        spentCents: row ? item.spent : 0,
+        amountCents: row ? item.amount ?? 0 : 0,
         barWidth: row ? budgetBarWidth(item) : 0,
+        barValueText: row ? budgetBarValueText(item) : '',
         level: row ? item.level : null,
         subPrefix: row ? subLine.prefix : '',
         subAmount: row ? subLine.amount : 0,

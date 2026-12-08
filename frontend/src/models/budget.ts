@@ -6,7 +6,6 @@
  * Amounts are integer cents until the screen paints them.
  */
 
-import { formatCents, formatCentsPlain } from './money'
 import { toCategory, type MovementCategory } from './movementCategory'
 
 const BUDGET_LEVELS = ['normal', 'warning', 'exceeded'] as const
@@ -98,16 +97,19 @@ export function hasAmount(budget: Budget): boolean {
   return budget.amount !== null && budget.percent !== null && budget.level !== null
 }
 
-/** «238,10 / 280,00 €», with the single symbol of the mockup. */
-export function budgetAmountsText(budget: Budget): string {
-  if (budget.amount === null) return ''
-  return `${formatCentsPlain(budget.spent)} / ${formatCents(budget.amount)}`
-}
-
 /** Width of the bar, 0–100: the API's percent, and a full bar once it is exceeded. */
 export function budgetBarWidth(budget: Budget): number {
   if (budget.percent === null) return 0
   return Math.min(100, Math.max(0, budget.percent))
+}
+
+/**
+ * The raw percent for a screen reader. `budgetBarWidth` clamps an exceeded bar to 100,
+ * so `aria-valuenow` alone would hide how far over the budget the month is.
+ */
+export function budgetBarValueText(budget: Budget): string {
+  if (budget.percent === null) return ''
+  return budget.level === 'exceeded' ? `${budget.percent} % · superat` : `${budget.percent} %`
 }
 
 /** The line under the bar, with its amount apart so the screen can mask it. */
