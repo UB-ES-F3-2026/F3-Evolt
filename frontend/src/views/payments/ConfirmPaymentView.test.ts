@@ -230,7 +230,7 @@ describe('US-28 — the back link of «Confirmar» (mockups US-28-confirmar-subc
     expect(back.attributes('href')).toBe('/pagaments/enviar?to=usr-02')
   })
 
-  it('without a recipient it keeps the AppShell default «← Inici» pointing at the recipients list', async () => {
+  it('without a recipient it reads «← Destinataris» and points at the recipients list', async () => {
     const router = makeRouter()
     await router.push('/pagaments/confirmar?amount=2000')
     await router.isReady()
@@ -238,7 +238,30 @@ describe('US-28 — the back link of «Confirmar» (mockups US-28-confirmar-subc
     await flushPromises()
 
     const back = view.get('.back')
-    expect(back.text()).toBe('← Inici')
+    expect(back.text()).toBe('← Destinataris')
     expect(back.attributes('href')).toBe('/pagaments')
+  })
+
+  it('a recipient with &, # and a space is encoded by vue-router and the link resolves back to «Enviar» with the same value', async () => {
+    const to = 'usr-0&1#2 3'
+    const router = makeRouter()
+    await router.push(`/pagaments/confirmar?to=${encodeURIComponent(to)}&amount=${AMOUNT_CENTS}`)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    const href = back.attributes('href') ?? ''
+    expect(back.text()).toBe('← Enviar')
+    // The literal vue-router writes for this location (pinned, not guessed).
+    expect(href).toBe('/pagaments/enviar?to=usr-0%261%232+3')
+    // No bare separator, fragment marker or raw space left in the value.
+    expect(href).not.toContain('&')
+    expect(href).not.toContain('#')
+    expect(href).not.toContain(' ')
+    // Following the link lands on «Enviar» with the original, decoded value.
+    await router.push(href)
+    expect(router.currentRoute.value.name).toBe('send-payment')
+    expect(router.currentRoute.value.query.to).toBe(to)
   })
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { Check } from '@lucide/vue'
+import type { RouteLocationRaw } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
@@ -19,9 +20,15 @@ const props = defineProps<{
 
 // The mockup (US-28-confirmar-subcompte) goes back to «Enviar» with the same
 // recipient; without one there is nothing to send again, so fall back to the
-// recipients list and let AppShell keep its default «← Inici» label.
-const backTo = computed(() => (props.to ? `/pagaments/enviar?to=${props.to}` : '/pagaments'))
-const backLabel = computed(() => (props.to ? '← Enviar' : undefined))
+// recipients list. Both links are addressed by named route, so vue-router
+// encodes the query (a `to` with &, # or a space survives the round trip)
+// instead of interpolating the raw value into a path. The label must name the
+// destination the link really goes to: AppShell's default «← Inici» would lie
+// about `/pagaments`, which is the recipients list.
+const backTo = computed<RouteLocationRaw>(() =>
+  props.to ? { name: 'send-payment', query: { to: props.to } } : { name: 'payments' },
+)
+const backLabel = computed(() => (props.to ? '← Enviar' : '← Destinataris'))
 
 const {
   recipient,
