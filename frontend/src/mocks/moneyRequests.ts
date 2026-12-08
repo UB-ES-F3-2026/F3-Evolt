@@ -17,7 +17,7 @@ import {
 import { mockError } from './index'
 import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
-import { mockSendTransfer } from './transfers'
+import { mockSendEuroTransfer } from './transfers'
 import { mockUser, mockUserIdByEmail } from './users'
 import { hasDemoData } from './seed'
 
@@ -210,21 +210,15 @@ export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): 
   if (toReceivedJson(request, now).status !== 'pending') {
     throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
   }
-  // §15.3 all-or-nothing: paying a request is a §13.4 euro send (no `currency`, no `source`) —
-  // the only mockSendTransfer branch that always records a movement. Checked against
-  // the arguments BEFORE any write, so a drifted call shape is rejected with nothing moved;
-  // a drift inside the euro branch itself is caught by the check below, after its write
-  // (accepted residual).
-  const euroSend = { toUserId: request.fromUserId, amount: request.amount, concept: request.concept } as const
-  if ('currency' in euroSend || 'source' in euroSend) {
-    throw mockError('INTERNAL_ERROR', 'Pagar una sol·licitud sempre mou els euros (§15.3).')
-  }
-  const { balance, movement } = mockSendTransfer(euroSend)
-  if (movement === null) {
-    // The null movement only exists on the subaccount path, which this flow never takes;
-    // reaching it means the mock contract has drifted from §15.3.
-    throw mockError('INTERNAL_ERROR', 'Pagar una sol·licitud sempre registra un moviment (§15.3).')
-  }
+  // §15.3 all-or-nothing: paying is the euro send of §13.4, and that send validates everything
+  // (recipient, self, amount, balance, daily limit) before writing anything. The request status
+  // is written last, only after the send has gone through, so a refused send leaves balance,
+  // movements, `sent` and the status untouched.
+  const { balance, movement } = mockSendEuroTransfer({
+    toUserId: request.fromUserId,
+    amount: request.amount,
+    concept: request.concept,
+  })
   request.savedStatus = 'paid'
   return { balance, movement, request: toReceivedJson(request, now) }
 }
