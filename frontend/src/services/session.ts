@@ -12,6 +12,14 @@ export type SessionEndReason = 'inactivity' | 'unauthenticated'
 let inactivityTimer: ReturnType<typeof setTimeout> | null = null
 let sessionEndedListener: ((reason: SessionEndReason) => void) | null = null
 /**
+ * How many sessions have closed here. An answer belongs to the session that asked
+ * for it: once the generation moves on (logout, 401, inactivity), an answer still
+ * travelling from the backend belongs to the previous account, and publishing it
+ * would re-queue their XP and celebration over the login screen — the race between
+ * an in-flight answer and the close.
+ */
+let generation = 0
+/**
  * Two notification channels: "closed" fires whenever the person left (logout, 401,
  * inactivity) so viewmodels can wipe their module-level state before the next account
  * sees it — nobody needs redirecting there. "ended" stays a single slot for the router
@@ -44,17 +52,40 @@ export function touchSession(): void {
   inactivityTimer = setTimeout(() => endSession('inactivity'), INACTIVITY_MS)
 }
 
-/** The person left: viewmodels hear about it to clear their state; no redirect needed. */
+/**
+ * The generation an action must remember *before* its first await: an answer that
+ * comes back after a close belongs to another session and has to be dropped.
+ */
+export function sessionGeneration(): number {
+  return generation
+}
+
+/**
+ * The person left: viewmodels hear about it to clear their state; no redirect needed.
+ * Every listener runs, even a broken one: a notification must never be able to skip
+ * the clearing of the others or the redirect of `endSession`.
+ */
 export function closeSession(): void {
   stopInactivityTimer()
   sessionStorage.removeItem(TOKEN_KEY)
-  for (const listener of sessionClosedListeners) listener()
+  generation += 1
+  for (const listener of sessionClosedListeners) {
+    try {
+      listener()
+    } catch {
+      // Ignored on purpose: there is nobody here who could fix that listener.
+    }
+  }
 }
 
 /** The session was lost without asking for it. */
 export function endSession(reason: SessionEndReason): void {
-  closeSession()
-  sessionEndedListener?.(reason)
+  try {
+    closeSession()
+  } finally {
+    // The redirect to the login happens whatever the closed listeners did above.
+    sessionEndedListener?.(reason)
+  }
 }
 
 /** The router listens here, so that this layer does not need to know about screens. */
@@ -62,9 +93,17 @@ export function onSessionEnded(listener: (reason: SessionEndReason) => void): vo
   sessionEndedListener = listener
 }
 
-/** Viewmodels register at module scope to wipe their state on closeSession (see above). */
-export function onSessionClosed(listener: () => void): void {
+/**
+ * Viewmodels register at module scope to wipe their state on closeSession (see above).
+ * The returned function removes that one registration, so a test — or a module that
+ * goes away under HMR — can leave without the list growing forever.
+ */
+export function onSessionClosed(listener: () => void): () => void {
   sessionClosedListeners.push(listener)
+  return () => {
+    const index = sessionClosedListeners.indexOf(listener)
+    if (index !== -1) sessionClosedListeners.splice(index, 1)
+  }
 }
 
 function stopInactivityTimer(): void {
