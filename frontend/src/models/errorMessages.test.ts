@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isApiError } from './apiError'
-import { AMOUNT_FORMAT_MESSAGE, amountErrorMessage, messageForCode, toUserMessage } from './errorMessages'
+import { AMOUNT_FORMAT_MESSAGE, amountErrorMessage, dialogMessage, messageForCode, toUserMessage } from './errorMessages'
 import type { ApiErrorCode } from './apiError'
 
 describe('amountErrorMessage (US-18 and US-35)', () => {
@@ -96,5 +96,66 @@ describe('toUserMessage', () => {
     expect(toUserMessage(new Error('boom'))).toMatch(/error inesperat/)
     expect(toUserMessage({ detail: 'Not Found' })).toMatch(/error inesperat/)
     expect(toUserMessage(undefined)).toMatch(/error inesperat/)
+  })
+})
+
+describe('dialogMessage (docs/api.md §18.10)', () => {
+  // The exact formulas the two dialogs had inline before the rule gained one owner here
+  // (Q10): the extraction must change no text, so every kind of failure is checked against
+  // both originals, byte for byte.
+  const budgetsDialogOriginal = (failure: unknown): string => {
+    if (isApiError(failure) && (failure.code === 'INVALID_AMOUNT' || failure.code === 'NETWORK_ERROR')) {
+      return messageForCode(failure.code)
+    }
+    return messageForCode('INTERNAL_ERROR')
+  }
+  const categoryDialogOriginal = (failure: unknown): string => {
+    if (isApiError(failure) && failure.code === 'NETWORK_ERROR') return toUserMessage(failure)
+    return messageForCode('INTERNAL_ERROR')
+  }
+
+  const BUDGETS_OWN = ['INVALID_AMOUNT', 'NETWORK_ERROR'] as const
+  const CATEGORY_OWN = ['NETWORK_ERROR'] as const
+
+  const failures: [string, unknown][] = [
+    ['its own amount code', { code: 'INVALID_AMOUNT', message: 'x' }],
+    ['its own connection code', { code: 'NETWORK_ERROR', message: 'x' }],
+    ['a connection code carrying details', { code: 'NETWORK_ERROR', message: 'x', details: { remainingToday: 1000 } }],
+    ['another contract code', { code: 'VALIDATION_ERROR', message: 'Text intern' }],
+    ['the generic code', { code: 'INTERNAL_ERROR', message: 'x' }],
+    ['the code of another screen', { code: 'MOVEMENT_NOT_FOUND', message: 'x' }],
+    ['the code details can change', { code: 'DAILY_LIMIT_EXCEEDED', message: 'x', details: { remainingToday: 1000 } }],
+    ['an unknown code', { code: 'NOT_A_CONTRACT_CODE', message: 'x' }],
+    ['an object without a message', { code: 'VALIDATION_ERROR' }],
+    ['a thrown Error', new Error('boom')],
+    ['nothing at all', undefined],
+    ['null', null],
+  ]
+
+  it.each(failures)('reads %s exactly as both dialogs did inline', (_, failure) => {
+    expect(dialogMessage(failure, BUDGETS_OWN)).toBe(budgetsDialogOriginal(failure))
+    expect(dialogMessage(failure, CATEGORY_OWN)).toBe(categoryDialogOriginal(failure))
+  })
+
+  it('gives each dialog its own codes and nothing else', () => {
+    expect(dialogMessage({ code: 'INVALID_AMOUNT', message: 'x' }, BUDGETS_OWN)).toBe(
+      "L'import ha de ser més gran que 0.",
+    )
+    expect(dialogMessage({ code: 'NETWORK_ERROR', message: 'x' }, BUDGETS_OWN)).toBe(
+      'No hi ha connexió amb el servidor. Torna-ho a provar.',
+    )
+    // The category dialog has no amount of its own: it reads as an unexpected error.
+    expect(dialogMessage({ code: 'INVALID_AMOUNT', message: 'x' }, CATEGORY_OWN)).toBe(
+      messageForCode('INTERNAL_ERROR'),
+    )
+    expect(dialogMessage({ code: 'VALIDATION_ERROR', message: 'Text intern' }, BUDGETS_OWN)).toBe(
+      messageForCode('INTERNAL_ERROR'),
+    )
+  })
+
+  it('never shows the text the backend sent', () => {
+    expect(dialogMessage({ code: 'INVALID_AMOUNT', message: 'Text intern del servidor' }, BUDGETS_OWN)).not.toContain(
+      'Text intern del servidor',
+    )
   })
 })

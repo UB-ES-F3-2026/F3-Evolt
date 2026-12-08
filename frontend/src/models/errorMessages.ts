@@ -76,6 +76,19 @@ export function toUserMessage(failure: unknown): string {
   return isApiError(failure) ? messageForCode(failure.code, failure.details) : MESSAGES.INTERNAL_ERROR
 }
 
+/**
+ * The text under the buttons of a save dialog (docs/api.md §18.10): each dialog passes the
+ * few codes with its own text (`ownCodes`); every other failure — `VALIDATION_ERROR`
+ * included — reads as an unexpected error, so the screen never distinguishes codes it
+ * cannot act on. Decided by `code`, never by the message the server sent.
+ */
+export function dialogMessage(failure: unknown, ownCodes: readonly ApiErrorCode[]): string {
+  if (isApiError(failure) && ownCodes.includes(failure.code)) {
+    return messageForCode(failure.code, failure.details)
+  }
+  return messageForCode('INTERNAL_ERROR')
+}
+
 /** An amount typed in euros that is not a number with at most 2 decimals (top-up, pot target). */
 export const AMOUNT_FORMAT_MESSAGE = 'Escriu un import en euros, amb 2 decimals com a màxim.'
 
