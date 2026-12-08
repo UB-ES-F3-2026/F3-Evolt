@@ -30,7 +30,11 @@ describe('ConfirmDialog', () => {
   })
 
   it('Esc and a click on the backdrop cancel a question', async () => {
-    const dialog = mount(ConfirmDialog, { props: { title: 'Segur?', confirmLabel: 'Sí', cancelLabel: 'No' } })
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Segur?', confirmLabel: 'Sí', cancelLabel: 'No' },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
     await dialog.get('.backdrop').trigger('click')
@@ -39,29 +43,45 @@ describe('ConfirmDialog', () => {
 
     expect(dialog.emitted('cancel')).toHaveLength(2)
     expect(dialog.emitted('confirm')).toBeUndefined()
+    dialog.unmount()
   })
 
-  it('a notice has a single button, and every way out confirms it', async () => {
-    const dialog = mount(ConfirmDialog, { props: { title: 'Atenció', confirmLabel: "D'acord" } })
+  it('a notice has a single button: Esc cancels it and a click outside delivers it', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Atenció', confirmLabel: "D'acord" },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(dialog.findAll('button').map((button) => button.text())).toEqual(["D'acord"])
     expect(dialog.find('[role="dialog"]').attributes('aria-describedby')).toBeUndefined()
+    // Esc is always the way out, never a confirmation: it never carries the notice out for you.
     await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
     await dialog.get('.backdrop').trigger('click')
 
-    expect(dialog.emitted('confirm')).toHaveLength(2)
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+    expect(dialog.emitted('confirm')).toHaveLength(1)
+    dialog.unmount()
   })
 
-  it('while busy both buttons are disabled and nothing closes it', async () => {
+  it('while busy both buttons are disabled, nothing closes it and Tab cannot leave it', async () => {
     const dialog = mount(ConfirmDialog, {
       props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar', busy: true },
+      attachTo: document.body,
     })
+    await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(dialog.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
     await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
     await dialog.get('.backdrop').trigger('click')
 
     expect(dialog.emitted('cancel')).toBeUndefined()
+    expect(dialog.emitted('confirm')).toBeUndefined()
+
+    // Every control is disabled, so the focus parks on the window instead of escaping to the page.
+    await dialog.get('.dialog').trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(dialog.get('.dialog').element)
+    dialog.unmount()
   })
 
   it('moves the focus to the confirm button when it opens', async () => {
@@ -73,6 +93,35 @@ describe('ConfirmDialog', () => {
 
     expect(document.activeElement).toBe(dialog.get('.confirm').element)
     dialog.unmount()
+  })
+
+  it('opens a destructive question on «Cancel·lar», never on «Eliminar» (ux F2)', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Eliminar?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar', danger: true },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(document.activeElement).toBe(dialog.get('.cancel').element)
+    dialog.unmount()
+  })
+
+  it('returns the focus to the control that opened it when it closes (ux F1 / Q15)', async () => {
+    const opener = document.createElement('button')
+    document.body.appendChild(opener)
+    opener.focus()
+
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Segur?', confirmLabel: 'Sí', cancelLabel: 'No' },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(document.activeElement).toBe(dialog.get('.confirm').element)
+
+    dialog.unmount()
+
+    expect(document.activeElement).toBe(opener)
+    opener.remove()
   })
 
   it('Tab wraps from the last control to the first and back, inside the window', async () => {

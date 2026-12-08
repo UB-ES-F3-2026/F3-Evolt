@@ -3,15 +3,15 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 
 // Modal window over the screen (US-26: the two windows of «Eliminar subcompte").
 // Without `cancelLabel` it is a notice with a single button; with it, a question
-// whose confirm button is red when `danger`. Esc and a click on the backdrop
-// cancel, like the cancel button (or close the notice).
+// whose confirm button is red when `danger`. Esc is always the way out and never confirms,
+// and a click on the backdrop cancels a question or closes a notice.
 const props = withDefaults(
   defineProps<{
     title: string
     /** Optional line under the title. */
     message?: string
     confirmLabel: string
-    /** Without it there is only one button, and every way out emits `confirm`. */
+    /** Without it there is only one button, and a click outside carries it out. */
     cancelLabel?: string
     /** Red confirm button, for an action that cannot be undone. */
     danger?: boolean
@@ -25,22 +25,46 @@ const props = withDefaults(
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
-const confirmButton = ref<HTMLButtonElement | null>(null)
-const backdrop = ref<HTMLElement | null>(null)
-const dialog = ref<HTMLElement | null>(null)
+/** Every control the keyboard could reach inside the window, before the busy call disables them. */
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 
+const dialog = ref<HTMLElement | null>(null)
+const confirmButton = ref<HTMLButtonElement | null>(null)
+const cancelButton = ref<HTMLButtonElement | null>(null)
+// The control that opened the window: the focus goes back to it once the window closes (ux F1).
+const opener = ref<HTMLElement | null>(null)
+
+/** A click outside delivers a notice and cancels a question; while busy nothing closes it. */
 function dismiss(): void {
   if (props.busy) return
   if (props.cancelLabel === undefined) emit('confirm')
   else emit('cancel')
 }
 
+/** Esc is always the way out, never the way in: it cancels, even in a single-button notice. */
+function cancelFromKeyboard(): void {
+  if (props.busy) return
+  emit('cancel')
+}
+
+function focusableControls(): HTMLElement[] {
+  if (dialog.value === null) return []
+  return Array.from(dialog.value.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (control) => !control.hasAttribute('disabled'),
+  )
+}
+
 /** Tab and Shift+Tab wrap inside the window, so the focus never reaches the page behind it. */
 function trapTab(event: KeyboardEvent): void {
   if (event.key !== 'Tab' || dialog.value === null) return
-  const controls = Array.from(dialog.value.querySelectorAll<HTMLButtonElement>('button:not([disabled])'))
-  // No focusable control left (every button busy): let the browser move the focus.
-  if (controls.length === 0) return
+  const controls = focusableControls()
+  if (controls.length === 0) {
+    // Every control is disabled (the action is in flight): the focus parks on the window itself
+    // instead of leaving it, because the page behind it is not answering right now.
+    event.preventDefault()
+    dialog.value.focus()
+    return
+  }
   const active = document.activeElement
   const isInside = active instanceof Node && dialog.value.contains(active)
   if (event.shiftKey && (!isInside || active === controls[0])) {
@@ -52,33 +76,52 @@ function trapTab(event: KeyboardEvent): void {
   }
 }
 
-// Esc works wherever the focus is: the backdrop cancels while the focus is inside the
-// window, and this document listener catches the focus that escaped it.
+/**
+ * A window behind another one must not take its keys, and a keyboard on the page behind this one
+ * still belongs to it while it is the only window open.
+ */
+function isKeyboardOwner(): boolean {
+  const active = document.activeElement
+  if (active instanceof Node && dialog.value !== null && dialog.value.contains(active)) return true
+  return document.querySelectorAll('[role="dialog"]').length <= 1
+}
+
+// One owner for the keyboard: there is no second Esc handler on the backdrop, so a key can never
+// be handled twice, and no handler here can ever confirm by accident.
 function onDocumentKeydown(event: KeyboardEvent): void {
+  if (!isKeyboardOwner()) return
   if (event.key === 'Escape') {
-    const target = event.target
-    if (target instanceof Node && backdrop.value !== null && backdrop.value.contains(target)) return
-    dismiss()
+    cancelFromKeyboard()
     return
   }
   trapTab(event)
 }
 
-// The focus goes into the window, so the keyboard (and a screen reader) starts there.
 onMounted(async () => {
+  const active = document.activeElement
+  // The page itself is not a control: there is nothing to go back to from a fresh screen.
+  opener.value = active instanceof HTMLElement && active !== document.body ? active : null
   document.addEventListener('keydown', onDocumentKeydown)
   await nextTick()
-  confirmButton.value?.focus()
+  // A destructive question opens on the safe way out; any other window on its main action.
+  const first = props.danger ? (cancelButton.value ?? confirmButton.value) : confirmButton.value
+  first?.focus()
 })
 
-onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
+onUnmounted(() => {
+  document.removeEventListener('keydown', onDocumentKeydown)
+  // The screen behind must not lose its place: a delete that takes the opener away has no focus
+  // to return to, and the screen that opened the window moves it itself (PotView, ux F1).
+  if (opener.value !== null && document.contains(opener.value)) opener.value.focus()
+})
 </script>
 
 <template>
-  <div ref="backdrop" class="backdrop" @click.self="dismiss" @keydown.esc="dismiss">
+  <div class="backdrop" @click.self="dismiss">
     <div
       ref="dialog"
       class="dialog"
+      tabindex="-1"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -87,7 +130,14 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
       <h2 id="confirm-dialog-title" class="title" :class="{ centered: cancelLabel === undefined }">{{ title }}</h2>
       <p v-if="message" id="confirm-dialog-message" class="message">{{ message }}</p>
       <div class="buttons">
-        <button v-if="cancelLabel !== undefined" type="button" class="cancel" :disabled="busy" @click="emit('cancel')">
+        <button
+          v-if="cancelLabel !== undefined"
+          ref="cancelButton"
+          type="button"
+          class="cancel"
+          :disabled="busy"
+          @click="emit('cancel')"
+        >
           {{ cancelLabel }}
         </button>
         <button
@@ -130,6 +180,12 @@ onUnmounted(() => document.removeEventListener('keydown', onDocumentKeydown))
   padding: 1.5rem;
   border-radius: calc(var(--radius) * 1.5);
   background: var(--color-surface);
+}
+
+/* Busy, Tab parks the focus on the window itself: it keeps a visible ring, just a tidier one. */
+.dialog:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .title {
