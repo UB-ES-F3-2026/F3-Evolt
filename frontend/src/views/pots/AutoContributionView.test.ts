@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { flushPromises, mount, RouterLinkStub, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useRoute } from 'vue-router'
+import { reactive } from 'vue'
 import { messageForCode } from '@/models/errorMessages'
 import type { AutoContribution, Pot } from '@/models/pot'
 import {
@@ -14,15 +14,21 @@ import AutoContributionView from './AutoContributionView.vue'
 
 // The view is thin over useAutoContributionViewModel, so the services and the router it talks
 // to are mocked and the real viewmodel runs: mount triggers `load` onMounted (US-21).
-vi.mock('@/services/pots/potsService', () => ({ getPots: vi.fn(), scheduleAutoContribution: vi.fn(), getAutoContribution: vi.fn(), editAutoContribution: vi.fn() }))
+vi.mock('@/services/pots/potsService', () => ({
+  getPots: vi.fn(),
+  scheduleAutoContribution: vi.fn(),
+  getAutoContribution: vi.fn(),
+  editAutoContribution: vi.fn(),
+}))
 
 const router = { replace: vi.fn(() => Promise.resolve()) }
 // The viewmodel's default dependencies go back to the pot after the confirmation (AUP-05).
-// The view reads the ?mode=edit query through `useRoute`; the default here is create mode.
+// A reactive `query`, like the real router's, so the view can follow `?mode=edit` while mounted.
+const route = reactive<{ query: Record<string, string> }>({ query: {} })
 vi.mock('vue-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vue-router')>()),
   useRouter: () => router,
-  useRoute: vi.fn(() => ({ query: {} })),
+  useRoute: () => route,
 }))
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
@@ -48,9 +54,9 @@ beforeEach(() => {
   setRouteQuery({})
 })
 
-/** The view decides create or edit once, from the query it reads at setup. */
+/** The route the screen reads: an empty query is create mode, `{ mode: 'edit' }` is «Editar». */
 function setRouteQuery(query: Record<string, string>): void {
-  vi.mocked(useRoute).mockReturnValue({ query } as unknown as ReturnType<typeof useRoute>)
+  route.query = query
 }
 
 async function mountView(): Promise<VueWrapper> {
@@ -243,6 +249,28 @@ describe('AutoContributionView', () => {
     await vi.advanceTimersByTimeAsync(1500)
 
     expect(router.replace).toHaveBeenCalledWith({ name: 'pot', params: { potId: 'pot-01' } })
+  })
+
+  it('follows ?mode=edit while it is mounted and reopens the form for the other job (Q9)', async () => {
+    vi.mocked(getAutoContribution).mockResolvedValue(scheduled)
+    const screen = await mountView()
+    expect(submitButton(screen).text()).toBe('Programar')
+
+    // Following the «Editar» link of the card swaps the query without leaving the screen.
+    setRouteQuery({ mode: 'edit' })
+    await flushPromises()
+
+    expect(submitButton(screen).text()).toBe('Desar')
+    expect((screen.find('#auto-amount').element as HTMLInputElement).value).toBe('25,00')
+    expect((screen.find('#auto-day').element as HTMLSelectElement).value).toBe('1')
+
+    // And back: the form drops the plan it was editing instead of saving over it.
+    setRouteQuery({})
+    await flushPromises()
+
+    expect(submitButton(screen).text()).toBe('Programar')
+    expect((screen.find('#auto-amount').element as HTMLInputElement).value).toBe('')
+    expect(submitButton(screen).attributes('disabled')).toBeDefined()
   })
 
   it('editing a plan that no longer exists shows the generic §19.9 text (US-41, AC-4)', async () => {

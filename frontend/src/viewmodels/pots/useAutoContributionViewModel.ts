@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { messageForCode, toUserMessage } from '@/models/errorMessages'
 import { eurosToCents, typedCents } from '@/models/money'
@@ -32,7 +32,16 @@ export interface AutoContributionDependencies {
     request: ScheduleAutoContributionRequest,
   ) => Promise<AutoContribution>
   goToPot: () => Promise<unknown>
-  pause: (ms: number) => Promise<void>
+  /** Holds the confirmation on screen before going back; not to be confused with pausing a plan. */
+  wait: (ms: number) => Promise<void>
+}
+
+/** How the form opens and where it reads and saves, so the screen never passes bare positions. */
+export interface AutoContributionOptions {
+  /** US-21 schedules a new plan; US-41 «Editar» prefills and saves the one the pot already has. */
+  mode?: 'create' | 'edit'
+  /** Test seam: the real screen uses the pots service and the router. */
+  dependencies?: AutoContributionDependencies
 }
 
 /**
@@ -43,9 +52,12 @@ export interface AutoContributionDependencies {
  */
 export function useAutoContributionViewModel(
   potId: string,
-  dependencies: AutoContributionDependencies = defaultDependencies(potId),
-  mode: 'create' | 'edit' = 'create',
+  options: AutoContributionOptions = {},
 ) {
+  const dependencies = options.dependencies ?? defaultDependencies(potId)
+  // A ref, not a constant: the `?mode=edit` query is part of the address and can change
+  // while the screen stays mounted, so the form must be able to switch jobs (US-41).
+  const mode = ref<'create' | 'edit'>(options.mode ?? 'create')
   const pot = ref<Pot | null>(null)
   const isLoading = ref(true)
   const loadError = ref<string | null>(null)
@@ -61,9 +73,12 @@ export function useAutoContributionViewModel(
 
   // The header is fixed; the pot name belongs to the back link.
   const title = computed(() => 'Aportació automàtica')
-  const isEditing = mode === 'edit'
+  const isEditing = computed(() => mode.value === 'edit')
   // Same form, two jobs: US-21 schedules a new plan, US-41 saves an existing one.
-  const submitLabel = computed(() => (isEditing ? 'Desar' : 'Programar'))
+  const submitLabel = computed(() => (isEditing.value ? 'Desar' : 'Programar'))
+  // The button while the request flies, in the words of the job it is doing.
+  const submittingLabel = computed(() => (isEditing.value ? 'Desant…' : 'Enviant…'))
+  const buttonLabel = computed(() => (isSubmitting.value ? submittingLabel.value : submitLabel.value))
   const cents = computed(() => eurosToCents(amount.value))
 
   // `limit: null`: scheduling checks no balance and has no maximum (docs/api.md §19.3).
@@ -80,9 +95,15 @@ export function useAutoContributionViewModel(
   )
 
   // A monthly day 15 would become a meaningless weekly day, so the chosen day is dropped.
-  watch(frequency, () => {
-    day.value = null
-  })
+  // `flush: 'sync'` so the prefill of «Editar» can set frequency and day back-to-back: with the
+  // default flush the reset would land after the prefill and eat the saved day (US-41, AC-4).
+  watch(
+    frequency,
+    () => {
+      day.value = null
+    },
+    { flush: 'sync' },
+  )
 
   // A new amount makes the previous answer from the backend stale.
   watch(amount, () => {
@@ -97,7 +118,7 @@ export function useAutoContributionViewModel(
       pot.value = pots.find((candidate) => candidate.id === potId) ?? null
       if (pot.value === null) {
         loadError.value = messageForCode('POT_NOT_FOUND')
-      } else if (isEditing) {
+      } else if (isEditing.value) {
         await prefillPlan()
       }
     } catch (failure) {
@@ -118,10 +139,25 @@ export function useAutoContributionViewModel(
       return
     }
     amount.value = typedCents(plan.amount)
+    // Frequency and day travel together: the sync watcher above already ran when the frequency
+    // changes, so the day written right after it is the plan's and never gets wiped.
     frequency.value = plan.frequency
-    // The frequency reset must not eat the day we just prefilled: set it after the watcher flushes.
-    await nextTick()
     day.value = plan.day
+  }
+
+  /**
+   * The form serves two jobs and `?mode=edit` can change without leaving the screen (US-41),
+   * so switching job discards what was typed and opens the form again for the new one.
+   */
+  async function setMode(next: 'create' | 'edit'): Promise<void> {
+    if (next === mode.value) return
+    mode.value = next
+    amount.value = ''
+    frequency.value = 'monthly'
+    day.value = null
+    submitError.value = null
+    confirmation.value = null
+    await load()
   }
 
   async function submit(): Promise<boolean> {
@@ -130,21 +166,19 @@ export function useAutoContributionViewModel(
     }
     isSubmitting.value = true
     submitError.value = null
+    // Schedule (§19.3) and edit (§19.5) take the same body, so it is built once.
+    const request: ScheduleAutoContributionRequest = {
+      amount: cents.value,
+      frequency: frequency.value,
+      day: day.value,
+    }
 
     try {
-      if (isEditing) {
-        await dependencies.editAutoContribution(potId, {
-          amount: cents.value,
-          frequency: frequency.value,
-          day: day.value,
-        })
+      if (isEditing.value) {
+        await dependencies.editAutoContribution(potId, request)
         confirmation.value = 'Aportació automàtica actualitzada.'
       } else {
-        await dependencies.scheduleAutoContribution(potId, {
-          amount: cents.value,
-          frequency: frequency.value,
-          day: day.value,
-        })
+        await dependencies.scheduleAutoContribution(potId, request)
         confirmation.value = 'Aportació automàtica programada.'
       }
     } catch (failure) {
@@ -155,7 +189,7 @@ export function useAutoContributionViewModel(
     }
 
     // The button stays disabled while the confirmation is on screen.
-    await dependencies.pause(CONFIRMATION_MS)
+    await dependencies.wait(CONFIRMATION_MS)
     isSubmitting.value = false
     await dependencies.goToPot()
     return true
@@ -166,6 +200,8 @@ export function useAutoContributionViewModel(
     title,
     isEditing,
     submitLabel,
+    submittingLabel,
+    buttonLabel,
     isLoading,
     loadError,
     amount,
@@ -177,6 +213,7 @@ export function useAutoContributionViewModel(
     confirmation,
     canSubmit,
     load,
+    setMode,
     submit,
   }
 }
@@ -190,6 +227,6 @@ function defaultDependencies(potId: string): AutoContributionDependencies {
     editAutoContribution,
     // Replace: going back from the pot must not reopen a form that was already sent.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),
-    pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   }
 }

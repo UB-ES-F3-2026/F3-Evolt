@@ -5,6 +5,7 @@ import {
   DEFAULT_POT_COLOR,
   autoContributionBadge,
   autoContributionDeleteMessage,
+  autoContributionFrequencyLabel,
   autoContributionSubtitle,
   fromApiAutoContribution,
   fromApiPot,
@@ -207,6 +208,13 @@ describe('autoContributionSubtitle', () => {
     const ac = autoContribution({ status: 'paused', pausedReason: 'goal_achieved', nextDate: null })
 
     expect(autoContributionSubtitle(ac)).toBe('Objectiu assolit')
+  })
+})
+
+describe('autoContributionFrequencyLabel', () => {
+  it('names each cadence of the contract once, for the card and the form (Q8)', () => {
+    expect(autoContributionFrequencyLabel('weekly')).toBe('Cada setmana')
+    expect(autoContributionFrequencyLabel('monthly')).toBe('Cada mes')
   })
 })
 

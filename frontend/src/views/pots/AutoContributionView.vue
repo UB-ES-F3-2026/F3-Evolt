@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleCheck } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
-import { WEEKDAY_LABELS, type AutoContributionFrequency } from '@/models/pot'
+import {
+  WEEKDAY_LABELS,
+  autoContributionFrequencyLabel,
+  type AutoContributionFrequency,
+} from '@/models/pot'
 import { useAutoContributionViewModel } from '@/viewmodels/pots/useAutoContributionViewModel'
 
 const props = defineProps<{ potId: string }>()
 
-// The same screen serves create and edit (US-41): edit arrives through the ?mode=edit
-// query, and any other value stays in create mode.
+// The same screen serves create and edit (US-41): edit arrives through the ?mode=edit query,
+// and any other value stays in create mode. A computed: the query is part of the address, so
+// following a link to the other mode must not leave the screen painting the old job (sec S3).
 const route = useRoute()
-const mode = route.query.mode === 'edit' ? 'edit' : 'create'
+const mode = computed<'create' | 'edit'>(() => (route.query.mode === 'edit' ? 'edit' : 'create'))
 
 // The ViewModel checks the amount while it is typed, so `amountError` is already there
 // before submitting. A server answer (`submitError`) goes under the button and leaves the
@@ -31,16 +36,20 @@ const {
   submitError,
   confirmation,
   canSubmit,
-  submitLabel,
+  buttonLabel,
   load,
+  setMode,
   submit,
-} = useAutoContributionViewModel(props.potId, undefined, mode)
+} = useAutoContributionViewModel(props.potId, { mode: mode.value })
 
-// The two frequencies of the contract (docs/api.md §19.1), in the order the mockup draws them.
-const frequencyOptions: { value: AutoContributionFrequency; label: string }[] = [
-  { value: 'weekly', label: 'Cada setmana' },
-  { value: 'monthly', label: 'Cada mes' },
-]
+// Switching the address reopens the form for the job the new mode asks for.
+watch(mode, (next) => setMode(next))
+
+// The two frequencies of the contract (docs/api.md §19.1), in the order the mockup draws them;
+// the wording itself comes from the model, so the card and the form never drift apart.
+const frequencyOptions: { value: AutoContributionFrequency; label: string }[] = (
+  ['weekly', 'monthly'] as const
+).map((value) => ({ value, label: autoContributionFrequencyLabel(value) }))
 
 // This screen's first question is the amount: open the keyboard as soon as the field exists.
 const amountInput = useTemplateRef<HTMLInputElement>('amountInput')
@@ -123,7 +132,7 @@ onMounted(load)
       <p class="hint">{{ frequency === 'monthly' ? 'Del 1 al 28.' : 'De dilluns a diumenge.' }}</p>
 
       <button type="submit" class="button" :disabled="!canSubmit">
-        {{ isSubmitting ? 'Enviant…' : submitLabel }}
+        {{ buttonLabel }}
       </button>
       <p v-if="submitError" class="error submit-error" role="alert">{{ submitError }}</p>
       <router-link :to="{ name: 'pot', params: { potId } }" class="cancel">Cancel·lar</router-link>

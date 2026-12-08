@@ -133,6 +133,14 @@ export type Withdrawal = Contribution
 /** How often a pot is topped up automatically: «Cada setmana» / «Cada mes» (docs/api.md §19.1). */
 export type AutoContributionFrequency = 'weekly' | 'monthly'
 
+/**
+ * The one place that words a cadence: the card reads it mid-sentence («25,00 € cada mes»),
+ * the edit form as a chip label («Cada mes»), so both import it instead of writing it again.
+ */
+export function autoContributionFrequencyLabel(frequency: AutoContributionFrequency): 'Cada setmana' | 'Cada mes' {
+  return frequency === 'weekly' ? 'Cada setmana' : 'Cada mes'
+}
+
 /** Whether the schedule is running or stopped (docs/api.md §19.1). */
 export type AutoContributionStatus = 'active' | 'paused'
 

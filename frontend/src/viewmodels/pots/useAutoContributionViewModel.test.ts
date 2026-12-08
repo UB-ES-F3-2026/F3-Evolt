@@ -33,14 +33,14 @@ function makeDependencies(
       (_potId: string, _request: ScheduleAutoContributionRequest) => Promise.resolve(scheduled),
     ),
     goToPot: vi.fn(() => Promise.resolve()),
-    pause: vi.fn(() => Promise.resolve()),
+    wait: vi.fn(() => Promise.resolve()),
     ...overrides,
   }
 }
 
 function setUp(overrides: Partial<AutoContributionDependencies> = {}) {
   const dependencies = makeDependencies(overrides)
-  return { viewModel: useAutoContributionViewModel('pot-01', dependencies), dependencies }
+  return { viewModel: useAutoContributionViewModel('pot-01', { dependencies }), dependencies }
 }
 
 /** US-41 «Editar»: the same form opened on the plan the pot already has. */
@@ -49,7 +49,10 @@ function setUpEditing(overrides: Partial<AutoContributionDependencies> = {}) {
     getAutoContribution: vi.fn((_potId: string) => Promise.resolve(scheduled)),
     ...overrides,
   })
-  return { viewModel: useAutoContributionViewModel('pot-01', dependencies, 'edit'), dependencies }
+  return {
+    viewModel: useAutoContributionViewModel('pot-01', { mode: 'edit', dependencies }),
+    dependencies,
+  }
 }
 
 async function type(field: { value: string }, text: string): Promise<void> {
@@ -144,7 +147,7 @@ describe('useAutoContributionViewModel', () => {
       frequency: 'monthly',
       day: 1,
     })
-    expect(dependencies.pause).toHaveBeenCalledWith(1500)
+    expect(dependencies.wait).toHaveBeenCalledWith(1500)
     expect(dependencies.goToPot).toHaveBeenCalledOnce()
     expect(viewModel.confirmation.value).toBe('Aportació automàtica programada.')
     expect(viewModel.isSubmitting.value).toBe(false)
@@ -238,12 +241,14 @@ describe('useAutoContributionViewModel', () => {
     expect(viewModel.amount.value).toBe('25,00')
     expect(viewModel.frequency.value).toBe('monthly')
     expect(viewModel.day.value).toBe(1)
-    expect(viewModel.isEditing).toBe(true)
+    expect(viewModel.isEditing.value).toBe(true)
     expect(viewModel.submitLabel.value).toBe('Desar')
     expect(viewModel.loadError.value).toBeNull()
   })
 
   it('keeps a prefilled weekly day 3, which the frequency reset would otherwise wipe (US-41, AC-4)', async () => {
+    // The prefill writes the frequency (which clears the day) and the day back-to-back, with no
+    // tick in between: the sync watcher has already run, so what lands last is the plan's day.
     const weeklyPlan: AutoContribution = {
       ...scheduled,
       frequency: 'weekly',
@@ -259,6 +264,10 @@ describe('useAutoContributionViewModel', () => {
     expect(viewModel.frequency.value).toBe('weekly')
     expect(viewModel.day.value).toBe(3)
     expect(viewModel.canSubmit.value).toBe(true)
+
+    // Still there after every queued effect has run: nothing wipes it a tick later.
+    await nextTick()
+    expect(viewModel.day.value).toBe(3)
   })
 
   it('shows the generic error and an empty form when the pot has no plan to edit (US-41, AC-4)', async () => {
@@ -290,7 +299,7 @@ describe('useAutoContributionViewModel', () => {
     })
     expect(dependencies.scheduleAutoContribution).not.toHaveBeenCalled()
     expect(viewModel.confirmation.value).toBe('Aportació automàtica actualitzada.')
-    expect(dependencies.pause).toHaveBeenCalledWith(1500)
+    expect(dependencies.wait).toHaveBeenCalledWith(1500)
     expect(dependencies.goToPot).toHaveBeenCalledOnce()
     expect(viewModel.isSubmitting.value).toBe(false)
   })
@@ -309,8 +318,49 @@ describe('useAutoContributionViewModel', () => {
     expect(viewModel.confirmation.value).toBeNull()
     expect(viewModel.amount.value).toBe('40')
     expect(viewModel.day.value).toBe(1)
-    expect(dependencies.pause).not.toHaveBeenCalled()
+    expect(dependencies.wait).not.toHaveBeenCalled()
     expect(dependencies.goToPot).not.toHaveBeenCalled()
+  })
+
+  it('names the in-flight button after the job in hand: «Enviant…» to schedule, «Desant…» to save (Q9)', async () => {
+    const { viewModel: creating } = setUp()
+    await creating.load()
+    await type(creating.amount, '25')
+    await chooseDay(creating.day, 1)
+    expect(creating.buttonLabel.value).toBe('Programar')
+
+    const { viewModel: editing } = setUpEditing()
+    await editing.load()
+    await type(editing.amount, '40')
+    expect(editing.buttonLabel.value).toBe('Desar')
+
+    // While the request flies the button says what it is doing, in the words of its job.
+    const inFlight = editing.submit()
+    expect(editing.submittingLabel.value).toBe('Desant…')
+    expect(editing.buttonLabel.value).toBe('Desant…')
+    await inFlight
+  })
+
+  it('switching to edit reopens the form on the saved plan, and back to create empties it (Q9)', async () => {
+    const { viewModel, dependencies } = setUp({
+      getAutoContribution: vi.fn((_potId: string) => Promise.resolve(scheduled)),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+    await chooseDay(viewModel.day, 7)
+
+    await viewModel.setMode('edit')
+
+    expect(viewModel.isEditing.value).toBe(true)
+    expect(viewModel.amount.value).toBe('25,00')
+    expect(viewModel.day.value).toBe(1)
+
+    await viewModel.setMode('create')
+
+    expect(viewModel.isEditing.value).toBe(false)
+    expect(viewModel.amount.value).toBe('')
+    expect(viewModel.day.value).toBeNull()
+    expect(dependencies.getAutoContribution).toHaveBeenCalledTimes(1)
   })
 
   it('stays in create mode with «Programar» unless it is told to edit (US-41, AC-4 regression guard)', async () => {
@@ -318,7 +368,7 @@ describe('useAutoContributionViewModel', () => {
 
     await viewModel.load()
 
-    expect(viewModel.isEditing).toBe(false)
+    expect(viewModel.isEditing.value).toBe(false)
     expect(viewModel.submitLabel.value).toBe('Programar')
     expect(viewModel.amount.value).toBe('')
     expect(dependencies.getAutoContribution).not.toHaveBeenCalled()
