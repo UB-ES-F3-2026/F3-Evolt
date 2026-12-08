@@ -6,6 +6,8 @@
  * - `changes` come in the order they happened: the contribution before its «objectiu assolit».
  * - The level, the missing XP and the percentage come from the server (§20.2): the
  *   frontend paints them and never computes them.
+ * - The answer is read defensively: an absent or non-array field never throws, and no
+ *   number reaches the screens as `NaN`. (A broken element *inside* a list can still.)
  */
 
 export type XpEntryType = 'gain' | 'loss'
@@ -59,10 +61,42 @@ export interface XpChangesJson {
   levelUp: boolean
 }
 
+/** The number inside a JSON value, or null when there is none: `NaN`/Infinity are none. */
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  // A numeric string («10») is still a number; a blank string is not one.
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+/** Integer the screens can paint: truncated, or `fallback` when the answer has no usable number. */
+function toFiniteInt(value: unknown, fallback: number): number {
+  const numeric = toFiniteNumber(value)
+  return numeric === null ? fallback : Math.trunc(numeric)
+}
+
+/**
+ * The nullable numbers of the level (docs/api.md §20.2): they are `null` at the maximum
+ * level, so an absent or broken one stays `null` — never `0`.
+ */
+function toFiniteIntOrNull(value: unknown): number | null {
+  const numeric = toFiniteNumber(value)
+  return numeric === null ? null : Math.trunc(numeric)
+}
+
+/** The bar is 0–100 whatever the answer says, so a bad percentage cannot paint outside the track. */
+function clampPercentage(value: unknown): number {
+  return Math.min(100, Math.max(0, toFiniteInt(value, 0)))
+}
+
 export function fromApiXpEntry(json: XpEntryJson): XpEntry {
   return {
     id: json.id,
-    amount: json.amount,
+    // A broken amount would paint «NaN XP» in the history and in the notice.
+    amount: toFiniteInt(json.amount, 0),
     type: json.type,
     reason: json.reason,
     concept: json.concept,
@@ -70,34 +104,44 @@ export function fromApiXpEntry(json: XpEntryJson): XpEntry {
   }
 }
 
-export function fromApiXpHistory(json: XpHistoryJson): XpEntry[] {
-  return json.items.map(fromApiXpEntry)
+// The wire can lie (older backend, half-written answer), so each parser accepts
+// a partial answer and answers with a usable default instead of throwing.
+export function fromApiXpHistory(json: Partial<XpHistoryJson> | null | undefined): XpEntry[] {
+  const source: Partial<XpHistoryJson> = json ?? {}
+  return Array.isArray(source.items) ? source.items.map(fromApiXpEntry) : []
 }
 
-export function fromApiXpStatus(json: XpStatusJson): XpStatus {
+export function fromApiXpStatus(json: Partial<XpStatusJson> | null | undefined): XpStatus {
+  const source: Partial<XpStatusJson> = json ?? {}
   return {
-    total: json.total,
-    level: json.level,
-    nextLevel: json.nextLevel,
-    nextLevelXp: json.nextLevelXp,
-    remainingXp: json.remainingXp,
-    percentage: json.percentage,
+    total: toFiniteInt(source.total, 0),
+    level: toFiniteInt(source.level, 0),
+    nextLevel: toFiniteIntOrNull(source.nextLevel),
+    nextLevelXp: toFiniteIntOrNull(source.nextLevelXp),
+    remainingXp: toFiniteIntOrNull(source.remainingXp),
+    percentage: clampPercentage(source.percentage),
   }
 }
 
-export function fromApiXpChanges(json: XpChangesJson): XpChanges {
+export function fromApiXpChanges(json: Partial<XpChangesJson> | null | undefined): XpChanges {
+  const source: Partial<XpChangesJson> = json ?? {}
   return {
-    changes: json.changes.map(fromApiXpEntry),
-    total: json.total,
-    level: json.level,
-    levelUp: json.levelUp,
+    changes: Array.isArray(source.changes) ? source.changes.map(fromApiXpEntry) : [],
+    total: toFiniteInt(source.total, 0),
+    level: toFiniteInt(source.level, 0),
+    // An answer without `levelUp` (older backend) means no level up.
+    levelUp: source.levelUp === true,
   }
+}
+
+/** The sign of an XP amount: «+», or «−» (U+2212, never a hyphen) for a loss. Shared by the notices and XpAmount. */
+export function xpSign(type: XpEntryType): '+' | '−' {
+  return type === 'loss' ? '−' : '+'
 }
 
 /** «+10 XP · Aportació a Vacances», or «−10 XP · …» for a loss (U+2212, not a hyphen). */
 export function xpNoticeText(entry: XpEntry): string {
-  const sign = entry.type === 'loss' ? '−' : '+'
   // The goal notice never names the pot (US-23, mockup `US-23-objectiu-assolit`).
   const reason = entry.reason === 'goal_achieved' ? 'Objectiu assolit' : entry.concept
-  return `${sign}${entry.amount} XP · ${reason}`
+  return `${xpSign(entry.type)}${entry.amount} XP · ${reason}`
 }

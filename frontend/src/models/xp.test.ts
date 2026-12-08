@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   fromApiXpChanges,
+  fromApiXpEntry,
   fromApiXpHistory,
   fromApiXpStatus,
   xpNoticeText,
+  xpSign,
+  type XpChangesJson,
   type XpEntry,
   type XpEntryJson,
   type XpHistoryJson,
@@ -39,6 +42,21 @@ describe('fromApiXpChanges', () => {
       levelUp: false,
     })
   })
+
+  it('an older backend without the `changes` key answers an empty list instead of throwing', () => {
+    expect(fromApiXpChanges({ total: 120, level: 2 })).toEqual({
+      changes: [],
+      total: 120,
+      level: 2,
+      levelUp: false,
+    })
+  })
+
+  it('a `changes` that is not a list does not throw either', () => {
+    const json = { changes: null, total: 120, level: 2, levelUp: false } as unknown as XpChangesJson
+
+    expect(fromApiXpChanges(json).changes).toEqual([])
+  })
 })
 
 describe('fromApiXpStatus', () => {
@@ -53,6 +71,39 @@ describe('fromApiXpStatus', () => {
 
     expect(fromApiXpStatus(json)).toEqual(json)
   })
+
+  it('never paints NaN: a missing or broken number falls back, a numeric string is accepted', () => {
+    const json = {
+      total: NaN,
+      level: undefined,
+      nextLevel: '3',
+      nextLevelXp: '250',
+      remainingXp: NaN,
+      percentage: NaN,
+    } as unknown as XpStatusJson
+
+    expect(fromApiXpStatus(json)).toEqual({
+      total: 0,
+      level: 0,
+      nextLevel: 3,
+      nextLevelXp: 250,
+      remainingXp: null,
+      percentage: 0,
+    })
+  })
+
+  it('keeps the nullable level fields null when the answer omits them (never 0)', () => {
+    const result = fromApiXpStatus({ total: 180, level: 2, percentage: 53 })
+
+    expect(result.nextLevel).toBeNull()
+    expect(result.nextLevelXp).toBeNull()
+    expect(result.remainingXp).toBeNull()
+  })
+
+  it('clamps the percentage to the 0–100 of the bar', () => {
+    expect(fromApiXpStatus({ percentage: -20 }).percentage).toBe(0)
+    expect(fromApiXpStatus({ percentage: 150 }).percentage).toBe(100)
+  })
 })
 
 describe('fromApiXpHistory', () => {
@@ -65,6 +116,32 @@ describe('fromApiXpHistory', () => {
 
   it('accepts an empty history', () => {
     expect(fromApiXpHistory({ items: [] })).toEqual([])
+  })
+
+  it('an older backend without `items` answers an empty history instead of throwing', () => {
+    expect(fromApiXpHistory({})).toEqual([])
+    expect(fromApiXpHistory(null)).toEqual([])
+  })
+})
+
+describe('fromApiXpEntry', () => {
+  it('a broken amount never reaches the screen as NaN', () => {
+    const broken = { ...contribution, amount: NaN }
+
+    expect(fromApiXpEntry(broken).amount).toBe(0)
+  })
+
+  it('accepts a numeric string amount, so it never becomes NaN', () => {
+    const numericString = { ...contribution, amount: '10' } as unknown as XpEntryJson
+
+    expect(fromApiXpEntry(numericString).amount).toBe(10)
+  })
+})
+
+describe('xpSign', () => {
+  it('a gain is «+» and a loss «−» (U+2212): the sign the notices and the history share', () => {
+    expect(xpSign('gain')).toBe('+')
+    expect(xpSign('loss')).toBe('−')
   })
 })
 
