@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import {
+  AUTO_CONTRIBUTION_NONE_TEXT,
   autoContributionBadge,
   autoContributionFrequencyLabel,
   autoContributionSubtitle,
@@ -26,6 +27,30 @@ const props = withDefaults(
 // One `toggle`, not a `pause` and a `resume`: the badge already knows which way the plan goes,
 // so the card never works the state out a second time.
 const emit = defineEmits<{ toggle: []; delete: [] }>()
+
+// «Pausar» / «Reprendre» disables the very button it was pressed on, and the browser drops the
+// focus to the body with it. Once the action answers, the keyboard goes back to that control,
+// now relabelled, instead of leaving a keyboard user stranded mid-task (ux F1).
+const toggleButton = useTemplateRef<HTMLButtonElement>('toggleButton')
+const returnFocusToToggle = ref(false)
+
+function onToggle(): void {
+  // Only a toggle takes its control away for a moment; a delete unmounts the whole card and
+  // the screen moves the focus itself (PotView).
+  returnFocusToToggle.value = true
+  emit('toggle')
+}
+
+watch(
+  () => props.busy,
+  (busy) => {
+    if (busy || !returnFocusToToggle.value) return
+    returnFocusToToggle.value = false
+    // Post-flush: the button is enabled again by then, and a disabled one takes no focus.
+    toggleButton.value?.focus()
+  },
+  { flush: 'post' },
+)
 
 /** «Activa» while the plan runs, «Pausada» for either pause reason (models/pot.ts). */
 const badge = computed(() => autoContributionBadge(props.autoContribution))
@@ -56,7 +81,7 @@ const frequencyPhrase = computed(() =>
       <span>Aportació automàtica</span>
       <span class="chevron" aria-hidden="true">›</span>
     </div>
-    <span class="muted small">Encara no n'has programat cap.</span>
+    <span class="muted small">{{ AUTO_CONTRIBUTION_NONE_TEXT }}</span>
   </router-link>
 
   <section v-else class="card auto-card">
@@ -70,14 +95,16 @@ const frequencyPhrase = computed(() =>
     </div>
 
     <div class="actions">
-      <button type="button" class="action" :disabled="busy" @click="emit('toggle')">
+      <button ref="toggleButton" type="button" class="action" :disabled="busy" @click="onToggle">
         {{ badge?.state === 'active' ? 'Pausar' : 'Reprendre' }}
       </button>
+      <!-- While the card waits, «Editar» is a real disabled button: out of the pointer and the
+           tab order, and a screen reader cannot activate it either (aria-disabled does not stop
+           browse mode, ux F2). -->
+      <button v-if="busy" type="button" class="action" disabled>Editar</button>
       <router-link
+        v-else
         class="action"
-        :class="{ disabled: busy }"
-        :aria-disabled="busy ? 'true' : undefined"
-        :tabindex="busy ? -1 : undefined"
         :to="{ name: 'auto-contribution', params: { potId }, query: { mode: 'edit' } }"
       >
         Editar
@@ -211,13 +238,6 @@ const frequencyPhrase = computed(() =>
 .action:disabled {
   color: var(--color-muted);
   cursor: default;
-}
-
-/* The edit link while busy, declared last for the same reason: out of the pointer
-   and the tab order, like the disabled buttons next to it. */
-.action.disabled {
-  pointer-events: none;
-  color: var(--color-muted);
 }
 
 .action-error {

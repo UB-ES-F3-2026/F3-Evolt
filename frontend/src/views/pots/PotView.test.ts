@@ -284,18 +284,22 @@ describe('PotView', () => {
 
     const card = wrapper.find('.auto-card')
     expect(card.findAll('button.action').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
-    const edit = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')
-    // The edit link is not a button: it leaves the pointer and the tab order instead.
-    expect(edit?.attributes('aria-disabled')).toBe('true')
-    expect(edit?.attributes('tabindex')).toBe('-1')
+    // «Editar» is a real disabled button while the card waits: a link with aria-disabled could
+    // still be activated from a screen reader's browse mode (ux F2).
+    expect(card.findAll('button.action').map((button) => button.text())).toEqual(['Pausar', 'Editar', 'Eliminar'])
+    expect(wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')).toBeUndefined()
 
     answer({ ...monthly, status: 'paused', pausedReason: 'user', nextDate: null })
     await flushPromises()
 
     expect(card.findAll('button.action').every((button) => button.attributes('disabled') === undefined)).toBe(true)
-    expect(edit?.attributes('aria-disabled')).toBeUndefined()
     // The card paints what the server answered, and it is usable again.
-    expect(card.findAll('button.action')[0].text()).toBe('Reprendre')
+    expect(card.findAll('button.action').map((button) => button.text())).toEqual(['Reprendre', 'Eliminar'])
+    expect(wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')?.props('to')).toEqual({
+      name: 'auto-contribution',
+      params: { potId: 'pot-01' },
+      query: { mode: 'edit' },
+    })
     wrapper.unmount()
   })
 
@@ -314,11 +318,40 @@ describe('PotView', () => {
 
     const card = wrapper.find('.auto-card')
     expect(card.findAll('button.action').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
-    const edit = wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')
-    expect(edit?.attributes('aria-disabled')).toBe('true')
+    expect(wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Editar')).toBeUndefined()
 
     answer()
     await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('ux F1: after a pause the focus goes back to the control that ran it, now «Reprendre»', async () => {
+    let answer!: (plan: AutoContribution) => void
+    vi.mocked(pauseAutoContribution).mockReturnValue(
+      new Promise<AutoContribution>((resolve) => {
+        answer = resolve
+      }),
+    )
+    const wrapper = await mountView(vacances, monthly, true)
+
+    const toggle = wrapper.find('.auto-card button.action')
+    ;(toggle.element as HTMLElement).focus()
+    await toggle.trigger('click')
+
+    // A browser drops the focus of a control that becomes disabled: the page takes it.
+    const behind = document.createElement('button')
+    document.body.appendChild(behind)
+    behind.focus()
+    expect(document.activeElement).toBe(behind)
+
+    answer({ ...monthly, status: 'paused', pausedReason: 'user', nextDate: null })
+    await flushPromises()
+
+    const restored = wrapper.find('.auto-card button.action')
+    // The control is the same one, relabelled, and the keyboard is back on it (ux F1).
+    expect(restored.text()).toBe('Reprendre')
+    expect(document.activeElement).toBe(restored.element)
+    behind.remove()
     wrapper.unmount()
   })
 

@@ -10,7 +10,7 @@ import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import MovementRow from '@/components/MovementRow.vue'
 import PotProgress from '@/components/PotProgress.vue'
-import { autoContributionDeleteMessage } from '@/models/pot'
+import { AUTO_CONTRIBUTION_NONE_TEXT, autoContributionDeleteMessage } from '@/models/pot'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { usePotViewModel } from '@/viewmodels/pots/usePotViewModel'
 
@@ -48,7 +48,7 @@ async function confirmDelete(): Promise<void> {
   await confirmDeleteAutoContribution()
   // Still open means the server refused: the dialog keeps the focus and paints the error.
   if (isDeleteDialogOpen.value) return
-  emptyAnnouncement.value = "Encara no n'has programat cap."
+  emptyAnnouncement.value = AUTO_CONTRIBUTION_NONE_TEXT
   await nextTick()
   autoCardHost.value?.focus()
 }

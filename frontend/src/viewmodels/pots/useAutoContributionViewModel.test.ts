@@ -65,6 +65,7 @@ async function chooseDay(field: { value: number | null }, value: number): Promis
   await nextTick()
 }
 
+
 describe('useAutoContributionViewModel', () => {
   it('starts loading and shows the pot it will schedule for (US-21, criterion 2)', async () => {
     const { viewModel } = setUp()
@@ -361,6 +362,41 @@ describe('useAutoContributionViewModel', () => {
     expect(viewModel.amount.value).toBe('')
     expect(viewModel.day.value).toBeNull()
     expect(dependencies.getAutoContribution).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a prefill that lands after the form went back to create (sec S1)', async () => {
+    let answerPlan!: (plan: AutoContribution | null) => void
+    const { viewModel, dependencies } = setUpEditing({
+      getAutoContribution: vi.fn(
+        (_potId: string) =>
+          new Promise<AutoContribution | null>((resolve) => {
+            answerPlan = resolve
+          }),
+      ),
+    })
+
+    const editLoad = viewModel.load()
+    // Give the load time to reach the plan request, which stays pending (a slow server).
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // edit → create while the prefill of the edit form is still on its way.
+    await viewModel.setMode('create')
+
+    answerPlan(scheduled)
+    await editLoad
+
+    // The plan of the edit form never lands in the create form...
+    expect(viewModel.amount.value).toBe('')
+    expect(viewModel.day.value).toBeNull()
+    expect(viewModel.frequency.value).toBe('monthly')
+
+    // ...so what the person types is scheduled, not saved over the plan they left.
+    await type(viewModel.amount, '30')
+    await chooseDay(viewModel.day, 7)
+    await viewModel.submit()
+
+    expect(dependencies.scheduleAutoContribution).toHaveBeenCalledOnce()
+    expect(dependencies.editAutoContribution).not.toHaveBeenCalled()
   })
 
   it('stays in create mode with «Programar» unless it is told to edit (US-41, AC-4 regression guard)', async () => {

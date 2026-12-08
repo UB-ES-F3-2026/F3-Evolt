@@ -332,6 +332,12 @@ export function autoContributionSubtitle(ac: AutoContribution): string {
   return ac.nextDate !== null ? `${base} · propera: ${formatDay(ac.nextDate)}` : base
 }
 
+/**
+ * The empty card of the pot screen: the pot has no plan scheduled yet (US-21, criterion 1).
+ * The card paints it and the screen reads it out after a delete (US-41), so both import it.
+ */
+export const AUTO_CONTRIBUTION_NONE_TEXT = "Encara no n'has programat cap."
+
 /** Card badge for the schedule state (docs/api.md §19.1): both pause reasons read «Pausada». */
 export function autoContributionBadge(
   ac: AutoContribution | null,

@@ -46,7 +46,7 @@ describe('ConfirmDialog', () => {
     dialog.unmount()
   })
 
-  it('a notice has a single button: Esc cancels it and a click outside delivers it', async () => {
+  it('a notice has a single button: Esc and a click outside close it, only the button delivers it (sec S2)', async () => {
     const dialog = mount(ConfirmDialog, {
       props: { title: 'Atenció', confirmLabel: "D'acord" },
       attachTo: document.body,
@@ -55,11 +55,13 @@ describe('ConfirmDialog', () => {
 
     expect(dialog.findAll('button').map((button) => button.text())).toEqual(["D'acord"])
     expect(dialog.find('[role="dialog"]').attributes('aria-describedby')).toBeUndefined()
-    // Esc is always the way out, never a confirmation: it never carries the notice out for you.
+    // Esc and a click outside are the way out, never a way to carry the notice out for you.
     await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
     await dialog.get('.backdrop').trigger('click')
+    // The single button is the only affirmative answer.
+    await dialog.get('.confirm').trigger('click')
 
-    expect(dialog.emitted('cancel')).toHaveLength(1)
+    expect(dialog.emitted('cancel')).toHaveLength(2)
     expect(dialog.emitted('confirm')).toHaveLength(1)
     dialog.unmount()
   })
@@ -72,6 +74,8 @@ describe('ConfirmDialog', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(dialog.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    // No enabled control can take the focus, so the window itself takes it instead of the body.
+    expect(document.activeElement).toBe(dialog.get('.dialog').element)
     await dialog.get('.backdrop').trigger('keydown', { key: 'Escape' })
     await dialog.get('.backdrop').trigger('click')
 
@@ -171,6 +175,32 @@ describe('ConfirmDialog', () => {
     expect(dialog.emitted('cancel')).toHaveLength(1)
     behind.remove()
     dialog.unmount()
+  })
+
+  it('with two windows open only the last one answers Esc and Tab, never both (sec S3)', async () => {
+    const below = mount(ConfirmDialog, {
+      props: { title: 'A sota', confirmLabel: 'Sí', cancelLabel: 'No' },
+      attachTo: document.body,
+    })
+    const onTop = mount(ConfirmDialog, {
+      props: { title: 'A sobre', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar', danger: true },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // The focus outside both windows: the last one opened owns the keys, the one behind is deaf.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+
+    expect(below.emitted('cancel')).toBeUndefined()
+    expect(onTop.emitted('cancel')).toHaveLength(1)
+
+    // Tab from the page comes back into the top window, never into the one behind it.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }))
+    expect(document.activeElement).toBe(onTop.get('.cancel').element)
+
+    onTop.unmount()
+    below.unmount()
   })
 
   it('US-40: an error goes in red under the buttons and the window stays open', () => {

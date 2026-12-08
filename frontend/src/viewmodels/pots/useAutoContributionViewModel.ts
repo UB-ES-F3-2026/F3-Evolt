@@ -110,30 +110,40 @@ export function useAutoContributionViewModel(
     submitError.value = null
   })
 
+  // Every job gets a number and only the current one may write: switching mode leaves the
+  // requests of the previous job in flight, and a late answer must not land in the new form.
+  let requestToken = 0
+
   async function load(): Promise<void> {
+    const token = ++requestToken
     isLoading.value = true
     loadError.value = null
     try {
       const pots = await dependencies.getPots()
+      // Another job took over while the pots were on their way: its own load paints the form.
+      if (token !== requestToken) return
       pot.value = pots.find((candidate) => candidate.id === potId) ?? null
       if (pot.value === null) {
         loadError.value = messageForCode('POT_NOT_FOUND')
       } else if (isEditing.value) {
-        await prefillPlan()
+        await prefillPlan(token)
       }
     } catch (failure) {
-      loadError.value = toUserMessage(failure)
+      if (token === requestToken) loadError.value = toUserMessage(failure)
     } finally {
-      isLoading.value = false
+      if (token === requestToken) isLoading.value = false
     }
   }
 
   /**
    * US-41 «Editar» opens the form on the saved plan. A pot with no plan answers the
    * generic error of §19.9; the screen is not built for that case, so it does not prefill.
+   * A plan that arrives after the form changed job is dropped: writing it then would leave the
+   * old plan in a create form, and `submit()` would edit instead of scheduling (sec S1).
    */
-  async function prefillPlan(): Promise<void> {
+  async function prefillPlan(token: number): Promise<void> {
     const plan = await dependencies.getAutoContribution(potId)
+    if (token !== requestToken || !isEditing.value) return
     if (plan === null) {
       loadError.value = messageForCode('AUTO_CONTRIBUTION_NOT_FOUND')
       return
@@ -152,6 +162,8 @@ export function useAutoContributionViewModel(
   async function setMode(next: 'create' | 'edit'): Promise<void> {
     if (next === mode.value) return
     mode.value = next
+    // The job changed: a prefill still on its way belongs to the previous one and is dropped.
+    requestToken += 1
     amount.value = ''
     frequency.value = 'monthly'
     day.value = null
