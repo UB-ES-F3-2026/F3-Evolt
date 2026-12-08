@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { Check } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -16,6 +16,12 @@ const props = defineProps<{
   currency?: string
   source?: string
 }>()
+
+// The mockup (US-28-confirmar-subcompte) goes back to «Enviar» with the same
+// recipient; without one there is nothing to send again, so fall back to the
+// recipients list and let AppShell keep its default «← Inici» label.
+const backTo = computed(() => (props.to ? `/pagaments/enviar?to=${props.to}` : '/pagaments'))
+const backLabel = computed(() => (props.to ? '← Enviar' : undefined))
 
 const {
   recipient,
@@ -52,7 +58,7 @@ onMounted(load)
 </script>
 
 <template>
-  <AppShell title="Confirmar" back>
+  <AppShell title="Confirmar" back :back-to="backTo" :back-label="backLabel">
     <LoadingIndicator v-if="isLoading" />
 
     <section v-else-if="loadError" class="card">
