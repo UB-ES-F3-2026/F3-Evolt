@@ -7,12 +7,11 @@ import { useMocks } from '@/mocks'
 import { mockAnalysis } from '@/mocks/analysis'
 import { fromApiAnalysis, type AnalysisJson, type MonthAnalysis } from '@/models/analysis'
 import { apiGet } from '../apiClient'
+import { monthQuery } from './monthQuery'
 
 export async function getAnalysis(month?: string): Promise<MonthAnalysis> {
   const json = useMocks()
     ? mockAnalysis(month)
-    : await apiGet<AnalysisJson>(
-        `/api/analysis${month === undefined ? '' : `?${new URLSearchParams({ month })}`}`,
-      )
+    : await apiGet<AnalysisJson>(`/api/analysis${monthQuery(month)}`)
   return fromApiAnalysis(json)
 }

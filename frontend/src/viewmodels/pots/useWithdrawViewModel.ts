@@ -1,8 +1,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { messageForCode, toUserMessage } from '@/models/errorMessages'
+import { amountErrorMessage, messageForCode, toUserMessage } from '@/models/errorMessages'
 import { eurosToCents, formatCents } from '@/models/money'
-import { potAmountError, type Pot, type Withdrawal } from '@/models/pot'
+import type { Pot, Withdrawal } from '@/models/pot'
 import type { XpEntry } from '@/models/xp'
 import { getPots, withdraw } from '@/services/pots/potsService'
 import { showXpNotices } from '@/viewmodels/useXpNotices'
@@ -36,7 +36,10 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
   // The pot balance is the most that can come out; taking exactly all of it is allowed (US-19).
   // Shown under the field, which turns red; a server answer goes under the button instead (REP-03, REP-08).
   const amountError = computed(() =>
-    potAmountError(amount.value, pot.value?.balance ?? null, 'INSUFFICIENT_POT_BALANCE'),
+    amountErrorMessage(
+      amount.value,
+      pot.value === null ? null : { limit: pot.value.balance, overLimit: 'INSUFFICIENT_POT_BALANCE' },
+    ),
   )
 
   const canSubmit = computed(
