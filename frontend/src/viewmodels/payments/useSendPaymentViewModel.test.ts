@@ -1,6 +1,6 @@
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import type { Subaccount, SubaccountList } from '@/models/currency'
+import { totalInEurosMinor, type Subaccount, type SubaccountList } from '@/models/currency'
 import { messageForCode } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import type { TransferLimit, TransferQuote } from '@/models/transfer'
@@ -16,7 +16,7 @@ const JPY_SUBACCOUNT: Subaccount = { id: 'sub-02', code: 'JPY', balance: 1200 }
 
 /** The §12.3 contract of GET /subaccounts: the owned rows plus the server's total in euros. */
 function fakeList(...items: Subaccount[]): SubaccountList {
-  return { items, totalInEuros: 0 }
+  return { items, totalInEuros: totalInEurosMinor(items) }
 }
 
 /** A quote of §21.2 that the USD sub-account can pay, with no commission. */
@@ -140,6 +140,17 @@ describe('useSendPaymentViewModel', () => {
 
     typeOnKeypad(viewModel, '980')
 
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('EN-12: exactly the daily limit of a fresh day is allowed (1.000,00 €)', async () => {
+    const { viewModel } = setUp({ getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 100000 })) })
+    await viewModel.load()
+
+    typeOnKeypad(viewModel, '1000')
+
+    // Only strictly over is blocked (ENP-03); arriving exactly at the limit is not (docs/api.md §13.5).
     expect(viewModel.amountError.value).toBeNull()
     expect(viewModel.canContinue.value).toBe(true)
   })
@@ -415,5 +426,90 @@ describe('useSendPaymentViewModel', () => {
     expect(viewModel.hasCurrencySelector.value).toBe(false)
     expect(viewModel.currency.value).toBe('EUR')
     expect(viewModel.quote.value).toBeNull()
+  })
+
+  it('US-28 AC1: every entry to «Enviar» starts on the euros, even when the currency is still owned', async () => {
+    const { viewModel } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))) })
+    await viewModel.load()
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+
+    await viewModel.load()
+    await flushQuote()
+
+    // The choice never survives a reload (#212): even a currency the account still owns goes back.
+    expect(viewModel.hasCurrencySelector.value).toBe(true)
+    expect(viewModel.currency.value).toBe('EUR')
+    expect(viewModel.quote.value).toBeNull()
+  })
+
+  it('while the quote is in flight the VM exposes it, with no verdict and «Continuar» disabled', async () => {
+    const answers: ((quote: TransferQuote) => void)[] = []
+    const { viewModel, dependencies } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferQuote: vi.fn(() => new Promise<TransferQuote>((resolve) => answers.push(resolve))),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 2000)
+    expect(viewModel.isQuoting.value).toBe(true)
+    expect(viewModel.quoteFailure.value).toBeNull()
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(false)
+
+    // The answer clears the in-flight state and the screen can go on.
+    answers[answers.length - 1](usdQuote())
+    await flushQuote()
+    expect(viewModel.isQuoting.value).toBe(false)
+    expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('retryQuote asks the quote again after a failure and clears it', async () => {
+    const calls: { resolve: (quote: TransferQuote) => void; reject: (failure: unknown) => void }[] = []
+    const { viewModel, dependencies } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferQuote: vi.fn(
+        () => new Promise<TransferQuote>((resolve, reject) => calls.push({ resolve, reject })),
+      ),
+    })
+    await viewModel.load()
+    typeOnKeypad(viewModel, '20')
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    calls[0].reject({ code: 'NETWORK_ERROR', message: 'lookup failed' })
+    await flushQuote()
+
+    // Read from `code`, never from the server's `message` (the same contract as the screen).
+    expect(viewModel.quoteFailure.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.canContinue.value).toBe(false)
+
+    viewModel.retryQuote()
+    await flushQuote()
+    calls[calls.length - 1].resolve(usdQuote())
+    await flushQuote()
+
+    expect(dependencies.getTransferQuote).toHaveBeenCalledTimes(2)
+    expect(viewModel.quote.value).toEqual(usdQuote())
+    expect(viewModel.quoteFailure.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+  })
+
+  it('retryQuote does nothing without a failure to retry', async () => {
+    const { viewModel, dependencies } = setUp({ getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))) })
+    await viewModel.load()
+    typeOnKeypad(viewModel, '20')
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+
+    expect(viewModel.quoteFailure.value).toBeNull()
+    viewModel.retryQuote()
+    await flushQuote()
+
+    expect(dependencies.getTransferQuote).toHaveBeenCalledOnce()
+    expect(viewModel.canContinue.value).toBe(true)
   })
 })
