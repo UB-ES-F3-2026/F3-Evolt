@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.models.xp_rules import LEVEL_THRESHOLDS
+
 # Estat del compte (US-01): neix pendent i passa a actiu en verificar el codi (US-02).
 STATUS_PENDING = "pending"
 STATUS_ACTIVE = "active"
@@ -48,6 +50,7 @@ class User:
     password_hash: str
     status: str = STATUS_PENDING
     xp: int = 0  # Les recàrregues no el modifiquen (US-09, criteri 6).
+    level: int = 1  # El nivell més alt assolit: mai baixa (US-24, §20.5).
     failed_logins: int = 0
     locked_until: datetime | None = None
     username: str = ""
@@ -57,6 +60,8 @@ class User:
     def __post_init__(self) -> None:
         if self.xp < 0:
             raise ValueError("xp no pot ser negatiu")
+        if self.level not in LEVEL_THRESHOLDS:
+            raise ValueError(f"level no vàlid: {self.level!r}")
         if not self.identifier:
             raise ValueError("identifier no pot ser buit")
         if self.identifier_type not in IDENTIFIER_TYPES:

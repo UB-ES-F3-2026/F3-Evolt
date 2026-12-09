@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from app.models.category import CATEGORIES, automatic_category
 from app.models.clock import MADRID_TZ
 from app.models.text import fold_text
 
@@ -18,7 +19,10 @@ KIND_OTHER = "other"
 # sense dependre del concepte, que l'escriu qui envia.
 KIND_TRANSFER_OUT = "transfer_out"
 KIND_TRANSFER_IN = "transfer_in"
-KINDS = frozenset({KIND_TOPUP, KIND_OTHER, KIND_TRANSFER_OUT, KIND_TRANSFER_IN})
+# El costat en euros d'un canvi de divises (§12.8). No és una despesa: els diners van a un
+# subcompte propi, com en una aportació, i per això no té categoria (P108, §18.1).
+KIND_EXCHANGE = "exchange"
+KINDS = frozenset({KIND_TOPUP, KIND_OTHER, KIND_TRANSFER_OUT, KIND_TRANSFER_IN, KIND_EXCHANGE})
 
 # Com es mostra sempre una recàrrega de prova (docs/api.md §4.3).
 TOPUP_CONCEPT = "Recàrrega"
@@ -50,17 +54,21 @@ class Movement:
     """Moviment del compte principal.
 
     Camps de l'API: id, amount, concept, date, type, icon, counterparty, status,
-    reference, commission.
+    reference, commission i category (calculada, §18.2).
       - commission: la comissió en cèntims d'euro inclosa a l'`amount`, al moviment
         d'un canvi que surt dels euros (§21.4, P154, T29.1): `0` si el premium no
         n'ha pagat. `None` a la resta, també a tots els moviments d'abans.
     Camps interns (mai a les respostes):
       - account_id: compte al qual pertany.
       - kind: "topup" a les recàrregues, "transfer_out" i "transfer_in" als
-        enviaments (§13.9), "other" a la resta. Serveix per sumar les recàrregues
-        o els enviaments d'un dia sense dependre del concepte.
+        enviaments (§13.9), "exchange" al costat en euros d'un canvi de divises
+        (§12.8) i "other" a la resta. Serveix per sumar les recàrregues o els
+        enviaments d'un dia, i per treure els canvis de les categories, sense
+        dependre del concepte.
       - seq: ordre de creació (creixent). Desempata quan dues dates coincideixen:
         va primer el de seq més gran (P4).
+      - manual_category: la categoria triada a mà (§18.3), o None. És l'única que
+        es desa: l'automàtica es calcula cada vegada (§18.2).
     """
 
     id: str
@@ -76,6 +84,7 @@ class Movement:
     status: str
     reference: str
     commission: int | None = None
+    manual_category: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -105,6 +114,23 @@ class Movement:
         if not isinstance(self.reference, str) or not self.reference:
             raise TypeError("reference ha de ser un string no buit")
         check_commission(self.commission, self.amount)
+        if self.manual_category is not None:
+            if self.manual_category not in CATEGORIES:
+                raise ValueError(f"manual_category no vàlida: {self.manual_category!r}")
+            if not self.has_category:
+                raise ValueError("només una despesa que no és una aportació ni un canvi pot tenir categoria")
+
+    @property
+    def has_category(self) -> bool:
+        """Només les despeses tenen categoria, excepte les aportacions i els canvis (§18.1, P108)."""
+        return self.type == TYPE_EXPENSE and self.icon != SAVINGS_ICON and self.kind != KIND_EXCHANGE
+
+    @property
+    def category(self) -> str | None:
+        """La `category` de l'API (§18.2): la triada a mà i, si no n'hi ha, l'automàtica."""
+        if not self.has_category:
+            return None
+        return self.manual_category or automatic_category(self.concept, self.icon)
 
     @property
     def signed_amount(self) -> int:
@@ -118,18 +144,24 @@ class Movement:
 
 @dataclass(frozen=True)
 class MovementFilters:
-    """Filtres de `GET /api/movements` (T10.3, docs/api.md §10.2). Sense valor, no filtren."""
+    """Filtres de `GET /api/movements` (T10.3 i T33.2, docs/api.md §10.2 i §18.4).
+
+    Sense valor, no filtren.
+    """
 
     date_from: date | None = None
     date_to: date | None = None
     type: str | None = None
     text: str | None = None
+    category: str | None = None
 
     def matches(self, movement: Movement) -> bool:
         """Si el moviment compleix tots els filtres.
 
         Les dates són dies de Madrid, amb els dos extrems inclosos. El text es busca
         com a part del concepte o de la contrapart; un text només amb espais no filtra.
+        Amb categoria, els moviments sense categoria (ingressos i aportacions) no hi
+        surten mai, i compta la triada a mà (§18.4).
         """
         day = movement.date.astimezone(MADRID_TZ).date()
         if self.date_from is not None and day < self.date_from:
@@ -137,6 +169,8 @@ class MovementFilters:
         if self.date_to is not None and day > self.date_to:
             return False
         if self.type is not None and movement.type != self.type:
+            return False
+        if self.category is not None and movement.category != self.category:
             return False
         text = fold_text(self.text.strip()) if self.text else ""
         if not text:

@@ -15,9 +15,9 @@ defineEmits<{ dismiss: [] }>()
 /* Under the header and over the screen, as in the mockups US-23-* (`.toast`, top 72px). */
 .xp-notice {
   position: fixed;
-  top: 4.5rem;
-  left: 1.25rem;
-  right: 1.25rem;
+  top: var(--overlay-top);
+  left: var(--page-gutter);
+  right: var(--page-gutter);
   z-index: 1000;
   max-width: 28rem;
   margin: 0 auto;

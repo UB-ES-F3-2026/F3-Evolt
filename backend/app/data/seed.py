@@ -44,6 +44,7 @@ from app.models import (
     XP_FIRST_POT,
     XP_GAIN,
     Account,
+    AutoContribution,
     MoneyRequest,
     Movement,
     MovementReport,
@@ -241,6 +242,9 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
+    # té cap.
+    auto_contributions: list[AutoContribution] = field(default_factory=list)
     # Historial d'XP de tots els usuaris (T23.2, docs/api.md §20.13). Les entrades noves
     # continuen la numeració del seed: xp-09, xp-10…
     xp_entries: list[XpEntry] = field(default_factory=list)
@@ -330,6 +334,7 @@ def build_seed(now: datetime | None = None) -> SeedData:
             password_hash=SEED_PASSWORD_HASH,
             status=STATUS_ACTIVE,
             xp=120,
+            level=2,  # El que toca pels 120 XP (§20.13).
             username=DEMO_USERNAME,
             phone=DEMO_PHONE,
         ),

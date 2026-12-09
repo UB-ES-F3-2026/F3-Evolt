@@ -36,6 +36,8 @@ INSUFFICIENT_POT_BALANCE = "INSUFFICIENT_POT_BALANCE"
 # Moviments (docs/api.md §5 i §10.6).
 MOVEMENT_NOT_FOUND = "MOVEMENT_NOT_FOUND"
 INVALID_DESCRIPTION = "INVALID_DESCRIPTION"
+# Categories (docs/api.md §5 i §18.10).
+CATEGORY_NOT_ALLOWED = "CATEGORY_NOT_ALLOWED"
 # Multidivisa (docs/api.md §5 i §12.10).
 CURRENCY_NOT_SUPPORTED = "CURRENCY_NOT_SUPPORTED"
 CURRENCY_EXISTS = "CURRENCY_EXISTS"
@@ -59,6 +61,8 @@ SHARES_DO_NOT_MATCH = "SHARES_DO_NOT_MATCH"
 SPLIT_NOT_FOUND = "SPLIT_NOT_FOUND"
 PART_NOT_FOUND = "PART_NOT_FOUND"
 PART_NOT_RESENDABLE = "PART_NOT_RESENDABLE"
+# Aportació automàtica (docs/api.md §5 i §19.9).
+AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -85,6 +89,7 @@ ERROR_STATUS: dict[str, int] = {
     INSUFFICIENT_POT_BALANCE: 422,
     MOVEMENT_NOT_FOUND: 404,
     INVALID_DESCRIPTION: 422,
+    CATEGORY_NOT_ALLOWED: 422,
     CURRENCY_NOT_SUPPORTED: 422,
     CURRENCY_EXISTS: 422,
     SUBACCOUNT_NOT_FOUND: 404,
@@ -104,6 +109,7 @@ ERROR_STATUS: dict[str, int] = {
     SPLIT_NOT_FOUND: 404,
     PART_NOT_FOUND: 404,
     PART_NOT_RESENDABLE: 422,
+    AUTO_CONTRIBUTION_EXISTS: 409,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -134,6 +140,7 @@ ERROR_MESSAGES: dict[str, str] = {
     INSUFFICIENT_POT_BALANCE: "La guardiola no té prou saldo per aquesta retirada.",
     MOVEMENT_NOT_FOUND: "No s'ha trobat el moviment.",
     INVALID_DESCRIPTION: "Explica què passa amb el moviment (com a màxim 500 caràcters).",
+    CATEGORY_NOT_ALLOWED: "Aquest moviment no té categoria.",
     # Textos literals de la US-25.
     CURRENCY_NOT_SUPPORTED: "Aquesta divisa no és a la llista de divises disponibles.",
     CURRENCY_EXISTS: "Ja tens un subcompte en aquesta divisa.",
@@ -160,6 +167,7 @@ ERROR_MESSAGES: dict[str, str] = {
     SPLIT_NOT_FOUND: "No hem trobat aquesta despesa dividida.",
     PART_NOT_FOUND: "Aquest usuari no forma part de la despesa.",
     PART_NOT_RESENDABLE: "Només es pot tornar a enviar una part rebutjada o caducada.",
+    AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
 }
 
 
