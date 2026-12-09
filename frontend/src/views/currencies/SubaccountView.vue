@@ -82,11 +82,13 @@ onMounted(load)
       <button v-if="canDelete" type="button" class="delete" @click="askToDelete">Eliminar subcompte</button>
     </template>
 
+    <!-- A notice: Esc is still a way out (it never confirms), so it closes the same as «D'acord». -->
     <ConfirmDialog
       v-if="dialog === 'not-empty'"
       title="Abans d'eliminar-lo has de deixar el saldo a 0"
       confirm-label="D'acord"
       @confirm="closeDialog"
+      @cancel="closeDialog"
     />
     <ConfirmDialog
       v-if="dialog === 'confirm'"
