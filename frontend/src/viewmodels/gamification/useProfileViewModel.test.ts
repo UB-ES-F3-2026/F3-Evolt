@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
 import type { XpStatus } from '@/models/xp'
 import { getXpStatus } from '@/services/gamification/xpService'
+import type { Later } from '@/viewmodels/useFlashNotice'
 import { useProfileViewModel } from './useProfileViewModel'
 
 vi.mock('@/services/gamification/xpService', () => ({ getXpStatus: vi.fn() }))
@@ -10,6 +12,7 @@ const status: XpStatus = { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250,
 
 beforeEach(() => {
   vi.mocked(getXpStatus).mockReset()
+  window.history.replaceState(null, '')
 })
 
 describe('useProfileViewModel', () => {
@@ -44,5 +47,26 @@ describe('useProfileViewModel', () => {
     await viewModel.load()
     expect(viewModel.error.value).toBeNull()
     expect(viewModel.status.value).toEqual(status)
+  })
+
+  it('US-36, criterion 3: shows «Perfil actualitzat.» for 2 s when the navigation brings it', () => {
+    window.history.replaceState({ notice: 'Perfil actualitzat.' }, '')
+    const later = vi.fn<Later>()
+    const viewModel = useProfileViewModel({ getXpStatus }, later)
+
+    viewModel.showNavigationNotice()
+
+    expect(viewModel.notice.value).toBe('Perfil actualitzat.')
+    expect(later).toHaveBeenCalledWith(expect.any(Function), 2000)
+    later.mock.calls[0][0]()
+    expect(viewModel.notice.value).toBeNull()
+  })
+
+  it('US-36: without a notice in the navigation there is none', () => {
+    const viewModel = useProfileViewModel()
+
+    viewModel.showNavigationNotice()
+
+    expect(viewModel.notice.value).toBeNull()
   })
 })
