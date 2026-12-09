@@ -312,6 +312,7 @@ def build_seed(now: datetime | None = None) -> SeedData:
             password_hash=SEED_PASSWORD_HASH,
             status=STATUS_ACTIVE,
             xp=120,
+            level=2,  # El que toca pels 120 XP (§20.13).
             username=DEMO_USERNAME,
             phone=DEMO_PHONE,
         ),

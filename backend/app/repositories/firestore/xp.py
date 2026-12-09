@@ -63,6 +63,9 @@ class FirestoreXpRepository:
     def set_reversed(self, entry_id: str, reversed_: bool) -> None:
         _tx.update(self._entries.document(entry_id), {"reversed": reversed_})
 
+    def set_notified(self, entry_id: str, notified: bool) -> None:
+        _tx.update(self._entries.document(entry_id), {"notified": notified})
+
 
 def xp_entry_to_dict(entry: XpEntry) -> dict:
     return {
@@ -75,6 +78,8 @@ def xp_entry_to_dict(entry: XpEntry) -> dict:
         "seq": entry.seq,
         "pot_id": entry.pot_id,
         "reversed": entry.reversed,
+        "notified": entry.notified,
+        "level_up": entry.level_up,
     }
 
 
@@ -90,4 +95,6 @@ def xp_entry_from_dict(entry_id: str, data: dict) -> XpEntry:
         seq=data["seq"],
         pot_id=data.get("pot_id"),
         reversed=data.get("reversed", False),
+        notified=data.get("notified", False),
+        level_up=data.get("level_up", False),
     )

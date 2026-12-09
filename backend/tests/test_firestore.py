@@ -204,6 +204,29 @@ def test_documents_from_before_the_xp_are_read_with_the_defaults(db) -> None:
     assert FirestoreXpRepository(db).list_by_user(DEMO_USER_ID)[0].reversed is False
 
 
+def test_nv17_a_user_from_before_the_levels_gets_the_level_of_their_xp(db) -> None:
+    # NV-17 (§20.13): sense `level` i amb 300 XP, el nivell 3. Una entrada sense
+    # `notified` ni `level_up` és com una de nova.
+    db.collection("users").document(str(EMPTY_USER_ID)).update({"level": firestore.DELETE_FIELD, "xp": 300})
+    db.collection("xp_entries").document("xp-08").update(
+        {"notified": firestore.DELETE_FIELD, "level_up": firestore.DELETE_FIELD}
+    )
+
+    entry = FirestoreXpRepository(db).list_by_user(DEMO_USER_ID)[0]
+    assert FirestoreUserRepository(db).get(EMPTY_USER_ID).level == 3
+    assert (entry.notified, entry.level_up) == (False, False)
+
+
+def test_the_level_is_stored_with_the_xp(db, seed) -> None:
+    # T24.1: el nivell desat es llegeix igual que a la memòria i es pot canviar.
+    users = FirestoreUserRepository(db)
+
+    users.set_level(DEMO_USER_ID, 3)
+
+    assert UserRepository(seed).get(DEMO_USER_ID).level == 2
+    assert users.get(DEMO_USER_ID).level == 3
+
+
 @pytest.mark.parametrize("pot_id", ["pot-99", "a/b", "..", "__x__", "", "x" * 1501, "é" * 751])
 def test_unknown_or_unsafe_pot_id_is_not_found(db, pot_id: str) -> None:
     # Un id de l'URL amb `/` no pot convertir-se en un altre camí de Firestore.
@@ -429,6 +452,20 @@ def test_data_survives_a_restart(project) -> None:
 
     assert response.status_code == 200
     assert response.json()["balance"] == balance
+
+
+def test_xp21_the_xp_survive_a_restart(project) -> None:
+    # XP-21: després de reiniciar el backend, els XP i el nivell continuen al servidor.
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        client.post("/api/pots/pot-01/contributions", json={"amount": 3000}, headers=headers)
+
+    with TestClient(create_app()) as client:
+        status = client.get("/api/xp", headers=headers).json()
+        history = client.get("/api/xp/history", headers=headers).json()["items"]
+
+    assert (status["total"], status["level"]) == (130, 2)
+    assert history[0]["concept"] == "Aportació a Vacances"
 
 
 def test_dev_reset_writes_the_seed_again(app_client) -> None:

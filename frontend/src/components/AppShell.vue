@@ -23,6 +23,8 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
           <Menu :size="20" />
         </summary>
         <div class="menu-list">
+          <!-- US-24: first item of the menu, as in the mockup US-24-acces-menu. -->
+          <router-link :to="{ name: 'profile' }" class="menu-item">Perfil</router-link>
           <!-- US-12: above «Sol·licituds enviades», as in the mockup US-12-acces-menu. -->
           <router-link :to="{ name: 'account-details' }" class="menu-item">Dades del compte</router-link>
           <!-- US-34: between «Dades del compte» and «Sol·licituds enviades», as in the mockup US-34-acces-menu. -->
@@ -50,7 +52,7 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1rem 1.25rem;
+  padding: 1rem var(--page-gutter);
   background: var(--color-surface);
   border-bottom: 1px solid #e6ebf4;
 }
@@ -126,8 +128,8 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
 }
 
 .content {
-  padding: 1.25rem;
-  max-width: 48rem;
+  padding: var(--page-gutter);
+  max-width: var(--page-max-width);
   margin: 0 auto;
 }
 </style>
