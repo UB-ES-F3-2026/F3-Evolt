@@ -8,7 +8,8 @@
  */
 
 import { formatCents } from './money'
-import { fromApiUser, type UserSummary, type UserSummaryJson } from './user'
+import { fromApiMovement, type Movement, type MovementJson } from './movement'
+import { displayName, fromApiUser, type UserSummary, type UserSummaryJson } from './user'
 
 export const MONEY_REQUEST_STATUSES = ['pending', 'paid', 'rejected', 'expired'] as const
 export type MoneyRequestStatus = (typeof MONEY_REQUEST_STATUSES)[number]
@@ -127,3 +128,57 @@ export function fromApiReceivedMoneyRequests(jsonList: ReceivedMoneyRequestJson[
 
 /** «L'import màxim és d'1.000.000,00 €.», the text of «Demanar diners» for AMOUNT_OVER_LIMIT (§14.7). */
 export const REQUEST_AMOUNT_OVER_LIMIT_MESSAGE = `L'import màxim és d'${formatCents(MAX_REQUEST_CENTS)}.`
+
+/**
+ * On «Sol·licituds rebudes», a request that is no longer pending and one that is gone read the same,
+ * and the list is loaded again (docs/api.md §15.7, P91).
+ */
+export const RECEIVED_REQUEST_NOT_PENDING_MESSAGE = 'Aquesta sol·licitud ja no està pendent.'
+
+/** POST /api/money-requests/{requestId}/pay answer (§15.3): the payer's new balance, their movement and the request, now paid. */
+export interface PaidMoneyRequestJson {
+  balance: number
+  movement: MovementJson
+  request: ReceivedMoneyRequestJson
+}
+
+export interface PaidMoneyRequest {
+  balance: number
+  movement: Movement
+  request: ReceivedMoneyRequest
+}
+
+export function fromApiPaidMoneyRequest(json: PaidMoneyRequestJson): PaidMoneyRequest {
+  return {
+    balance: json.balance,
+    movement: fromApiMovement(json.movement),
+    request: fromApiReceivedMoneyRequest(json.request),
+  }
+}
+
+/** POST /api/money-requests/{requestId}/reject answer (§15.4): the request, already rejected. */
+export interface RejectedMoneyRequestJson {
+  request: ReceivedMoneyRequestJson
+}
+
+/** In green at the top of «Sol·licituds rebudes» after rejecting one (US-40, criterion 2). */
+export const REQUEST_REJECTED_NOTICE = 'Sol·licitud rebutjada.'
+
+const VOWELS = 'aeiouàèéíòóúïü'
+
+/**
+ * «de» before a name, as Catalan writes it: «d'Alicia», «d'Izan», «de Junhao». The «e» goes before a
+ * vowel, also after a silent «h», but not before an «i» or «u» that leads another vowel («de Huabin»).
+ */
+export function ofName(name: string): string {
+  const word = name.toLowerCase()
+  const sound = word.startsWith('h') ? word.slice(1) : word
+  const [first, second] = [sound.charAt(0), sound.charAt(1)]
+  const semivowel = (first === 'i' || first === 'u') && second !== '' && VOWELS.includes(second)
+  return first !== '' && VOWELS.includes(first) && !semivowel ? `d'${name}` : `de ${name}`
+}
+
+/** The question of the «Rebutjar sol·licitud» dialog (US-40, criterion 1, mockup US-40-rebutjar-confirmacio). */
+export function rejectQuestion(request: ReceivedMoneyRequest): string {
+  return `Segur que vols rebutjar la sol·licitud ${ofName(displayName(request.from))} de ${formatCents(request.amount)}?`
+}

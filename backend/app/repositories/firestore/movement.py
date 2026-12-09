@@ -61,6 +61,10 @@ class FirestoreMovementRepository:
     def count_by_account(self, account_id: int, filters: MovementFilters | None = None) -> int:
         return len(self._filtered(account_id, filters))
 
+    def list_matching(self, account_id: int, filters: MovementFilters) -> list[Movement]:
+        """Sense paginar, com a la memòria (T34.1)."""
+        return self._filtered(account_id, filters)
+
     def add(
         self,
         *,
@@ -97,6 +101,11 @@ class FirestoreMovementRepository:
         draft.id, draft.seq, draft.reference = movement_id(number), seq, movement_reference(number)
         _tx.create(self._movements.document(draft.id), movement_to_dict(draft))
         return draft
+
+    def set_manual_category(self, movement: Movement, category: str) -> None:
+        """Desa la categoria triada a mà al document del moviment (T33.2, §18.12)."""
+        _tx.update(self._movements.document(movement.id), {"manual_category": category})
+        movement.manual_category = category
 
     def remove(self, movement: Movement) -> None:
         """Desfà un moviment acabat de crear (T18.1).
@@ -147,6 +156,7 @@ def movement_to_dict(movement: Movement) -> dict:
         "counterparty": movement.counterparty,
         "status": movement.status,
         "reference": movement.reference,
+        "manual_category": movement.manual_category,
     }
 
 
@@ -164,4 +174,6 @@ def movement_from_dict(movement_id_: str, data: dict) -> Movement:
         counterparty=data.get("counterparty"),
         status=data["status"],
         reference=data["reference"],
+        # Els documents d'abans de la T33.2 no porten el camp.
+        manual_category=data.get("manual_category"),
     )

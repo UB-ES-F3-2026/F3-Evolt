@@ -18,7 +18,7 @@ from datetime import datetime
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from app.models import IDENTIFIER_PHONE, IDENTIFIER_TYPES, STATUS_ACTIVE, USER_STATUSES, User
+from app.models import IDENTIFIER_PHONE, IDENTIFIER_TYPES, STATUS_ACTIVE, USER_STATUSES, User, xp_rules
 from app.repositories.firestore import _tx
 
 USERS = "users"
@@ -98,6 +98,16 @@ class FirestoreUserRepository:
             {"failed_logins": failed_logins, "locked_until": locked_until},
         )
 
+    def set_xp(self, user_id: int, xp: int) -> None:
+        if not isinstance(xp, int) or isinstance(xp, bool) or xp < 0:
+            raise ValueError("xp ha de ser un enter ≥ 0")
+        _tx.update(self._users.document(str(user_id)), {"xp": xp})
+
+    def set_level(self, user_id: int, level: int) -> None:
+        if level not in xp_rules.LEVEL_THRESHOLDS:
+            raise ValueError(f"level no vàlid: {level!r}")
+        _tx.update(self._users.document(str(user_id)), {"level": level})
+
     def set_password_hash(self, user_id: int, password_hash: str) -> None:
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
@@ -138,6 +148,7 @@ def user_to_dict(user: User) -> dict:
         "password_hash": user.password_hash,
         "status": user.status,
         "xp": user.xp,
+        "level": user.level,
         "failed_logins": user.failed_logins,
         "locked_until": user.locked_until,
         "username": user.username,
@@ -154,6 +165,8 @@ def user_from_dict(data: dict) -> User:
         password_hash=data["password_hash"],
         status=data["status"],
         xp=data.get("xp", 0),
+        # Un usuari desat abans dels nivells (T24.1) té el que toca pels seus XP (NV-17).
+        level=data.get("level", xp_rules.level_for(data.get("xp", 0))),
         failed_logins=data.get("failed_logins", 0),
         locked_until=_tx.to_madrid(data.get("locked_until")),
         # Els usuaris desats abans de la T13.2 no tenen aquests camps.

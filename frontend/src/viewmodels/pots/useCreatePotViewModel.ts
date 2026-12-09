@@ -8,14 +8,18 @@ import {
   POT_COLOR_LABELS,
   POT_COLORS,
   type CreatePotRequest,
-  type Pot,
   type PotColor,
+  type PotCreated,
 } from '@/models/pot'
+import type { XpChanges } from '@/models/xp'
 import { createPot } from '@/services/pots/potsService'
+import { sessionGeneration } from '@/services/session'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 
 export interface CreatePotDependencies {
-  createPot: (request: CreatePotRequest) => Promise<Pot>
+  createPot: (request: CreatePotRequest) => Promise<PotCreated>
   goToPots: () => Promise<unknown>
+  showXpAnswer: (answer: XpChanges, generation: number) => void
 }
 
 /** "Crear guardiola" form (US-17): name, optional target and colour, their checks, and creating it. */
@@ -78,13 +82,20 @@ export function useCreatePotViewModel(dependencies: CreatePotDependencies = defa
     isSubmitting.value = true
     submitError.value = null
 
+    // Remembered before the request: if the session closes while it is in flight,
+    // the XP that comes back belongs to the previous account (see useXpOutcome).
+    const generation = sessionGeneration()
+
     try {
-      await dependencies.createPot({
+      const created = await dependencies.createPot({
         name: name.value,
         target: target.value.trim() === '' ? null : targetCents.value,
         color: color.value,
       })
       await dependencies.goToPots()
+      // After navigating, so the notice appears over the list (US-23, criterion 3);
+      // the order of notices vs celebration is owned by useXpOutcome (US-24, criterion 4).
+      dependencies.showXpAnswer(created.xp, generation)
       return true
     } catch (failure) {
       if (isApiError(failure) && failure.code === 'INVALID_POT_NAME') {
@@ -122,5 +133,6 @@ function defaultDependencies(): CreatePotDependencies {
     createPot,
     // Replace: going back from the list must not reopen a form that was already sent.
     goToPots: () => router.replace({ name: 'pots' }),
+    showXpAnswer,
   }
 }

@@ -8,12 +8,14 @@ import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import { formatDateTime } from '@/models/date'
+import { formatCents } from '@/models/money'
 import { MONEY_REQUEST_STATUS_LABELS } from '@/models/moneyRequest'
+import { SPLIT_EXPENSE_STATUS_LABELS } from '@/models/splitExpense'
 import { atUsername, displayName } from '@/models/user'
 import { useMoneyRequestsViewModel } from '@/viewmodels/requests/useMoneyRequestsViewModel'
 
 const {
-  requests,
+  entries,
   isLoading,
   loadError,
   isEmpty,
@@ -53,24 +55,51 @@ onMounted(load)
     </section>
 
     <ul v-else class="requests">
-      <li v-for="request in requests" :key="request.id" class="card request">
-        <div class="top">
-          <div class="who">
-            <p class="name">{{ displayName(request.to) }}</p>
-            <p class="muted">{{ atUsername(request.to) }}</p>
-            <p class="muted">{{ request.concept }}</p>
-            <time class="muted" :datetime="request.createdAt">{{ formatDateTime(request.createdAt) }}</time>
+      <template v-for="entry in entries" :key="entry.kind === 'split' ? entry.split.id : entry.request.id">
+        <!-- A split expense is one card that opens its detail (US-31). -->
+        <li v-if="entry.kind === 'split'" class="card request split">
+          <router-link :to="{ name: 'split-expense', params: { splitId: entry.split.id } }" class="split-link">
+            <div class="top">
+              <div class="who">
+                <p class="name">{{ entry.split.concept }}</p>
+                <p class="muted">Despesa dividida · {{ entry.split.people }} persones</p>
+                <p class="muted">{{ entry.split.paidCount }} de {{ entry.split.parts.length }} han pagat</p>
+                <time class="muted" :datetime="entry.split.createdAt">{{ formatDateTime(entry.split.createdAt) }}</time>
+                <p class="muted">Pendent: {{ formatCents(entry.split.pendingAmount) }}</p>
+              </div>
+              <div class="side">
+                <MoneyAmount class="amount" :cents="entry.split.total" />
+                <span class="status" :class="`split-${entry.split.status}`">
+                  {{ SPLIT_EXPENSE_STATUS_LABELS[entry.split.status] }}
+                </span>
+              </div>
+            </div>
+          </router-link>
+        </li>
+        <li v-else class="card request">
+          <div class="top">
+            <div class="who">
+              <p class="name">{{ displayName(entry.request.to) }}</p>
+              <p class="muted">{{ atUsername(entry.request.to) }}</p>
+              <p class="muted">{{ entry.request.concept }}</p>
+              <time class="muted" :datetime="entry.request.createdAt">{{ formatDateTime(entry.request.createdAt) }}</time>
+            </div>
+            <div class="side">
+              <MoneyAmount class="amount" :cents="entry.request.amount" />
+              <span class="status" :class="entry.request.status">{{ MONEY_REQUEST_STATUS_LABELS[entry.request.status] }}</span>
+            </div>
           </div>
-          <div class="side">
-            <MoneyAmount class="amount" :cents="request.amount" />
-            <span class="status" :class="request.status">{{ MONEY_REQUEST_STATUS_LABELS[request.status] }}</span>
-          </div>
-        </div>
-        <!-- Only a pending request can be cancelled (US-15). -->
-        <button v-if="request.status === 'pending'" type="button" class="cancel" @click="askToCancel(request)">
-          Cancel·lar
-        </button>
-      </li>
+          <!-- Only a pending request can be cancelled (US-15). -->
+          <button
+            v-if="entry.request.status === 'pending'"
+            type="button"
+            class="cancel"
+            @click="askToCancel(entry.request)"
+          >
+            Cancel·lar
+          </button>
+        </li>
+      </template>
     </ul>
 
     <ConfirmDialog
@@ -172,6 +201,28 @@ onMounted(load)
   background: var(--color-border);
   font-size: 0.8125rem;
   font-weight: 700;
+}
+
+.split-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Yellow, green and grey, as in the mockup US-31-enviades (US-31). */
+.status.split-pending {
+  background: var(--color-status-pending-bg);
+  color: var(--color-status-pending-text);
+}
+
+.status.split-completed {
+  background: var(--color-status-paid-bg);
+  color: var(--color-status-paid-text);
+}
+
+.status.split-closed {
+  background: var(--color-status-expired-bg);
+  color: var(--color-status-expired-text);
 }
 
 .cancel {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref, watch } from 'vue'
 
 // Modal window over the screen (US-26: the two windows of «Eliminar subcompte").
 // Without `cancelLabel` it is a notice with a single button; with it, a question
@@ -17,13 +17,16 @@ const props = withDefaults(
     danger?: boolean
     /** While the action runs: both buttons are disabled and nothing closes the window. */
     busy?: boolean
+    /** An answer of the server, in red under the buttons; the window stays open (US-40, criterion 6). */
+    error?: string | null
   }>(),
-  { message: undefined, cancelLabel: undefined, danger: false, busy: false },
+  { message: undefined, cancelLabel: undefined, danger: false, busy: false, error: null },
 )
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
 const confirmButton = ref<HTMLButtonElement | null>(null)
+const dialogWindow = ref<HTMLDivElement | null>(null)
 
 function dismiss(): void {
   if (props.busy) return
@@ -36,11 +39,25 @@ onMounted(async () => {
   await nextTick()
   confirmButton.value?.focus()
 })
+
+// While busy the buttons are disabled, and a disabled button loses the focus. If the
+// window stays open after the answer (an error, US-40 criterion 6), the focus goes back
+// to it: otherwise Esc would not reach the window and could not close it.
+watch(
+  () => props.busy,
+  async (busy, wasBusy) => {
+    if (busy || !wasBusy) return
+    await nextTick()
+    if (dialogWindow.value?.contains(document.activeElement)) return
+    confirmButton.value?.focus()
+  },
+)
 </script>
 
 <template>
   <div class="backdrop" @click.self="dismiss" @keydown.esc="dismiss">
     <div
+      ref="dialogWindow"
       class="dialog"
       role="dialog"
       aria-modal="true"
@@ -64,11 +81,19 @@ onMounted(async () => {
           {{ confirmLabel }}
         </button>
       </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
+.error {
+  margin: 0.75rem 0 0;
+  color: var(--color-error);
+  font-weight: 600;
+  text-align: center;
+}
+
 .backdrop {
   position: fixed;
   inset: 0;

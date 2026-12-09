@@ -1,22 +1,36 @@
-/** /api/pots — the user's pots (US-17, US-18, US-19). One function per endpoint. */
+/** /api/pots — the user's pots (US-17, US-18, US-19, US-21). One function per endpoint. */
 
 import { apiGet, apiPost } from '@/services/apiClient'
 import { useMocks } from '@/mocks'
-import { mockContribute, mockCreatePot, mockPotMovements, mockPots, mockWithdraw } from '@/mocks/pots'
 import {
+  mockContribute,
+  mockCreatePot,
+  mockGetAutoContribution,
+  mockPotMovements,
+  mockPots,
+  mockScheduleAutoContribution,
+  mockWithdraw,
+} from '@/mocks/pots'
+import {
+  fromApiAutoContribution,
   fromApiContribution,
-  fromApiPot,
+  fromApiPotCreated,
   fromApiPotMovements,
   fromApiPots,
   fromApiWithdrawal,
+  type AutoContribution,
+  type AutoContributionEnvelopeJson,
+  type AutoContributionJson,
   type Contribution,
   type ContributionJson,
   type CreatePotRequest,
   type Pot,
-  type PotJson,
+  type PotCreated,
+  type PotCreatedJson,
   type PotMovement,
   type PotMovementsJson,
   type PotsJson,
+  type ScheduleAutoContributionRequest,
   type Withdrawal,
   type WithdrawalJson,
 } from '@/models/pot'
@@ -26,9 +40,9 @@ export async function getPots(): Promise<Pot[]> {
   return fromApiPots(json.items)
 }
 
-export async function createPot(request: CreatePotRequest): Promise<Pot> {
-  const json = useMocks() ? mockCreatePot(request) : await apiPost<PotJson>('/api/pots', request)
-  return fromApiPot(json)
+export async function createPot(request: CreatePotRequest): Promise<PotCreated> {
+  const json = useMocks() ? mockCreatePot(request) : await apiPost<PotCreatedJson>('/api/pots', request)
+  return fromApiPotCreated(json)
 }
 
 export async function getPotMovements(potId: string): Promise<PotMovement[]> {
@@ -54,4 +68,23 @@ export async function withdraw(potId: string, amountCents: number): Promise<With
         amount: amountCents,
       })
   return fromApiWithdrawal(json)
+}
+
+/** GET /api/pots/{potId}/auto-contribution (docs/api.md §19.2, US-21): null when none is scheduled. */
+export async function getAutoContribution(potId: string): Promise<AutoContribution | null> {
+  const json = useMocks()
+    ? mockGetAutoContribution(potId)
+    : await apiGet<AutoContributionEnvelopeJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution`)
+  return json.autoContribution === null ? null : fromApiAutoContribution(json.autoContribution)
+}
+
+/** POST /api/pots/{potId}/auto-contribution (docs/api.md §19.3, US-21): schedules the plan, moves no money. */
+export async function scheduleAutoContribution(
+  potId: string,
+  request: ScheduleAutoContributionRequest,
+): Promise<AutoContribution> {
+  const json = useMocks()
+    ? mockScheduleAutoContribution(potId, request)
+    : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution`, request)
+  return fromApiAutoContribution(json)
 }

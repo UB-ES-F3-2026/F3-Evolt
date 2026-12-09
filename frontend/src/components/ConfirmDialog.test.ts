@@ -74,4 +74,59 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement).toBe(dialog.get('.confirm').element)
     dialog.unmount()
   })
+
+  it('US-40: after a failed action the focus goes back to the window, so Esc still closes it', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Rebutjar sol·licitud', confirmLabel: 'Rebutjar', cancelLabel: 'Cancel·lar', danger: true },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // The request runs: the buttons are disabled and the browser drops the focus out of
+    // the window (jsdom does not do it by itself, so the test moves it out).
+    await dialog.setProps({ busy: true })
+    const outside = document.body.appendChild(document.createElement('button'))
+    outside.focus()
+    expect(document.activeElement).toBe(outside)
+
+    // The server answers with an error: the window stays open with the text.
+    await dialog.setProps({ busy: false, error: 'S\'ha produït un error inesperat. Torna-ho a provar més tard.' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(document.activeElement).toBe(dialog.get('.confirm').element)
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(dialog.emitted('cancel')).toHaveLength(1)
+    dialog.unmount()
+    outside.remove()
+  })
+
+  it('does not move the focus when it is already inside the window after the action', async () => {
+    const dialog = mount(ConfirmDialog, {
+      props: { title: 'Segur?', confirmLabel: 'Eliminar', cancelLabel: 'Cancel·lar' },
+      attachTo: document.body,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await dialog.setProps({ busy: true })
+    await dialog.setProps({ busy: false })
+    ;(dialog.get('.cancel').element as HTMLButtonElement).focus()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(document.activeElement).toBe(dialog.get('.cancel').element)
+    dialog.unmount()
+  })
+
+  it('US-40: an error goes in red under the buttons and the window stays open', () => {
+    const wrapper = mount(ConfirmDialog, {
+      props: { title: 'Rebutjar sol·licitud', confirmLabel: 'Rebutjar', cancelLabel: 'Cancel·lar', danger: true, error: 'Error' },
+    })
+
+    expect(wrapper.find('.buttons + .error[role="alert"]').text()).toBe('Error')
+  })
+
+  it('without an error there is no error line', () => {
+    const wrapper = mount(ConfirmDialog, { props: { title: 'Títol', confirmLabel: 'D\'acord' } })
+
+    expect(wrapper.find('.error').exists()).toBe(false)
+  })
 })
+

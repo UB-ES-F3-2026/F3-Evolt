@@ -10,12 +10,15 @@ import {
   type MoneyRequestJson,
   type MoneyRequestsJson,
   type MoneyRequestStatus,
+  type PaidMoneyRequestJson,
   type ReceivedMoneyRequestJson,
   type ReceivedMoneyRequestsJson,
+  type RejectedMoneyRequestJson,
 } from '@/models/moneyRequest'
 import { mockError } from './index'
 import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
+import { mockSendTransfer } from './transfers'
 import { mockUser, mockUserIdByEmail } from './users'
 import { hasDemoData } from './seed'
 
@@ -27,6 +30,8 @@ interface StoredRequest {
   /** Instant in ms and creation order, to sort newest first with the P4 tie-break. */
   at: number
   seq: number
+  /** The split expense it belongs to (§17.6): such requests only show inside it. */
+  splitId: string | null
 }
 
 /** A request someone sent to the logged-in person. `paid` and `rejected` are saved; `expired` never is (§15.5). */
@@ -70,7 +75,24 @@ function startRequests(now: Date = new Date()): void {
 
 /** GET /api/money-requests — newest first; the status is worked out now (§14.5). */
 export function mockMoneyRequests(now: Date = new Date()): MoneyRequestsJson {
-  return { items: [...requests].sort((a, b) => b.at - a.at || b.seq - a.seq).map((request) => toJson(request, now)) }
+  // The parts of a split expense are not listed on their own (§17.6, P104).
+  const single = requests.filter((request) => request.splitId === null)
+  return { items: single.sort((a, b) => b.at - a.at || b.seq - a.seq).map((request) => toJson(request, now)) }
+}
+
+/**
+ * The requests of a split expense, one per participant, as POST /api/split-expenses creates them (§17.2):
+ * the same concept and date for all. The caller has already checked the body, so nothing here fails.
+ */
+export function mockAddSplitRequests(
+  splitId: string,
+  concept: string,
+  parts: { toUserId: string; amount: number }[],
+  at: Date,
+): MoneyRequestJson[] {
+  const created = parts.map((part) => ({ ...stored(nextNumber++, part.toUserId, part.amount, concept, at), splitId }))
+  requests.push(...created)
+  return created.map((request) => toJson(request, at))
 }
 
 /** GET /api/money-requests/received — every status, newest first; `expired` is worked out now (§15.2). */
@@ -84,6 +106,13 @@ export function mockReceivedMoneyRequests(now: Date = new Date()): ReceivedMoney
  * POST /api/money-requests — validations in the order of §14.2: body format → RECIPIENT_NOT_FOUND →
  * SELF_REQUEST → INVALID_AMOUNT → AMOUNT_OVER_LIMIT → INVALID_CONCEPT. Nothing is saved on an error.
  */
+/** A request as it reads now (its status can have expired, §14.5); for the parts of a split expense. */
+export function mockMoneyRequest(requestId: string, now: Date = new Date()): MoneyRequestJson {
+  const request = requests.find((candidate) => candidate.id === requestId)
+  if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud no existeix.')
+  return toJson(request, now)
+}
+
 export function mockCreateMoneyRequest(
   body: { toUserId?: unknown; amount?: unknown; concept?: unknown },
   currentEmail: string | null = mockCurrentUser(),
@@ -114,7 +143,8 @@ export function mockCreateMoneyRequest(
  * REQUEST_NOT_FOUND when it is not there; REQUEST_NOT_PENDING when it already expired.
  */
 export function mockCancelMoneyRequest(requestId: string, now: Date = new Date()): { status: 'ok' } {
-  const request = requests.find((candidate) => candidate.id === requestId)
+  // A part of a split expense cannot be cancelled: it reads as not there (§17.6, P105).
+  const request = requests.find((candidate) => candidate.id === requestId && candidate.splitId === null)
   if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud ja no existeix.')
   if (toJson(request, now).status !== 'pending') {
     throw mockError('REQUEST_NOT_PENDING', 'Només es poden cancel·lar les sol·licituds pendents.')
@@ -128,7 +158,7 @@ function requestId(number: number): string {
 }
 
 function stored(number: number, toUserId: string, amount: number, concept: string, at: Date): StoredRequest {
-  return { id: requestId(number), toUserId, amount, concept, at: at.getTime(), seq: number }
+  return { id: requestId(number), toUserId, amount, concept, at: at.getTime(), seq: number, splitId: null }
 }
 
 function storedReceived(
@@ -175,4 +205,34 @@ function toReceivedJson(request: StoredReceivedRequest, now: Date): ReceivedMone
     createdAt: toContractDate(created),
     expiresAt: toContractDate(expires),
   }
+}
+
+/**
+ * POST /api/money-requests/{requestId}/pay — REQUEST_NOT_FOUND → REQUEST_NOT_PENDING, then the checks
+ * of a US-14 transfer (INSUFFICIENT_BALANCE → TRANSFER_LIMIT_EXCEEDED). Nothing changes until all of them
+ * pass; then the money moves and the request is paid, together (§15.3).
+ */
+export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): PaidMoneyRequestJson {
+  const request = receivedRequests.find((candidate) => candidate.id === requestId)
+  if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud no existeix.')
+  if (toReceivedJson(request, now).status !== 'pending') {
+    throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
+  }
+  const { balance, movement } = mockSendTransfer({ toUserId: request.fromUserId, amount: request.amount, concept: request.concept })
+  request.savedStatus = 'paid'
+  return { balance, movement, request: toReceivedJson(request, now) }
+}
+
+/**
+ * POST /api/money-requests/{requestId}/reject — REQUEST_NOT_FOUND → REQUEST_NOT_PENDING, the first two
+ * checks of the payment. Then only the status changes: no money moves and the limit is not touched (§15.4).
+ */
+export function mockRejectMoneyRequest(requestId: string, now: Date = new Date()): RejectedMoneyRequestJson {
+  const request = receivedRequests.find((candidate) => candidate.id === requestId)
+  if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud no existeix.')
+  if (toReceivedJson(request, now).status !== 'pending') {
+    throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
+  }
+  request.savedStatus = 'rejected'
+  return { request: toReceivedJson(request, now) }
 }

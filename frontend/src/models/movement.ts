@@ -5,7 +5,11 @@
  * - `amount` is always a positive integer in cents; direction comes from `type`.
  * - `icon` is a closed list; unknown values fall back to `other`.
  * - `status` is a closed list; an unknown value reads as `pending`, never as done.
+ * - `category` is a closed list (§18.1) or `null` for incomes, pot contributions
+ *   and exchanges; an unknown value reads as `null`, never as a guess.
  */
+
+import { toCategory, type MovementCategory, type MovementCategoryFilter } from './movementCategory'
 
 // `savings` is the main-account movement of a contribution to a pot (docs/api.md §9.4).
 const ICONS = ['topup', 'salary', 'transfer', 'shopping', 'food', 'transport', 'savings', 'other'] as const
@@ -28,6 +32,7 @@ export interface Movement {
   date: string
   type: MovementType
   icon: MovementIcon
+  category: MovementCategory | null
 }
 
 /** What the «Detall del moviment» screen adds to a row of the list (US-11, docs/api.md §10.1). */
@@ -39,7 +44,7 @@ export interface MovementDetail extends Movement {
   reference: string
 }
 
-/** A movement as the API sends it, before `type`, `icon` and `status` are checked. */
+/** A movement as the API sends it, before `type`, `icon`, `category` and `status` are checked. */
 export interface MovementJson {
   id: string
   amount: number
@@ -47,6 +52,7 @@ export interface MovementJson {
   date: string
   type: string
   icon: string
+  category: string | null
   counterparty: string | null
   status: string
   reference: string
@@ -80,16 +86,24 @@ export interface MovementFilters {
   dateFrom: string
   dateTo: string
   type: MovementTypeFilter
+  category: MovementCategoryFilter
   search: string
 }
 
-export const NO_FILTERS: Readonly<MovementFilters> = { dateFrom: '', dateTo: '', type: 'all', search: '' }
+export const NO_FILTERS: Readonly<MovementFilters> = {
+  dateFrom: '',
+  dateTo: '',
+  type: 'all',
+  category: 'all',
+  search: '',
+}
 
 /** Query parameters of GET /api/movements (docs/api.md §10.2). */
 export interface MovementsQuery {
   dateFrom?: string
   dateTo?: string
   type?: MovementType
+  category?: MovementCategory
   q?: string
 }
 
@@ -99,6 +113,7 @@ export function toMovementsQuery(filters: MovementFilters): MovementsQuery {
   if (filters.dateFrom) query.dateFrom = filters.dateFrom
   if (filters.dateTo) query.dateTo = filters.dateTo
   if (filters.type !== 'all') query.type = filters.type
+  if (filters.category !== 'all') query.category = filters.category
   const text = filters.search.trim()
   if (text) query.q = text
   return query
@@ -120,6 +135,7 @@ export function fromApiMovement(json: MovementJson): Movement {
     date: json.date,
     type: isOneOf(TYPES, json.type) ? json.type : 'expense',
     icon: isOneOf(ICONS, json.icon) ? json.icon : 'other',
+    category: toCategory(json.category),
   }
 }
 
