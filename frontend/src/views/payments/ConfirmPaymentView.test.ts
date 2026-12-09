@@ -47,6 +47,8 @@ function makeRouter(): Router {
     routes: [
       { path: '/', name: 'home', component: HomeView },
       { path: '/movements', name: 'movements', component: MovementsView },
+      // The menu and the level row of Inici link to «Perfil» (US-24).
+      { path: '/profile', name: 'profile', component: { template: '<div />' } },
       {
         path: '/pagaments/confirmar',
         name: 'confirm-payment',

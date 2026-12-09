@@ -12,9 +12,10 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from app.data.seed import DEMO_IDENTIFIER, MADRID_TZ, SEED_PASSWORD
+from app.data.seed import DEMO_IDENTIFIER, MADRID_TZ, SEED_PASSWORD, build_seed
 from app.main import create_app
 from app.services import session_service
+from app.services.notifications import wants
 
 # T0 de docs/proves-perfil.md. El rellotge fix fa que cap sessió caduqui per
 # inactivitat (5 minuts, §8.1) encara que la suite vagi lenta.
@@ -219,6 +220,69 @@ def test_nt10_security_messages_always_arrive(client):
 
     assert _types(client)[:2] == ["account_locked", "password_reset"]
 
+
+
+# --- Avisos que han arribat a develop després de T38.1 (§22.7) -------------------------
+
+
+@pytest.mark.parametrize(
+    ("message_type", "preference"),
+    [
+        ("incoming_transfer", "payments"),
+        ("money_request_rejected", "requests"),
+        ("auto_contribution_failed", "savings"),
+        ("auto_contribution_paused", "savings"),
+    ],
+)
+def test_section_22_7_each_new_notice_follows_its_preference(message_type, preference):
+    user = build_seed(now=T0).users[1]
+    assert wants(user, message_type)
+
+    user.notification_preferences[preference] = False
+
+    assert not wants(user, message_type)
+
+
+def test_section_22_7_incoming_transfer_is_made_without_its_notice_when_payments_is_off(client):
+    assert _post(client, _session(client), {"payments": False}).status_code == 200
+    before = _outbox(client)
+
+    response = client.post(
+        "/api/dev/incoming-transfers",
+        json={"iban": "ES91 2100 0418 4502 0005 1332", "amount": 12000, "payer": "Maria Puig"},
+    )
+
+    assert response.status_code == 201
+    assert _outbox(client) == before
+
+
+def test_section_22_7_rejecting_does_not_tell_a_requester_with_requests_off(client):
+    headers = _session(client)
+    created = client.post(
+        "/api/money-requests", json={"toUserId": "usr-05", "amount": 1200, "concept": "Entrades"}, headers=headers
+    ).json()
+    assert _post(client, headers, {"requests": False}).status_code == 200
+
+    rejected = client.post(f"/api/money-requests/{created['id']}/reject", headers=_session(client, IZAN_IDENTIFIER))
+
+    assert rejected.status_code == 200
+    assert "money_request_rejected" not in _types(client)
+
+
+def test_section_22_7_split_expense_is_made_without_the_notice_of_who_has_requests_off(client):
+    assert _post(client, _session(client, IZAN_IDENTIFIER), {"requests": False}).status_code == 200
+    before = _outbox(client, IZAN_IDENTIFIER)
+    body = {
+        "concept": "Sopar",
+        "total": 3000,
+        "myShare": 1500,
+        "parts": [{"toUserId": "usr-05", "amount": 1500}],
+    }
+
+    response = client.post("/api/split-expenses", json=body, headers=_session(client))
+
+    assert response.status_code == 201
+    assert _outbox(client, IZAN_IDENTIFIER) == before
 
 # --- Sense sessió i reset (NT-11 i NT-12) ----------------------------------------------
 
