@@ -16,7 +16,7 @@
  */
 
 import { currencyByCode, type CurrencyCode, type Subaccount, type SubaccountJson } from './currency'
-import { formatMinor, halfUpDiv } from './money'
+import { formatCents, formatMinor, halfUpDiv } from './money'
 // Backward-compat type re-exports only — no second definition anywhere:
 export type { CurrencyCode, SubaccountOption } from './currency'
 
@@ -59,6 +59,7 @@ export interface ExchangeResultJson {
   amount: number
   commission: number
   received: number
+  premium?: PremiumQuoteJson | null
 }
 
 /**
@@ -73,6 +74,67 @@ export interface ExchangeResult {
   amount: number
   commission: number
   received: number
+  /** Premium monthly-limit state after the exchange (§21.7); null for a standard client. */
+  premium: PremiumQuote | null
+}
+
+/** The `premium` object as it travels on the wire (§21.7), in cents of euro. */
+export interface PremiumQuoteJson {
+  monthlyLimit?: number
+  remainingThisMonth?: number
+  overLimit?: number
+}
+
+/** Premium monthly commission-free limit (§21.7), in cents of euro. */
+export interface PremiumQuote {
+  monthlyLimit: number
+  remainingThisMonth: number
+  overLimit: number
+}
+
+/**
+ * `GET /api/exchanges/quote` (§21.8) as it travels on the wire: `amount`, `commission`
+ * and `charge` in source minor units, `received` in target ones. `premium` is null for a
+ * standard client.
+ */
+export interface ExchangeQuoteJson {
+  amount: number
+  commission: number
+  charge: number
+  received: number
+  premium: PremiumQuoteJson | null
+}
+
+/** The query of the quote: the same three fields as `ExchangeRequestJson`. */
+export type ExchangeQuoteRequest = ExchangeRequestJson
+
+/** The server's figures for an exchange before it is made (§21.8). */
+export interface ExchangeQuote {
+  amount: number
+  commission: number
+  charge: number
+  received: number
+  premium: PremiumQuote | null
+}
+
+/** Defensive mapper: a missing or malformed `premium` reads as «standard» (null). */
+export function fromApiPremium(json: PremiumQuoteJson | null | undefined): PremiumQuote | null {
+  if (json === null || json === undefined || typeof json !== 'object') return null
+  return {
+    monthlyLimit: Number(json.monthlyLimit ?? 0),
+    remainingThisMonth: Number(json.remainingThisMonth ?? 0),
+    overLimit: Number(json.overLimit ?? 0),
+  }
+}
+
+export function fromApiExchangeQuote(json: ExchangeQuoteJson): ExchangeQuote {
+  return {
+    amount: json.amount,
+    commission: json.commission,
+    charge: json.charge,
+    received: json.received,
+    premium: fromApiPremium(json.premium),
+  }
 }
 
 // What the keypad can produce: digits and at most a decimal mark with 1 or 2
@@ -188,4 +250,18 @@ export function exchangePreview(
 export function formatCommissionLabel(commissionMinor: number, code: CurrencyCode): string {
   if (commissionMinor === 0) return 'Sense comissió'
   return `Comissió: ${formatMinor(commissionMinor, code)}`
+}
+
+/** A premium client whose exchange fits the monthly limit pays nothing (US-29, criteria 1-2). */
+export function isCommissionFree(commissionMinor: number, premium: PremiumQuote | null): boolean {
+  return premium !== null && commissionMinor === 0
+}
+
+/** The grey line under the commission of a premium client (US-29); null for a standard one. */
+export function premiumNoteText(premium: PremiumQuote | null): string | null {
+  if (premium === null) return null
+  if (premium.overLimit === 0) {
+    return `Et queden ${formatCents(premium.remainingThisMonth)} sense comissió aquest mes`
+  }
+  return `Passes el límit en ${formatCents(premium.overLimit)}: només pagues comissió d'aquesta part`
 }

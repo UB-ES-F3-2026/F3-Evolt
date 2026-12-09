@@ -281,7 +281,7 @@ export function potAmountError(typed: string, limit: number | null, overLimit: A
 /** A history entry drawn with the same row as the account movements, with the pot icon. */
 export function potMovementAsMovement(entry: PotMovement): Movement {
   // Pot contributions have no category (US-33): only expenses of the main account do.
-  return { ...entry, icon: 'savings', category: null }
+  return { ...entry, icon: 'savings', category: null, commission: null }
 }
 
 /** The ISO weekday (docs/api.md §19.1): Monday = 1, Sunday = 7. */

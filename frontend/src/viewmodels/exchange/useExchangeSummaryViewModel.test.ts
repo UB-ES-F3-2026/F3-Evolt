@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
-import type { ExchangeDraft } from '@/models/exchange'
+import type { ExchangeDraft, ExchangeQuote } from '@/models/exchange'
 import type { Subaccount, SubaccountList } from '@/models/currency'
 import type { ExchangeResult } from '@/services/exchange/exchangeService'
 import {
@@ -19,6 +19,16 @@ const exchanged: ExchangeResult = {
   amount: 10000,
   commission: 150,
   received: 10961,
+  premium: null,
+}
+
+// The §21.8 answer to 100,00 € to USD for a standard client: 1,50 % commission, no premium.
+const standardQuote: ExchangeQuote = {
+  amount: 10000,
+  commission: 150,
+  charge: 10150,
+  received: 10961,
+  premium: null,
 }
 
 function eurAccount(balanceMinor: number): Subaccount {
@@ -43,6 +53,7 @@ function fakeDependencies(overrides: Partial<ExchangeSummaryDependencies> = {}) 
   return {
     draft: eurToUsd,
     getSubaccounts: vi.fn(() => Promise.resolve(list(subaccounts(125050)))),
+    getQuote: vi.fn(() => Promise.resolve(standardQuote)),
     confirmExchange: vi.fn(() => Promise.resolve(exchanged)),
     goHome: vi.fn(() => Promise.resolve()),
     goToExchange: vi.fn(() => Promise.resolve()),
@@ -239,5 +250,123 @@ describe('useExchangeSummaryViewModel', () => {
     await viewModel.confirm()
 
     expect(dependencies.confirmExchange).not.toHaveBeenCalled()
+  })
+
+  it('PMP-04: a standard client keeps «Comissió: 1,50 €», never «Sense comissió», and no note', async () => {
+    const viewModel = useExchangeSummaryViewModel(fakeDependencies())
+
+    await viewModel.start()
+
+    expect(viewModel.commissionText.value).toMatch(/^Comissió: 1,50\s€$/)
+    expect(viewModel.commissionText.value).not.toContain('Sense comissió')
+    expect(viewModel.isCommissionFree.value).toBe(false)
+    expect(viewModel.premiumNote.value).toBeNull()
+  })
+
+  it('PMP-01: a premium client under the limit sees «Sense comissió» and what is left of the month', async () => {
+    const viewModel = useExchangeSummaryViewModel(
+      fakeDependencies({
+        getQuote: vi.fn(() =>
+          Promise.resolve({
+            ...standardQuote,
+            commission: 0,
+            charge: 10000,
+            premium: { monthlyLimit: 500000, remainingThisMonth: 490000, overLimit: 0 },
+          }),
+        ),
+      }),
+    )
+
+    await viewModel.start()
+
+    expect(viewModel.commissionText.value).toBe('Sense comissió')
+    expect(viewModel.isCommissionFree.value).toBe(true)
+    expect(viewModel.premiumNote.value).toMatch(
+      /^Et queden 4\.900,00\s€ sense comissió aquest mes$/,
+    )
+    // The charge is the amount itself: no commission on top.
+    expect(viewModel.chargeNote.value).toMatch(
+      /^Se't descomptaran 100,00\s€ del subcompte d'origen$/,
+    )
+  })
+
+  it('PMP-02: a premium client over the limit pays the commission and sees by how much', async () => {
+    const viewModel = useExchangeSummaryViewModel(
+      fakeDependencies({
+        draft: { srcCurrency: 'EUR', tgtCurrency: 'USD', amountMinor: 30000 },
+        getQuote: vi.fn(() =>
+          Promise.resolve({
+            amount: 30000,
+            commission: 300,
+            charge: 30300,
+            received: 32884,
+            premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 20000 },
+          }),
+        ),
+      }),
+    )
+
+    await viewModel.start()
+
+    expect(viewModel.commissionText.value).toMatch(/^Comissió: 3,00\s€$/)
+    expect(viewModel.isCommissionFree.value).toBe(false)
+    expect(viewModel.premiumNote.value).toMatch(
+      /^Passes el límit en 200,00\s€: només pagues comissió d'aquesta part$/,
+    )
+  })
+
+  it('US-29, criterion 8: the quote asks the server for this exchange and decides the insufficient check', async () => {
+    const dependencies = fakeDependencies({
+      // 101,49 € covers the amount but not the server's charge.
+      getSubaccounts: vi.fn(() => Promise.resolve(list(subaccounts(10149)))),
+    })
+    const viewModel = useExchangeSummaryViewModel(dependencies)
+
+    await viewModel.start()
+
+    expect(dependencies.getQuote).toHaveBeenCalledWith({
+      fromCurrency: 'EUR',
+      toCurrency: 'USD',
+      amount: 10000,
+    })
+    expect(viewModel.insufficient.value).toBe(true)
+  })
+
+  it('US-29, criterion 8: a failing quote is a load error and keeps the button disabled', async () => {
+    const dependencies = fakeDependencies({
+      getQuote: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })),
+    })
+    const viewModel = useExchangeSummaryViewModel(dependencies)
+
+    await viewModel.start()
+
+    expect(viewModel.loadError.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.balanceNotLoaded.value).toBe(true)
+
+    await viewModel.confirm()
+
+    expect(dependencies.confirmExchange).not.toHaveBeenCalled()
+  })
+
+  it('US-29, criterion 8: the tick shows the commission actually charged', async () => {
+    const standard = useExchangeSummaryViewModel(fakeDependencies())
+    await standard.start()
+    await standard.confirm()
+    expect(standard.chargedCommissionText.value).toMatch(/^Comissió: 1,50\s€$/)
+
+    const premium = useExchangeSummaryViewModel(
+      fakeDependencies({
+        confirmExchange: vi.fn(() =>
+          Promise.resolve({
+            ...exchanged,
+            commission: 0,
+            premium: { monthlyLimit: 500000, remainingThisMonth: 490000, overLimit: 0 },
+          }),
+        ),
+      }),
+    )
+    await premium.start()
+    await premium.confirm()
+    expect(premium.chargedCommissionText.value).toBe('Sense comissió')
   })
 })

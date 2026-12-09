@@ -7,7 +7,13 @@
  */
 
 import { messageForCode } from '@/models/errorMessages'
-import { exchangePreview, type ExchangePreview, type ExchangeResult } from '@/models/exchange'
+import {
+  exchangePreview,
+  type ExchangePreview,
+  type ExchangeQuote,
+  type ExchangeQuoteRequest,
+  type ExchangeResult,
+} from '@/models/exchange'
 import { fromApiSubaccount, type Subaccount } from '@/models/currency'
 import { mockError, recordAccountMovement } from './index'
 import { mockRecordSubaccountMovement, mockSubaccounts } from './currencies'
@@ -157,5 +163,21 @@ function applyExchange(
     amount,
     commission: preview.commissionSrcMinor,
     received: preview.exactReceivedMinor,
+    premium: null,
+  }
+}
+
+/**
+ * GET /api/exchanges/quote (§21.8), computed with the local preview. The mocks know
+ * no premium client, so this quote is always the standard one (`premium: null`).
+ */
+export function mockExchangeQuote(request: ExchangeQuoteRequest): ExchangeQuote {
+  const preview = exchangePreview(request.amount, request.fromCurrency, request.toCurrency, 0)
+  return {
+    amount: request.amount,
+    commission: preview.commissionSrcMinor,
+    charge: preview.totalChargeMinor,
+    received: preview.exactReceivedMinor,
+    premium: null,
   }
 }
