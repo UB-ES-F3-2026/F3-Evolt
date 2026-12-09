@@ -1,15 +1,28 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
-import type { CreatePotRequest, Pot } from '@/models/pot'
+import type { CreatePotRequest, PotCreated } from '@/models/pot'
+import type { XpChanges, XpEntry } from '@/models/xp'
 import { useCreatePotViewModel, type CreatePotDependencies } from './useCreatePotViewModel'
 
-const created: Pot = { id: 'pot-04', name: 'Viatge', balance: 0, target: 30000, color: 'teal' }
+const firstPotXp: XpEntry = {
+  id: 'xp-01',
+  amount: 50,
+  type: 'gain',
+  reason: 'first_pot',
+  concept: 'Primera guardiola',
+  date: '2026-11-03T10:00:00+01:00',
+}
+const created: PotCreated = {
+  pot: { id: 'pot-04', name: 'Viatge', balance: 0, target: 30000, color: 'teal' },
+  xp: { changes: [firstPotXp], total: 50, level: 1, levelUp: false },
+}
 
 function setUp(overrides: Partial<CreatePotDependencies> = {}) {
   const dependencies = {
     createPot: vi.fn((_request: CreatePotRequest) => Promise.resolve(created)),
     goToPots: vi.fn(() => Promise.resolve()),
+    showXpAnswer: vi.fn((_answer: XpChanges, _generation: number) => undefined),
     ...overrides,
   }
   return { viewModel: useCreatePotViewModel(dependencies), dependencies }
@@ -92,6 +105,59 @@ describe('useCreatePotViewModel', () => {
     expect(dependencies.goToPots).toHaveBeenCalledOnce()
   })
 
+  it('XPP-01: forwards the «Primera guardiola» notice to showXpAnswer once it has gone to the list', async () => {
+    const calls: string[] = []
+    const { viewModel, dependencies } = setUp({
+      goToPots: vi.fn(() => Promise.resolve(calls.push('goToPots'))),
+      showXpAnswer: vi.fn(() => void calls.push('showXpAnswer')),
+    })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(created.xp, expect.any(Number))
+    expect(calls).toEqual(['goToPots', 'showXpAnswer'])
+  })
+
+  it('US-24, criterion 4: forwards a level-up answer to showXpAnswer with the level and the total of the answer', async () => {
+    const leveled: PotCreated = {
+      ...created,
+      xp: { changes: [firstPotXp], total: 160, level: 2, levelUp: true },
+    }
+    const { viewModel, dependencies } = setUp({ createPot: vi.fn(() => Promise.resolve(leveled)) })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(leveled.xp, expect.any(Number))
+  })
+
+  it('XPP-01: a user who already had pots gets an empty answer', async () => {
+    const { viewModel, dependencies } = setUp({
+      createPot: vi.fn(() => Promise.resolve({ ...created, xp: { changes: [], total: 120, level: 2, levelUp: false } })),
+    })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(
+      { changes: [], total: 120, level: 2, levelUp: false },
+      expect.any(Number),
+    )
+  })
+
+  it('XPP-01: forwards no answer to showXpAnswer when creating the pot fails', async () => {
+    const { viewModel, dependencies } = setUp({
+      createPot: vi.fn(() => Promise.reject({ code: 'NETWORK_ERROR', message: 'x' })),
+    })
+    await type(viewModel.name, 'Viatge')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).not.toHaveBeenCalled()
+  })
+
   it('creates a pot without target, with the default colour', async () => {
     const { viewModel, dependencies } = setUp()
     await type(viewModel.name, 'Fons')
@@ -142,9 +208,9 @@ describe('useCreatePotViewModel', () => {
   })
 
   it('disables "Crear" while the pot is being created', async () => {
-    let finish!: (pot: Pot) => void
+    let finish!: (result: PotCreated) => void
     const { viewModel } = setUp({
-      createPot: vi.fn(() => new Promise<Pot>((resolve) => (finish = resolve))),
+      createPot: vi.fn(() => new Promise<PotCreated>((resolve) => (finish = resolve))),
     })
     await type(viewModel.name, 'Viatge')
 

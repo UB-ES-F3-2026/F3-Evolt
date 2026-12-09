@@ -16,7 +16,15 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.main import create_app
 from app.models import KIND_OTHER, MADRID_TZ, TYPE_INCOME, PotMovement
-from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.repositories import (
+    AccountRepository,
+    AutoContributionRepository,
+    MovementRepository,
+    OutboxRepository,
+    PotRepository,
+    UserRepository,
+    XpRepository,
+)
 from app.services.errors import INSUFFICIENT_BALANCE, ApiError
 from app.services.pot_service import contribute
 
@@ -38,6 +46,12 @@ def _balance(client: TestClient, user_id: int = DEMO_USER_ID) -> int:
 
 def _pot_balance(client: TestClient, pot_id: str) -> int:
     return next(pot.balance for pot in _seed(client).pots if pot.id == pot_id)
+
+
+def _more(seed: SeedData) -> tuple:
+    """Els repositoris de l'aportació després dels tres primers: l'usuari i l'historial
+    d'XP (T23.2, §20.4), i els que fa servir per pausar l'automàtica (T21.2, §19.7)."""
+    return UserRepository(seed), XpRepository(seed), AutoContributionRepository(seed), OutboxRepository(seed)
 
 
 def _contribute(client: TestClient, pot_id: str, amount, headers: dict[str, str] | None = None):
@@ -69,7 +83,7 @@ def test_contribution_moves_money_from_the_account_to_the_pot(client: TestClient
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"balance", "pot", "movement"}
+    assert set(body) == {"balance", "pot", "movement", "xp"}
     assert body["balance"] == before - 3000
     assert body["pot"] == {
         "id": "pot-01",
@@ -112,6 +126,7 @@ def test_contribution_uses_the_given_moment() -> None:
         AccountRepository(seed),
         pots,
         MovementRepository(seed),
+        *_more(seed),
         now=NOW,
     )
 
@@ -122,7 +137,7 @@ def test_contribution_uses_the_given_moment() -> None:
 def test_response_keeps_the_balance_of_this_contribution() -> None:
     # La guardiola del resultat és una còpia: una altra aportació no la canvia.
     seed = build_seed(now=NOW)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed), *_more(seed))
 
     first = contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
@@ -144,7 +159,7 @@ def test_contributing_the_whole_balance_leaves_the_account_at_zero(client: TestC
 
 def test_a_pot_can_go_over_its_target(client: TestClient) -> None:
     # A-15: l'objectiu és una meta, no un límit.
-    pot_id = client.post("/api/pots", json={"name": "Viatge", "target": 30000}).json()["id"]
+    pot_id = client.post("/api/pots", json={"name": "Viatge", "target": 30000}).json()["pot"]["id"]
 
     assert _contribute(client, pot_id, 30000).status_code == 201
     response = _contribute(client, pot_id, 1000)
@@ -187,13 +202,16 @@ def test_balance_is_still_the_sum_of_the_movements(client: TestClient) -> None:
 
 
 @pytest.mark.memory_only
-def test_contribution_gives_no_xp(client: TestClient) -> None:
-    # A-20
+def test_contribution_gives_xp_only_to_whoever_contributes(client: TestClient) -> None:
+    # A-20: des de la US-23, aportar dona +10 XP a qui aporta, i a ningú més (XP-01).
     before = {user_id: user.xp for user_id, user in _seed(client).users.items()}
 
     _contribute(client, "pot-01", 3000)
 
-    assert {user_id: user.xp for user_id, user in _seed(client).users.items()} == before
+    assert {user_id: user.xp for user_id, user in _seed(client).users.items()} == {
+        **before,
+        DEMO_USER_ID: before[DEMO_USER_ID] + 10,
+    }
 
 
 def test_contribution_does_not_count_for_the_daily_topup_limit(client: TestClient) -> None:
@@ -245,7 +263,7 @@ def test_seed_pot_has_only_its_initial_entry(client: TestClient) -> None:
 
 
 def test_new_pot_has_an_empty_history(client: TestClient) -> None:
-    pot_id = client.post("/api/pots", json={"name": "Viatge"}).json()["id"]
+    pot_id = client.post("/api/pots", json={"name": "Viatge"}).json()["pot"]["id"]
 
     assert client.get(f"/api/pots/{pot_id}/movements").json() == {"items": []}
 
@@ -263,7 +281,7 @@ def test_entries_with_the_same_date_show_the_latest_first() -> None:
     # Desempat de la P4: dues aportacions al mateix segon.
     seed = build_seed(now=NOW)
     pots = PotRepository(seed)
-    repositories = (AccountRepository(seed), pots, MovementRepository(seed))
+    repositories = (AccountRepository(seed), pots, MovementRepository(seed), *_more(seed))
 
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 200, *repositories, now=NOW)
@@ -386,7 +404,7 @@ def test_pot_is_checked_before_the_amount(client: TestClient) -> None:
 
 def test_amount_is_checked_before_the_balance(client: TestClient) -> None:
     # A-14: el compte de l'usuari 2 és a 0.
-    pot_id = client.post("/api/pots", json={"name": "Primera"}, headers=EMPTY_USER).json()["id"]
+    pot_id = client.post("/api/pots", json={"name": "Primera"}, headers=EMPTY_USER).json()["pot"]["id"]
 
     assert _contribute(client, pot_id, 0, headers=EMPTY_USER).json()["code"] == "INVALID_AMOUNT"
     assert _contribute(client, pot_id, 100, headers=EMPTY_USER).json()["code"] == "INSUFFICIENT_BALANCE"
@@ -471,6 +489,7 @@ def test_two_contributions_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPat
                 AccountRepository(seed),
                 PotRepository(seed),
                 MovementRepository(seed),
+                *_more(seed),
                 now=NOW,
             )
             outcomes.append("ok")

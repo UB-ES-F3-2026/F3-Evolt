@@ -63,6 +63,13 @@ class MovementRepository:
         """
         return len(self._filtered(account_id, filters))
 
+    def list_matching(self, account_id: int, filters: MovementFilters) -> list[Movement]:
+        """Tots els moviments d'un compte que compleixen els filtres, sense paginar (T34.1).
+
+        L'anàlisi (§18.5) els suma tots: l'ordre no hi importa.
+        """
+        return self._filtered(account_id, filters)
+
     def add(
         self,
         *,
@@ -108,6 +115,14 @@ class MovementRepository:
         self._seed.next_movement_seq = seq + 1
         self._seed.movements.append(movement)
         return movement
+
+    def set_manual_category(self, movement: Movement, category: str) -> None:
+        """Desa la categoria triada a mà d'un moviment (T33.2, §18.3).
+
+        `movement` és l'objecte viu que torna `get_by_account`. Quins moviments poden
+        tenir categoria ho comprova el servei abans.
+        """
+        movement.manual_category = category
 
     def remove(self, movement: Movement) -> None:
         """Treu un moviment acabat de crear, per desfer una operació que ha fallat (T18.1).

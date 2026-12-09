@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
-import { DEFAULT_POT_COLOR, fromApiPot, fromApiPots, potAmountError, type PotJson } from './pot'
+import {
+  DEFAULT_POT_COLOR,
+  autoContributionSubtitle,
+  fromApiAutoContribution,
+  fromApiPot,
+  fromApiPots,
+  potAmountError,
+  type AutoContribution,
+  type AutoContributionJson,
+  type PotJson,
+} from './pot'
 
 describe('fromApiPot', () => {
   it('keeps the fields of the contract', () => {
@@ -95,5 +105,101 @@ describe('potAmountError', () => {
 
   it('does not check the limit while it is unknown', () => {
     expect(potAmountError('999999', null, 'INSUFFICIENT_BALANCE')).toBeNull()
+  })
+})
+
+/** An auto contribution as the API answers it (docs/api.md §19.1), overridable per test. */
+const autoContributionJson = (patch: Partial<AutoContribution> = {}): AutoContributionJson => ({
+  potId: 'pot-01',
+  amount: 2500,
+  frequency: 'monthly',
+  day: 1,
+  status: 'active',
+  pausedReason: null,
+  nextDate: '2026-12-01T00:00:00+01:00',
+  ...patch,
+})
+
+/** The same object once mapped, for the tests of the card line. */
+const autoContribution = (patch: Partial<AutoContribution> = {}): AutoContribution =>
+  fromApiAutoContribution(autoContributionJson(patch))
+
+describe('fromApiAutoContribution', () => {
+  it('keeps the fields of the contract', () => {
+    const json = autoContributionJson()
+
+    expect(fromApiAutoContribution(json)).toEqual(json)
+  })
+
+  it('keeps a weekly schedule with the day of the week', () => {
+    const ac = fromApiAutoContribution(autoContributionJson({ frequency: 'weekly', day: 3 }))
+
+    expect(ac.frequency).toBe('weekly')
+    expect(ac.day).toBe(3)
+  })
+
+  it('keeps a paused contribution and the reason it was paused', () => {
+    const ac = fromApiAutoContribution(
+      autoContributionJson({ status: 'paused', pausedReason: 'goal_achieved', nextDate: null }),
+    )
+
+    expect(ac.status).toBe('paused')
+    expect(ac.pausedReason).toBe('goal_achieved')
+    expect(ac.nextDate).toBeNull()
+  })
+
+  it('falls back to active, monthly and no reason when the server sends unknown values', () => {
+    // What a bad server would send: the cast is the test input, not a way around the checks.
+    const answer = {
+      potId: 'pot-08',
+      amount: 2500,
+      frequency: 'daily',
+      day: 1,
+      status: 'cancelled',
+      pausedReason: 'holiday',
+      nextDate: null,
+    } as unknown as AutoContributionJson
+
+    const ac = fromApiAutoContribution(answer)
+
+    expect(ac.frequency).toBe('monthly')
+    expect(ac.status).toBe('active')
+    expect(ac.pausedReason).toBeNull()
+  })
+})
+
+describe('autoContributionSubtitle', () => {
+  it('announces the next run of an active monthly contribution (US-21 AC3)', () => {
+    expect(autoContributionSubtitle(autoContribution())).toBe('El dia 1 · propera: 1 de des.')
+  })
+
+  it('names the weekday in plural of an active weekly contribution (P-Q1)', () => {
+    const ac = autoContribution({ frequency: 'weekly', day: 3, nextDate: '2026-12-03T00:00:00+01:00' })
+
+    expect(autoContributionSubtitle(ac)).toBe('Els dimecres · propera: 3 de des.')
+  })
+
+  it('reads a Monday plan in plural with its next date (P-Q1)', () => {
+    const ac = autoContribution({ frequency: 'weekly', day: 1, nextDate: '2026-12-07T00:00:00+01:00' })
+
+    expect(autoContributionSubtitle(ac)).toBe('Els dilluns · propera: 7 de des.')
+  })
+
+  it('prints the number of a weekly day outside the weekdays instead of «undefined»', () => {
+    const ac = autoContribution({ frequency: 'weekly', day: 8, nextDate: '2026-12-08T00:00:00+01:00' })
+
+    expect(autoContributionSubtitle(ac)).toBe('El dia 8 · propera: 8 de des.')
+  })
+
+  it('says nothing while the plan is paused by the person (that state is US-41 T41.2)', () => {
+    const ac = autoContribution({ status: 'paused', pausedReason: 'user', nextDate: null })
+
+    expect(autoContributionSubtitle(ac)).toBe('')
+  })
+
+  it('says the goal was reached when the goal paused it (US-21 AC8 / AUP-08)', () => {
+    const ac = autoContribution({ status: 'paused', pausedReason: 'goal_achieved', nextDate: null })
+
+    expect(autoContributionSubtitle(ac)).toBe('Objectiu assolit')
   })
 })

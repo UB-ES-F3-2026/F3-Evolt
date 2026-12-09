@@ -20,6 +20,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   INSUFFICIENT_POT_BALANCE: 'La guardiola no té prou saldo per aquesta retirada.',
   POT_NOT_FOUND: "No s'ha trobat la guardiola.",
   MOVEMENT_NOT_FOUND: "No s'ha trobat el moviment.",
+  // §18.10 requires the generic text: the screen must not distinguish this code.
+  CATEGORY_NOT_ALLOWED: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
   RECIPIENT_NOT_FOUND: 'No hem trobat aquest destinatari.',
   SELF_TRANSFER: 'No et pots enviar diners a tu mateix.',
   // The screens say the limit itself (`transferLimitMessage`), read from GET /api/transfers/limit.
@@ -53,6 +55,16 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Currency exchange (US-27, docs/api.md §12.7).
   AMOUNT_TOO_SMALL: "L'import és massa petit per canviar.",
   SAME_CURRENCY: 'Origen i destí no poden ser el mateix subcompte.',
+  // Auto contribution (US-21 and US-41, docs/api.md §19).
+  AUTO_CONTRIBUTION_EXISTS: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+  AUTO_CONTRIBUTION_NOT_FOUND: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+  // Split expenses (US-30, docs/api.md §17.8).
+  INVALID_SHARE: 'Cada part ha de ser més gran que 0.',
+  SHARES_DO_NOT_MATCH: 'La suma de les parts ha de ser igual al total.',
+  // Following a split expense (US-31, docs/api.md §17.8).
+  SPLIT_NOT_FOUND: 'No hem trobat aquesta despesa dividida.',
+  PART_NOT_FOUND: 'Aquest usuari no forma part de la despesa.',
+  PART_NOT_RESENDABLE: 'Només es pot tornar a enviar una part rebutjada o caducada.',
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {

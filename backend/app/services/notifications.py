@@ -2,8 +2,10 @@
 
 L'únic lloc que decideix el canal (email o SMS) i el text de cada missatge:
 el codi de verificació (T02.1), l'avís de bloqueig (T03.2), l'enllaç de
-recuperació (T04.1), els avisos d'enviament (T14.2, §13.7) i l'avís de
-contrasenya canviada (T37.1, §22.5).
+recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), els de les
+sol·licituds (T15.2, §14.6, i T40.1, §15.6), el de les transferències d'un
+altre banc (T12.2, §16.4), els de l'aportació automàtica (T21.2, §19.8) i
+l'avís de contrasenya canviada (T37.1, §22.5).
 """
 
 from datetime import datetime
@@ -13,7 +15,11 @@ from app.models import (
     CHANNEL_SMS,
     IDENTIFIER_EMAIL,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_AUTO_CONTRIBUTION_FAILED,
+    MESSAGE_AUTO_CONTRIBUTION_PAUSED,
+    MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
+    MESSAGE_MONEY_REQUEST_REJECTED,
     MESSAGE_PASSWORD_CHANGED,
     MESSAGE_PASSWORD_RESET,
     MESSAGE_TRANSFER_RECEIVED,
@@ -143,15 +149,76 @@ def send_transfer_received(
 
 def send_money_request(
     requester: User, recipient: User, amount: int, concept: str, now: datetime, outbox: OutboxRepository
-) -> None:
-    """Avís a qui ha de pagar una sol·licitud (US-15, T15.2, docs/api.md §14.6)."""
+) -> OutboxMessage:
+    """Avís a qui ha de pagar una sol·licitud (US-15, T15.2, docs/api.md §14.6).
+
+    Retorna el missatge perquè una despesa dividida el pugui treure si falla (§17.2).
+    """
     requester_name = requester.name or f"@{requester.visible_username}"
+    message = OutboxMessage(
+        to=recipient.identifier,
+        channel=_channel(recipient),
+        type=MESSAGE_MONEY_REQUEST,
+        text=f"{requester_name} et demana {format_euros(amount)}: {concept}.",
+        date=now,
+    )
+    outbox.add(message)
+    return message
+
+
+def send_money_request_rejected(rejecter: User, requester: User, now: datetime, outbox: OutboxRepository) -> None:
+    """Avís a qui va fer la sol·licitud quan l'altre la rebutja (US-40, T40.1, docs/api.md §15.6)."""
+    rejecter_name = rejecter.name or f"@{rejecter.visible_username}"
     outbox.add(
         OutboxMessage(
-            to=recipient.identifier,
-            channel=_channel(recipient),
-            type=MESSAGE_MONEY_REQUEST,
-            text=f"{requester_name} et demana {format_euros(amount)}: {concept}.",
+            to=requester.identifier,
+            channel=_channel(requester),
+            type=MESSAGE_MONEY_REQUEST_REJECTED,
+            text=f"{rejecter_name} ha rebutjat la teva sol·licitud.",
+            date=now,
+        )
+    )
+
+
+def send_incoming_transfer(
+    recipient: User, payer: str, amount: int, now: datetime, outbox: OutboxRepository
+) -> OutboxMessage:
+    """Avís a qui rep una transferència d'un altre banc (US-12, T12.2, docs/api.md §16.4)."""
+    message = OutboxMessage(
+        to=recipient.identifier,
+        channel=_channel(recipient),
+        type=MESSAGE_INCOMING_TRANSFER,
+        text=f"Has rebut {format_euros(amount)} de {payer}.",
+        date=now,
+    )
+    outbox.add(message)
+    return message
+
+
+def send_auto_contribution_failed(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:
+    """Una aportació automàtica s'ha saltat per saldo insuficient (US-21, criteri 6, §19.8).
+
+    El text és el de la història, paraula per paraula. La `date` és el moment de la petició.
+    """
+    outbox.add(
+        OutboxMessage(
+            to=user.identifier,
+            channel=_channel(user),
+            type=MESSAGE_AUTO_CONTRIBUTION_FAILED,
+            text=f"No s'ha pogut fer l'aportació automàtica a {pot_name}: saldo insuficient",
+            date=now,
+        )
+    )
+
+
+def send_auto_contribution_paused(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:
+    """L'aportació automàtica s'ha pausat perquè la guardiola ha arribat a l'objectiu (criteri 8)."""
+    outbox.add(
+        OutboxMessage(
+            to=user.identifier,
+            channel=_channel(user),
+            type=MESSAGE_AUTO_CONTRIBUTION_PAUSED,
+            text=f"{pot_name} ha arribat a l'objectiu: s'ha pausat l'aportació automàtica",
             date=now,
         )
     )

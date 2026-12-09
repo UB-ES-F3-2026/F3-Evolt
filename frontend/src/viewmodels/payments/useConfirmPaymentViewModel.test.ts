@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
-import type { Home } from '@/models/home'
+import { makeHome } from '@/mocks/fixtures'
 import type { Transfer } from '@/models/transfer'
 import type { UserSummary } from '@/models/user'
 import {
@@ -10,7 +10,7 @@ import {
 } from './useConfirmPaymentViewModel'
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home = makeHome({ balance: 379521, totalSaved: 30000 })
 const sent: Transfer = {
   balance: 377521,
   recipient: usuariNou,
@@ -21,6 +21,7 @@ const sent: Transfer = {
     date: '2026-11-15T21:15:00+01:00',
     type: 'expense',
     icon: 'transfer',
+    category: 'other',
   },
 }
 const draft: ConfirmPaymentQuery = { to: 'usr-02', amount: '2000', concept: 'El sopar de divendres' }

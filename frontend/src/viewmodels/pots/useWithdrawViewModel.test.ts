@@ -1,10 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { Pot, Withdrawal } from '@/models/pot'
+import type { XpChanges, XpEntry } from '@/models/xp'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
+import { resetXpNoticesForTests, useXpNotices } from '@/viewmodels/useXpNotices'
+import { resetLevelUpCelebrationForTests, useLevelUpCelebration } from '@/viewmodels/gamification/useLevelUpCelebration'
 import { useWithdrawViewModel, type WithdrawDependencies } from './useWithdrawViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const withdrawalXp: XpEntry = {
+  id: 'xp-10',
+  amount: 10,
+  type: 'loss',
+  reason: 'withdrawal',
+  concept: 'Retirada de Vacances',
+  date: '2026-11-03T10:00:00+01:00',
+}
 const done: Withdrawal = {
   balance: 382521,
   pot: { ...vacances, balance: 12000 },
@@ -15,7 +27,9 @@ const done: Withdrawal = {
     date: '2026-11-03T10:00:00+01:00',
     type: 'income',
     icon: 'savings',
+    category: null,
   },
+  xp: { changes: [withdrawalXp], total: 120, level: 2, levelUp: false },
 }
 
 function setUp(overrides: Partial<WithdrawDependencies> = {}) {
@@ -24,6 +38,7 @@ function setUp(overrides: Partial<WithdrawDependencies> = {}) {
     withdraw: vi.fn((_potId: string, _cents: number) => Promise.resolve(done)),
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
+    showXpAnswer: vi.fn((_answer: XpChanges, _generation: number) => undefined),
     ...overrides,
   }
   return { viewModel: useWithdrawViewModel('pot-01', dependencies), dependencies }
@@ -35,6 +50,16 @@ async function type(field: { value: string }, text: string): Promise<void> {
 }
 
 describe('useWithdrawViewModel', () => {
+  // A failing assertion mid-test must not leak the live 3 s setTimeout or queue state into the next test.
+  beforeEach(() => {
+    resetXpNoticesForTests()
+    resetLevelUpCelebrationForTests()
+  })
+  afterEach(() => {
+    resetXpNoticesForTests()
+    resetLevelUpCelebrationForTests()
+  })
+
   it('REP-02: shows the pot balance, with «Retirar de Vacances» as the title', async () => {
     const { viewModel } = setUp()
     expect(viewModel.title.value).toBe('Retirar')
@@ -102,6 +127,64 @@ describe('useWithdrawViewModel', () => {
     expect(viewModel.pot.value?.balance).toBe(12000)
     expect(dependencies.pause).toHaveBeenCalledWith(1500)
     expect(dependencies.goToPot).toHaveBeenCalledOnce()
+  })
+
+  it('XPP-05: answers with the withdrawal XP once it is back on the pot', async () => {
+    const calls: string[] = []
+    const { viewModel, dependencies } = setUp({
+      goToPot: vi.fn(() => Promise.resolve(calls.push('goToPot'))),
+      showXpAnswer: vi.fn(() => void calls.push('showXpAnswer')),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).toHaveBeenCalledOnce()
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(done.xp, expect.any(Number))
+    expect(calls).toEqual(['goToPot', 'showXpAnswer'])
+  })
+
+  it('US-24, criterion 4: a withdrawal queues its notice and releases no celebration when it is dismissed', async () => {
+    const { viewModel } = setUp({ showXpAnswer })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+    await viewModel.submit()
+
+    const { current, dismiss } = useXpNotices()
+    expect(current.value).toEqual({ text: '−10 XP · Retirada de Vacances', isLoss: true })
+    expect(useLevelUpCelebration().celebration.value).toBeNull()
+
+    dismiss()
+    expect(current.value).toBeNull()
+    expect(useLevelUpCelebration().celebration.value).toBeNull()
+  })
+
+  it('XPP-05: answers with an empty change list when the withdrawal takes back no XP', async () => {
+    const { viewModel, dependencies } = setUp({
+      withdraw: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 120, level: 2, levelUp: false } })),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).toHaveBeenCalledWith(
+      { changes: [], total: 120, level: 2, levelUp: false },
+      expect.any(Number),
+    )
+  })
+
+  it('XPP-05: answers with no XP when the withdrawal fails', async () => {
+    const { viewModel, dependencies } = setUp({
+      withdraw: vi.fn(() => Promise.reject({ code: 'INTERNAL_ERROR', message: 'x' })),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpAnswer).not.toHaveBeenCalled()
   })
 
   it.each(['INTERNAL_ERROR', 'NETWORK_ERROR', 'INSUFFICIENT_POT_BALANCE'] as const)(
