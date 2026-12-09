@@ -23,6 +23,7 @@ from app.repositories import (
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.routers import transfers as transfers_router
@@ -186,8 +187,9 @@ def test_paying_and_rejecting_at_once_only_one_wins(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(MovementRepository, "add", slow_add)
     users, accounts, movements = UserRepository(seed), AccountRepository(seed), MovementRepository(seed)
     requests, outbox = MoneyRequestRepository(seed), OutboxRepository(seed)
+    subaccounts = SubaccountRepository(seed)
     operations = [
-        lambda: pay_request(DEMO_USER_ID, "req-06", users, accounts, movements, requests, outbox, now=T0),
+        lambda: pay_request(DEMO_USER_ID, "req-06", users, accounts, movements, requests, outbox, subaccounts, now=T0),
         lambda: reject_request(DEMO_USER_ID, "req-06", users, requests, outbox, now=T0),
     ]
     barrier = threading.Barrier(len(operations))

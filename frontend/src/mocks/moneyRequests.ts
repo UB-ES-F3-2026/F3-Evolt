@@ -18,7 +18,7 @@ import {
 import { mockError } from './index'
 import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
-import { mockSendTransfer } from './transfers'
+import { mockSendEuroTransfer } from './transfers'
 import { mockUser, mockUserIdByEmail } from './users'
 import { hasDemoData } from './seed'
 
@@ -218,7 +218,15 @@ export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): 
   if (toReceivedJson(request, now).status !== 'pending') {
     throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
   }
-  const { balance, movement } = mockSendTransfer({ toUserId: request.fromUserId, amount: request.amount, concept: request.concept })
+  // §15.3 all-or-nothing: paying is the euro send of §13.4, and that send validates everything
+  // (recipient, self, amount, balance, daily limit) before writing anything. The request status
+  // is written last, only after the send has gone through, so a refused send leaves balance,
+  // movements, `sent` and the status untouched.
+  const { balance, movement } = mockSendEuroTransfer({
+    toUserId: request.fromUserId,
+    amount: request.amount,
+    concept: request.concept,
+  })
   request.savedStatus = 'paid'
   return { balance, movement, request: toReceivedJson(request, now) }
 }
