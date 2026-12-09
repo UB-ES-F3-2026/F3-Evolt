@@ -22,8 +22,20 @@ from app.models import (
 )
 from app.repositories import MovementRepository, PotRepository
 
-# `category` és de la T33.2 (§18.2): la clau surt sempre, també amb `null`.
-MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference", "category"}
+# `commission` des de la T29.1 (§21.4, P154) i `category` de la T33.2 (§18.2): surten sempre, també amb `null`.
+MOVEMENT_KEYS = {
+    "id",
+    "amount",
+    "concept",
+    "date",
+    "type",
+    "icon",
+    "counterparty",
+    "status",
+    "reference",
+    "commission",
+    "category",
+}
 # Dades de partida de docs/proves-moviments.md (§10.7).
 COUNTERPARTIES = {
     "mov-03": "Empresa Demo SL",
@@ -129,6 +141,7 @@ def test_bizum_of_the_contract_example(client: TestClient) -> None:
         "counterparty": "Núria Soler",
         "status": "completed",
         "reference": "EVT-000029",
+        "commission": None,
         "category": "other",
     }
 

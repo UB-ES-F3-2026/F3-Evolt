@@ -76,6 +76,8 @@ class SubaccountMovementResponse(BaseModel):
     concept: str
     date: str
     type: str
+    # §21.4 (P154, T29.1): la comissió de l'entrada d'origen d'un canvi, o `null`.
+    commission: int | None
     counterparty: str | None
 
     @classmethod
@@ -87,6 +89,7 @@ class SubaccountMovementResponse(BaseModel):
             # isoformat() conserva el desplaçament de Madrid (+02:00 / +01:00) que demana §1.
             date=entry.date.isoformat(),
             type=entry.type,
+            commission=entry.commission,
             counterparty=entry.counterparty,
         )
 

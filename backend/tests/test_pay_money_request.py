@@ -100,6 +100,8 @@ def test_paying_a_pending_request_sends_the_money(client: TestClient, seed: Seed
             "counterparty": "Alicia",
             "status": "completed",
             "reference": "EVT-000031",
+            # Cap comissió: només els canvis des dels euros en porten (§21.4).
+            "commission": None,
             # «sopar» és una paraula clau de Menjar (US-33, §18.2).
             "category": "food",
         },

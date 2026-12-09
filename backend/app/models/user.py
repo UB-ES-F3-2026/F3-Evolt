@@ -21,6 +21,12 @@ USERNAME_PATTERN = re.compile(r"[a-z0-9._-]+")
 # `@usuari` dels que no en tenen un que surti del correu: `usuari9` per a l'usuari 9.
 USERNAME_FALLBACK_PREFIX = "usuari"
 
+# Pla del client (US-29, docs/api.md §21.7): el premium té un límit mensual de canvi
+# sense comissió. Tots els usuaris neixen estàndard.
+PLAN_STANDARD = "standard"
+PLAN_PREMIUM = "premium"
+USER_PLANS = frozenset({PLAN_STANDARD, PLAN_PREMIUM})
+
 
 @dataclass
 class User:
@@ -49,6 +55,7 @@ class User:
     locked_until: datetime | None = None
     username: str = ""
     phone: str | None = None
+    plan: str = PLAN_STANDARD
 
     def __post_init__(self) -> None:
         if self.xp < 0:
@@ -71,6 +78,13 @@ class User:
             raise ValueError(f"username no vàlid: {self.username!r}")
         if self.phone is not None and not self.phone.startswith("+"):
             raise ValueError("phone ha d'estar normalitzat, amb el prefix (+34…)")
+        if self.plan not in USER_PLANS:
+            raise ValueError(f"plan desconegut: {self.plan!r}")
+
+    @property
+    def is_premium(self) -> bool:
+        """Si té el límit mensual sense comissió de la US-29 (§21.7)."""
+        return self.plan == PLAN_PREMIUM
 
     @property
     def visible_username(self) -> str:

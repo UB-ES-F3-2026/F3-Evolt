@@ -24,6 +24,7 @@ from app.repositories import (
     OutboxRepository,
     PasswordResetTokenRepository,
     PotRepository,
+    PremiumUsageRepository,
     SessionRepository,
     SplitExpenseRepository,
     SubaccountRepository,
@@ -154,6 +155,14 @@ def xp_repository(request: Request) -> XpRepository:
 
         return FirestoreXpRepository(client)
     return XpRepository(request.app.state.seed)
+
+
+def premium_usage_repository(request: Request) -> PremiumUsageRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestorePremiumUsageRepository
+
+        return FirestorePremiumUsageRepository(client)
+    return PremiumUsageRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:

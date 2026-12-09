@@ -81,6 +81,7 @@ class FirestoreSubaccountRepository:
         concept: str,
         date: datetime,
         type: str,
+        commission: int | None = None,
         counterparty: str | None = None,
         kind: str = KIND_OTHER,
         user_id: int | None = None,
@@ -95,6 +96,7 @@ class FirestoreSubaccountRepository:
             date=date,
             type=type,
             seq=0,
+            commission=commission,
             counterparty=counterparty,
             kind=kind,
             user_id=user_id,
@@ -149,6 +151,7 @@ def subaccount_movement_to_dict(entry: SubaccountMovement) -> dict:
         "date": entry.date,
         "type": entry.type,
         "seq": entry.seq,
+        "commission": entry.commission,
         "counterparty": entry.counterparty,
         "kind": entry.kind,
         "user_id": entry.user_id,
@@ -165,6 +168,8 @@ def subaccount_movement_from_dict(entry_id: str, data: dict) -> SubaccountMoveme
         date=_tx.to_madrid(data["date"]),
         type=data["type"],
         seq=data["seq"],
+        # Les entrades desades abans de la T29.1 no en tenen: `None` (§21.4).
+        commission=data.get("commission"),
         # Les entrades d'abans de la T28.2 no tenen aquests camps.
         counterparty=data.get("counterparty"),
         kind=data.get("kind", KIND_OTHER),

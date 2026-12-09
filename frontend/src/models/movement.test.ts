@@ -16,6 +16,7 @@ const BIZUM: MovementJson = {
   type: 'expense',
   icon: 'transfer',
   category: 'other',
+  commission: null,
   counterparty: 'Núria Soler',
   status: 'completed',
   reference: 'EVT-000029',
@@ -80,5 +81,18 @@ describe('toMovementsQuery', () => {
   it('sends the category only when it is not «Totes»', () => {
     expect(toMovementsQuery({ ...NO_FILTERS, category: 'food' })).toEqual({ category: 'food' })
     expect(hasFilters({ ...NO_FILTERS, category: 'food' })).toBe(true)
+  })
+})
+
+describe('fromApiMovement (commission, US-29)', () => {
+  it('US-29, criterion 6: keeps the commission of an exchange in cents', () => {
+    expect(fromApiMovement({ ...BIZUM, commission: 300 }).commission).toBe(300)
+    expect(fromApiMovement({ ...BIZUM, commission: 0 }).commission).toBe(0)
+  })
+
+  it('US-29, criterion 6: a null or missing commission reads as null', () => {
+    expect(fromApiMovement({ ...BIZUM, commission: null }).commission).toBeNull()
+    const { commission: _commission, ...withoutField } = BIZUM
+    expect(fromApiMovement(withoutField).commission).toBeNull()
   })
 })

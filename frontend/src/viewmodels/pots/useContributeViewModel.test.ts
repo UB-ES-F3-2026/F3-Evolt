@@ -35,6 +35,7 @@ const done: Contribution = {
     type: 'expense',
     icon: 'savings',
     category: null,
+    commission: null,
   },
   xp: { changes: [contributionXp], total: 130, level: 2, levelUp: false },
 }

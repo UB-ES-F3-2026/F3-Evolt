@@ -44,6 +44,8 @@ class MovementResponse(BaseModel):
     counterparty: str | None
     status: str
     reference: str
+    # §21.4 (P154, T29.1): la comissió inclosa a l'`amount` d'un canvi des dels euros, o `null`.
+    commission: int | None
     # Sense valor per defecte: la clau surt sempre, també amb `null` (§18.2).
     category: str | None
 
@@ -60,6 +62,7 @@ class MovementResponse(BaseModel):
             counterparty=movement.counterparty,
             status=movement.status,
             reference=movement.reference,
+            commission=movement.commission,
             category=movement.category,
         )
 

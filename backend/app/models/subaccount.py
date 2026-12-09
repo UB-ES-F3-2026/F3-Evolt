@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.models.currency import CURRENCIES, MAIN_CURRENCY
-from app.models.movement import KIND_OTHER, KIND_TRANSFER_IN, KIND_TRANSFER_OUT, TYPES
+from app.models.movement import KIND_OTHER, KIND_TRANSFER_IN, KIND_TRANSFER_OUT, TYPES, check_commission
 
 # Els `kind` que pot tenir una entrada de l'historial d'un subcompte (§21.4).
 SUBACCOUNT_KINDS = frozenset({KIND_OTHER, KIND_TRANSFER_OUT, KIND_TRANSFER_IN})
@@ -45,8 +45,8 @@ class SubaccountMovement:
     """Entrada de l'historial d'un subcompte en divisa (US-26, docs/api.md §12.6).
 
     Com l'historial de les guardioles (`PotMovement`, §9.8).
-    Camps de l'API: id, amount, concept, date, type, counterparty. `amount` és en
-    la unitat menor de la divisa del subcompte, i `type` és des del punt de vista
+    Camps de l'API: id, amount, concept, date, type, counterparty, commission. `amount`
+    és en la unitat menor de la divisa del subcompte, i `type` és des del punt de vista
     del subcompte: si hi entren diners, income. `counterparty` és el nom visible de
     l'altra persona d'un pagament en divisa (§21.4, P153); als canvis, None.
     Camps interns (mai a les respostes):
@@ -62,6 +62,8 @@ class SubaccountMovement:
       - eur_amount: l'import en cèntims d'euro d'un pagament enviat (§21.1), el
         que compta per al límit diari. None a la resta.
     Les entrades les crea el canvi (T27.1) i el pagament en divisa (T28.2).
+    `commission`: la comissió inclosa a l'`amount`, en la unitat menor de la divisa, a
+    l'entrada del subcompte que és l'origen d'un canvi (§21.4, P154, T29.1); `None` a la resta.
     """
 
     id: str
@@ -71,6 +73,7 @@ class SubaccountMovement:
     date: datetime
     type: str
     seq: int
+    commission: int | None = None
     counterparty: str | None = None
     kind: str = KIND_OTHER
     user_id: int | None = None
@@ -99,6 +102,7 @@ class SubaccountMovement:
             raise ValueError("date ha de portar zona horària")
         if self.date.microsecond != 0:
             raise ValueError("date ha de tenir precisió de segons (P7)")
+        check_commission(self.commission, self.amount)
 
     def sort_key(self) -> tuple[datetime, int]:
         """Clau d'ordenació. Fes servir reverse=True: més recent primer."""

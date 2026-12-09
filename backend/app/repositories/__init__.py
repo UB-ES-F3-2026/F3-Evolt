@@ -8,6 +8,7 @@ from app.repositories.movement_report import MovementReportRepository
 from app.repositories.outbox import ClosedOutboxRepository, OutboxRepository
 from app.repositories.password_reset import PasswordResetTokenRepository
 from app.repositories.pot import PotRepository
+from app.repositories.premium_usage import PremiumUsageRepository
 from app.repositories.session import SessionRepository
 from app.repositories.split_expense import SplitExpenseRepository
 from app.repositories.subaccount import SubaccountRepository
@@ -25,6 +26,7 @@ __all__ = [
     "OutboxRepository",
     "PasswordResetTokenRepository",
     "PotRepository",
+    "PremiumUsageRepository",
     "SessionRepository",
     "SplitExpenseRepository",
     "SubaccountRepository",
