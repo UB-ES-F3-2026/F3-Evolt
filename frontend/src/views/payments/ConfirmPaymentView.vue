@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { Check } from '@lucide/vue'
+import type { RouteLocationRaw } from 'vue-router'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
@@ -9,11 +10,37 @@ import UserRow from '@/components/UserRow.vue'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import { useConfirmPaymentViewModel } from '@/viewmodels/payments/useConfirmPaymentViewModel'
 
-const props = defineProps<{ to?: string; amount?: string; concept?: string }>()
+const props = defineProps<{
+  to?: string
+  amount?: string
+  concept?: string
+  currency?: string
+  source?: string
+}>()
+
+// The mockup (US-28-confirmar-subcompte) goes back to «Enviar» with the same
+// recipient; without one there is nothing to send again, so fall back to the
+// recipients list. Both links are addressed by named route, so vue-router
+// encodes the query (a `to` with &, # or a space survives the round trip)
+// instead of interpolating the raw value into a path. The label must name the
+// destination the link really goes to: AppShell's default «← Inici» would lie
+// about `/pagaments`, which is the recipients list.
+const backTo = computed<RouteLocationRaw>(() =>
+  props.to ? { name: 'send-payment', query: { to: props.to } } : { name: 'payments' },
+)
+const backLabel = computed(() => (props.to ? '← Enviar' : '← Destinataris'))
 
 const {
   recipient,
   amount,
+  amountText,
+  currency,
+  chargeLabel,
+  chargeText,
+  originLabel,
+  originText,
+  originBalanceLabel,
+  originBalanceText,
   concept,
   balance,
   isLoading,
@@ -25,14 +52,20 @@ const {
   canConfirm,
   load,
   confirm,
-} = useConfirmPaymentViewModel({ to: props.to, amount: props.amount, concept: props.concept })
+} = useConfirmPaymentViewModel({
+  to: props.to,
+  amount: props.amount,
+  concept: props.concept,
+  currency: props.currency,
+  source: props.source,
+})
 const { isHidden } = useBalanceVisibility()
 
 onMounted(load)
 </script>
 
 <template>
-  <AppShell title="Confirmar" back>
+  <AppShell title="Confirmar" back :back-to="backTo" :back-label="backLabel">
     <LoadingIndicator v-if="isLoading" />
 
     <section v-else-if="loadError" class="card">
@@ -42,11 +75,14 @@ onMounted(load)
       </router-link>
     </section>
 
-    <!-- The success is a state of this screen, not a route, with no button (mockup US-14-exit-tic-verd). -->
+    <!-- The success is a state of this screen, not a route, with no button
+         (mockups US-14-exit-tic-verd and US-28-exit). -->
     <section v-else-if="confirmation" class="card success" role="status">
       <span class="tick"><Check :size="40" /></span>
       <p class="success-text">{{ confirmation }}</p>
-      <p v-if="balance !== null" class="success-balance">
+      <!-- A payment in a currency leaves the sub-account's balance (US-28 criteri 6). -->
+      <p v-if="originBalanceText" class="success-balance">{{ originBalanceLabel }}: {{ originBalanceText }}</p>
+      <p v-else-if="balance !== null" class="success-balance">
         Saldo disponible: <MoneyAmount :cents="balance" :hidden="isHidden" />
       </p>
     </section>
@@ -62,13 +98,26 @@ onMounted(load)
           </div>
           <div class="row">
             <dt>Import</dt>
-            <dd class="amount"><MoneyAmount :cents="amount" /></dd>
+            <dd class="amount">
+              <MoneyAmount v-if="currency === null" :cents="amount" />
+              <template v-else>{{ amountText }}</template>
+            </dd>
           </div>
           <div v-if="concept" class="row">
             <dt>Concepte</dt>
             <dd class="strong">{{ concept }}</dd>
           </div>
-          <div v-if="balance !== null" class="row">
+          <!-- A payment in a currency is charged from its own sub-account, with no
+               conversion and no commission (US-28 criteri 3, mockup US-28-confirmar-subcompte). -->
+          <div v-if="chargeText !== null" class="row">
+            <dt>{{ chargeLabel }}</dt>
+            <dd class="strong">{{ chargeText }}</dd>
+          </div>
+          <div v-if="originText !== null" class="row">
+            <dt>{{ originLabel }}</dt>
+            <dd class="strong">{{ originText }}</dd>
+          </div>
+          <div v-if="currency === null && balance !== null" class="row">
             <dt>Saldo disponible</dt>
             <dd class="strong"><MoneyAmount :cents="balance" :hidden="isHidden" /></dd>
           </div>

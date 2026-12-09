@@ -284,6 +284,24 @@ def test_section_22_7_split_expense_is_made_without_the_notice_of_who_has_reques
     assert response.status_code == 201
     assert _outbox(client, IZAN_IDENTIFIER) == before
 
+
+def test_section_22_7_currency_payment_is_made_but_only_the_recipient_is_told(client):
+    # El pagament en divisa de la US-28 (§21.6) fa servir els mateixos avisos que NT-09.
+    headers = _session(client)
+    assert client.post("/api/subaccounts", json={"currency": "USD"}, headers=headers).status_code == 201
+    exchange = {"fromCurrency": "EUR", "toCurrency": "USD", "amount": 10000}
+    assert client.post("/api/exchanges", json=exchange, headers=headers).status_code == 201
+    assert _post(client, headers, {"payments": False}).status_code == 200
+    body = {"toUserId": "usr-05", "amount": 2000, "concept": "Entrades", "currency": "USD", "source": "subaccount"}
+
+    response = client.post("/api/transfers", json=body, headers=headers)
+
+    assert response.status_code == 201
+    assert "transfer_sent" not in _types(client)
+    newest = _outbox(client, IZAN_IDENTIFIER)[0]
+    assert (newest["type"], newest["text"]) == ("transfer_received", "Usuari demo t'ha enviat 20,00 $: Entrades.")
+
+
 # --- Sense sessió i reset (NT-11 i NT-12) ----------------------------------------------
 
 

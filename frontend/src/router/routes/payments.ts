@@ -11,6 +11,7 @@ const routes: RouteRecordRaw[] = [
     props: (route) => ({ to: queryText(route.query.to) }),
   },
   // What «Enviar» chose travels in the URL too, so «Confirmar» survives a reload (US-14).
+  // The currency draft travels in the URL like the rest (US-28).
   {
     path: '/pagaments/confirmar',
     name: 'confirm-payment',
@@ -19,6 +20,8 @@ const routes: RouteRecordRaw[] = [
       to: queryText(route.query.to),
       amount: queryText(route.query.amount),
       concept: queryText(route.query.concept),
+      currency: queryText(route.query.currency),
+      source: queryText(route.query.source),
     }),
   },
 ]
