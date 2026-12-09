@@ -1,17 +1,47 @@
 /**
- * Sending money, shaped exactly like docs/api.md §13.4 and §13.5. Only the sender's side
- * lives here: the other users' accounts are not in the mocks.
+ * Sending money, shaped exactly like docs/api.md §13.4, §13.5 and the payment in a
+ * currency of §21. Only the sender's side lives here: the other users' accounts are
+ * not in the mocks. The sub-account state belongs to ./currencies.ts, which owns the
+ * balances and the history entries of every foreign currency.
  */
 
-import { MAX_TRANSFER_CONCEPT_LENGTH, type TransferJson, type TransferLimit } from '@/models/transfer'
+import {
+  MAIN_SUBACCOUNT_ID,
+  currencyByCode,
+  eurosFromMinor,
+  fromApiSubaccount,
+  isCurrencyCode,
+  type CurrencyCode,
+  type SubaccountJson,
+} from '@/models/currency'
+import { messageForCode } from '@/models/errorMessages'
+import { commissionSrcMinor } from '@/models/exchange'
+import type { MovementJson } from '@/models/movement'
+import {
+  MAX_TRANSFER_CONCEPT_LENGTH,
+  type TransferFromJson,
+  type TransferJson,
+  type TransferLimit,
+  type TransferQuoteJson,
+  type TransferSource,
+} from '@/models/transfer'
+import type { UserSummaryJson } from '@/models/user'
 import { mockBalance, mockError, recordAccountMovement } from './index'
-import { madridDayKey } from './madridTime'
+import { mockRecordSubaccountMovement, mockSubaccounts } from './currencies'
+import { madridDayKey, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { mockUser, mockUserIdByEmail } from './users'
 
 /** 1.000,00 € a day (docs/api.md §13.5); the screens read it from `mockTransferLimit`. */
 const DAILY_LIMIT = 100000
 
+/** The §13.4 body-format fault; the euro screens read this wording. */
+const INVALID_BODY_MESSAGE = 'Les dades de la petició no són vàlides.'
+
+/**
+ * What was sent today, each entry in euro cents: a euro send stores its amount and a
+ * payment in a currency its `eurAmount`, without the commission (§21.5).
+ */
 let sent: { at: number; amount: number }[] = []
 onMockUserChange(() => {
   sent = []
@@ -23,39 +53,276 @@ export function mockTransferLimit(now: Date = new Date()): TransferLimit {
 }
 
 /**
- * POST /api/transfers — validations in the order of §13.4: body format → RECIPIENT_NOT_FOUND →
- * SELF_TRANSFER → INVALID_AMOUNT → INSUFFICIENT_BALANCE → TRANSFER_LIMIT_EXCEEDED. Nothing
- * changes until all of them pass.
+ * GET /api/transfers/quote?currency=&amount= (docs/api.md §21.2): the server's figures
+ * for a payment in a foreign currency. Like every mock it answers the wire shape and
+ * the service maps it.
+ *
+ * Validations in the contract's order, stopped at the first error: the currency, then
+ * the sub-account of this user, then the amount. An amount that is not a whole number
+ * of minor units is a body fault, never coerced.
  */
-export function mockSendTransfer(
-  body: { toUserId?: unknown; amount?: unknown; concept?: unknown },
-  currentEmail: string | null = mockCurrentUser(),
-): TransferJson {
-  const { toUserId, amount, concept = null } = body
-  if (
-    typeof toUserId !== 'string' ||
-    typeof amount !== 'number' ||
-    !Number.isInteger(amount) ||
-    (concept !== null && (typeof concept !== 'string' || concept.trim().length > MAX_TRANSFER_CONCEPT_LENGTH))
-  ) {
-    throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
+export function mockTransferQuote(params: { currency?: unknown; amount?: unknown }): TransferQuoteJson {
+  const { currency, amount } = params
+
+  // 1. A code of §12.1 other than EUR: EUR is the euro send of §13.4, which has no quote.
+  if (typeof currency !== 'string' || !isCurrencyCode(currency) || currency === 'EUR') {
+    throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
   }
+  // 2. The sender must own the sub-account of that currency (US-28, criteri 1).
+  const row = foreignRow(currency)
+  if (row === undefined) {
+    throw mockError('SUBACCOUNT_NOT_FOUND', messageForCode('SUBACCOUNT_NOT_FOUND'))
+  }
+  // 3. The amount, in the contract's order (§21.2): a malformed one is a body fault, and
+  //    only a whole zero or a negative one is an invalid amount.
+  if (typeof amount !== 'number' || !Number.isInteger(amount)) {
+    throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
+  }
+  if (amount <= 0) throw mockError('INVALID_AMOUNT', messageForCode('INVALID_AMOUNT'))
+
+  // 4. The figures of §21.1, always in integer cents: the conversion rounds halves up and
+  //    the commission is the one of §12.7 with the EUR as the source. Paying from the
+  //    sub-account has none.
+  const { rateBps } = currencyByCode(currency)
+  const subaccountBalance = row.balance
+  const eurAmount = eurosFromMinor(amount, rateBps)
+  const mainCommission = commissionSrcMinor(eurAmount, 'EUR')
+  const mainCharge = eurAmount + mainCommission
+  const source: TransferSource | null =
+    amount <= subaccountBalance ? 'subaccount' : mainCharge <= mockBalance() ? 'main' : null
+  const commission = source === 'subaccount' ? 0 : mainCommission
+
+  return {
+    currency,
+    amount,
+    rateBps,
+    eurAmount,
+    source,
+    subaccountBalance,
+    commission,
+    charge: eurAmount + commission,
+    // The premium object is US-29's: the standard client never has one (§21.2).
+    premium: null,
+  }
+}
+
+/** The answer of a euro send: like `TransferJson`, but the movement is never null — see `EuroSendPlan`. */
+export interface EuroSendJson {
+  balance: number
+  movement: MovementJson
+  recipient: UserSummaryJson
+  from: TransferFromJson
+}
+
+/** What a euro send decided before it writes: every §13.4 check passed, nothing moved yet. */
+interface EuroSendPlan {
+  recipient: UserSummaryJson
+  cleaned: string
+  amount: number
+  now: Date
+}
+
+/**
+ * The §13.4 euro validations only, with no write: recipient → self-transfer → integer amount
+ * over 0 → balance → daily limit, in the contract's order, stopped at the first error. Every
+ * euro send runs these before it moves money, so a refused one changes nothing (§15.3).
+ */
+function planEuroSend(
+  request: { toUserId: string; amount: number; concept: string | null },
+  currentEmail: string | null,
+): EuroSendPlan {
+  const { toUserId, amount, concept } = request
+  // The recipient is looked up before the self-transfer, as in §13.4.
   const recipient = mockUser(toUserId)
   if (toUserId === mockUserIdByEmail(currentEmail)) {
     throw mockError('SELF_TRANSFER', 'No et pots enviar diners a tu mateix.')
   }
-  if (amount <= 0) throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
-  if (amount > mockBalance()) throw mockError('INSUFFICIENT_BALANCE', 'No tens prou saldo.')
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
+  }
   const now = new Date()
+  if (amount > mockBalance()) throw mockError('INSUFFICIENT_BALANCE', 'No tens prou saldo.')
   const { remainingToday } = mockTransferLimit(now)
   if (amount > remainingToday) {
     throw mockError('TRANSFER_LIMIT_EXCEEDED', "Has superat el límit diari d'enviament.", { remainingToday })
   }
+  const cleaned = typeof concept === 'string' && concept.trim() !== '' ? concept.trim() : 'Transferència enviada'
+  return { recipient, cleaned, amount, now }
+}
+
+/**
+ * The one euro write of the mocks (§13.4): the movement on the main account, then the
+ * daily-limit entry booked after it, so a write that throws spends nothing (§21.5).
+ */
+function commitEuroSend(plan: EuroSendPlan): EuroSendJson {
+  const { balance, movement } = recordAccountMovement(plan.cleaned, 'expense', 'transfer', plan.amount, plan.now)
+  sent.push({ at: plan.now.getTime(), amount: plan.amount })
+  return {
+    balance,
+    movement,
+    recipient: plan.recipient,
+    from: toFromJson(MAIN_SUBACCOUNT_ID, 'EUR', balance),
+  }
+}
+
+/**
+ * The §15.3 euro send: the movement is part of its contract, so the type says so. It validates
+ * everything (`planEuroSend`) before writing anything (`commitEuroSend`), so a refused send
+ * leaves the balance, the movements and the daily `sent` untouched.
+ */
+export function mockSendEuroTransfer(
+  request: { toUserId: string; amount: number; concept: string | null },
+  currentEmail: string | null = mockCurrentUser(),
+): EuroSendJson {
+  return commitEuroSend(planEuroSend(request, currentEmail))
+}
+
+/**
+ * POST /api/transfers — validations in the order of §13.4 and §21.3, stopped at the
+ * first error: body format → RECIPIENT_NOT_FOUND → SELF_TRANSFER → SUBACCOUNT_NOT_FOUND
+ * → INVALID_AMOUNT → origin balance → TRANSFER_LIMIT_EXCEEDED → QUOTE_CHANGED.
+ * Nothing changes until all of them pass.
+ *
+ * Without `currency`, or with `EUR`, this is the euro send of §13.4: it runs through
+ * `planEuroSend`/`commitEuroSend`, the single euro implementation (§15.3).
+ */
+export function mockSendTransfer(
+  body: {
+    toUserId?: unknown
+    amount?: unknown
+    concept?: unknown
+    currency?: unknown
+    source?: unknown
+    expectedCharge?: unknown
+  },
+  currentEmail: string | null = mockCurrentUser(),
+): TransferJson {
+  const { toUserId, amount, concept = null, currency, source, expectedCharge } = body
+
+  // 1. Body format: the §13.4 fields, plus `currency` as a string (§21.3-1).
+  if (
+    typeof toUserId !== 'string' ||
+    typeof amount !== 'number' ||
+    !Number.isInteger(amount) ||
+    (concept !== null && (typeof concept !== 'string' || concept.trim().length > MAX_TRANSFER_CONCEPT_LENGTH)) ||
+    (currency !== undefined && typeof currency !== 'string')
+  ) {
+    throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
+  }
+  // The euro send takes neither `source` nor `expectedCharge`; a payment in a currency
+  // always takes its origin, and the charge the screen showed when that origin is the euros.
+  // A charge, whenever it comes, is whole cents (§21.3-1).
+  const foreignCurrency = currency === undefined || currency === 'EUR' ? null : currency
+  const malformedCharge = expectedCharge !== undefined && !Number.isSafeInteger(expectedCharge)
+  if (foreignCurrency === null) {
+    if (source !== undefined || expectedCharge !== undefined) {
+      throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
+    }
+    // The euro send of §13.4 has one implementation (planEuroSend → commitEuroSend), so
+    // §15.3 pays through the same checks and the same single write, never a duplicated one.
+    return commitEuroSend(planEuroSend({ toUserId, amount, concept }, currentEmail))
+  } else if (
+    (source !== 'subaccount' && source !== 'main') ||
+    (source === 'main' && expectedCharge === undefined) ||
+    malformedCharge
+  ) {
+    throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
+  }
+
+  // 2 and 3. The recipient is looked up before the self-transfer, as in §13.4.
+  const recipient = mockUser(toUserId)
+  if (toUserId === mockUserIdByEmail(currentEmail)) {
+    throw mockError('SELF_TRANSFER', 'No et pots enviar diners a tu mateix.')
+  }
+  // 4. The sender must own the sub-account; a code outside the catalogue is in no row
+  //    either, so it reads the same 404 (§21.3-4, PD-10, PD-13).
+  const row = foreignRow(foreignCurrency)
+  if (row === undefined) {
+    throw mockError('SUBACCOUNT_NOT_FOUND', messageForCode('SUBACCOUNT_NOT_FOUND'))
+  }
+  // 5. Zero or negative (§21.3-5).
+  if (amount <= 0) throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
+
+  // The figures of §21.1 on the balances before the send. Only a payment in a currency
+  // reaches here: the euro send already left through `commitEuroSend`.
+  const origin = fromApiSubaccount(row)
+  const eurAmount = eurosFromMinor(amount, currencyByCode(origin.code).rateBps)
+  const commission = source === 'main' ? commissionSrcMinor(eurAmount, 'EUR') : 0
+  const charge = eurAmount + commission
+
+  const now = new Date()
+
+  // 6. The origin that was chosen has to pay on its own: the server never switches it
+  //    (§21.1, P149).
+  if (source === 'subaccount') {
+    if (amount > origin.balance) {
+      throw mockError(
+        'INSUFFICIENT_SUBACCOUNT_BALANCE',
+        messageForCode('INSUFFICIENT_SUBACCOUNT_BALANCE', { currency: origin.code }),
+        { currency: origin.code },
+      )
+    }
+  } else if (charge > mockBalance()) {
+    throw mockError('INSUFFICIENT_BALANCE', 'No tens prou saldo.')
+  }
+
+  // 7. The daily limit counts the euro equivalent, without the commission (§21.5).
+  const { remainingToday } = mockTransferLimit(now)
+  if (eurAmount > remainingToday) {
+    throw mockError('TRANSFER_LIMIT_EXCEEDED', "Has superat el límit diari d'enviament.", { remainingToday })
+  }
+
+  // 8. The charge the screen confirmed must still be the one calculated now (§21.3-8).
+  //    Only the euros origin sends it: the sub-account pays the exact amount.
+  if (source === 'main' && charge !== expectedCharge) {
+    throw mockError('QUOTE_CHANGED', messageForCode('QUOTE_CHANGED'), {
+      quote: mockTransferQuote({ currency: foreignCurrency, amount }),
+    })
+  }
 
   const cleaned = typeof concept === 'string' && concept.trim() !== '' ? concept.trim() : 'Transferència enviada'
-  const { balance, movement } = recordAccountMovement(cleaned, 'expense', 'transfer', amount, now)
-  sent.push({ at: now.getTime(), amount })
-  return { balance, movement, recipient }
+
+  // Paid from the sub-account: the euros do not move and the movement is the sub-account's
+  // history entry, with the other person's name (§21.4).
+  if (source === 'subaccount') {
+    mockRecordSubaccountMovement(origin.id, {
+      amount,
+      concept: cleaned,
+      date: toContractDate(now),
+      type: 'expense',
+      counterparty: recipient.name,
+    })
+    // The daily limit is booked after the write, so a write that throws spends nothing (§21.5).
+    sent.push({ at: now.getTime(), amount: eurAmount })
+    return {
+      balance: mockBalance(),
+      movement: null,
+      recipient,
+      from: toFromJson(origin.id, origin.code, origin.balance - amount),
+    }
+  }
+
+  // TODO(US-42): T42.2 adds fx/commission to this movement (§21.4/P154).
+  // Paid from the euros (`source: main`): the whole charge, commission included. The §13.4
+  // euro send never gets here — it wrote through `commitEuroSend` above, without commission.
+  const { balance, movement } = recordAccountMovement(cleaned, 'expense', 'transfer', charge, now)
+  sent.push({ at: now.getTime(), amount: eurAmount })
+  return {
+    balance,
+    movement,
+    recipient,
+    from: toFromJson(MAIN_SUBACCOUNT_ID, 'EUR', balance),
+  }
+}
+
+/** The sender's row of a foreign currency, or undefined when there is none (§12.2). */
+function foreignRow(currency: string): SubaccountJson | undefined {
+  return mockSubaccounts().items.find((row) => row.id !== MAIN_SUBACCOUNT_ID && row.currency === currency)
+}
+
+/** The `from` of the 201 answer: the origin account with its new balance (§21.3). */
+function toFromJson(id: string, code: CurrencyCode, balance: number): TransferFromJson {
+  return { id, currency: code, balance, isMain: id === MAIN_SUBACCOUNT_ID, rateBps: currencyByCode(code).rateBps }
 }
 
 function sentOn(dayKey: string): number {
