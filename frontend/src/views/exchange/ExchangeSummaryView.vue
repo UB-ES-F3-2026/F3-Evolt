@@ -14,6 +14,9 @@ const {
   rateLabel,
   rateValue,
   commissionText,
+  isCommissionFree,
+  premiumNote,
+  chargedCommissionText,
   chargeNote,
   exactLine,
   insufficient,
@@ -36,6 +39,7 @@ onMounted(start)
     <section v-if="confirmed" class="card success" role="status">
       <CircleCheck class="success-icon" :size="40" />
       <p class="success-text">Canvi fet</p>
+      <p class="charged-commission">{{ chargedCommissionText }}</p>
       <p class="returning">Tornant a Inici…</p>
       <ul class="balances">
         <li v-for="row in newBalanceRows" :key="row.label" class="balance-row">
@@ -60,8 +64,11 @@ onMounted(start)
             <span class="row-value">{{ rateValue }}</span>
           </li>
           <li class="row commission-row">
-            <span class="row-value commission">{{ commissionText }}</span>
+            <span class="row-value commission" :class="{ free: isCommissionFree }">{{
+              commissionText
+            }}</span>
           </li>
+          <li v-if="premiumNote" class="premium-note">{{ premiumNote }}</li>
           <li class="note">{{ chargeNote }}</li>
           <li class="divider" aria-hidden="true"></li>
           <li class="total">{{ exactLine }}</li>
@@ -129,6 +136,17 @@ onMounted(start)
   color: var(--color-expense);
 }
 
+.commission.free {
+  color: var(--color-income);
+}
+
+.premium-note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  text-align: right;
+}
+
 .note {
   margin: 0.375rem 0 0;
   font-size: 0.9375rem;
@@ -189,6 +207,12 @@ onMounted(start)
   margin: 0;
   font-size: 1.375rem;
   font-weight: 600;
+}
+
+.charged-commission {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
 }
 
 .returning {

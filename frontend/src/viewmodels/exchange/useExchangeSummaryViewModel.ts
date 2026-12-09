@@ -9,15 +9,19 @@ import {
 } from '@/models/currency'
 import { EXCHANGE_INSUFFICIENT_BALANCE_MESSAGE, toUserMessage } from '@/models/errorMessages'
 import {
-  exchangePreview,
   formatCommissionLabel,
+  isCommissionFree,
+  premiumNoteText,
   rateLabelCount,
   rateRoundedMinor,
   type ExchangeDraft,
+  type ExchangeQuote,
+  type ExchangeQuoteRequest,
 } from '@/models/exchange'
 import { currencySymbol, formatMinor } from '@/models/money'
 import { getSubaccounts } from '@/services/subaccountsService'
 import {
+  getExchangeQuote,
   postExchange,
   type ExchangeRequestJson,
   type ExchangeResult,
@@ -30,6 +34,8 @@ export interface ExchangeSummaryDependencies {
   /** What «Canviar» left in `history.state`; null when someone opens the screen directly. */
   draft: ExchangeDraft | null
   getSubaccounts: () => Promise<SubaccountList>
+  /** The server's commission, charge and premium limit for this exchange (§21.8, US-29). */
+  getQuote: (request: ExchangeQuoteRequest) => Promise<ExchangeQuote>
   confirmExchange: (request: ExchangeRequestJson) => Promise<ExchangeResult>
   goHome: () => Promise<unknown>
   goToExchange: () => Promise<unknown>
@@ -37,8 +43,9 @@ export interface ExchangeSummaryDependencies {
 }
 
 /**
- * «Resum del canvi» screen (US-27): the rate, the commission, the exact amount
- * received, and the one POST that does the exchange.
+ * «Resum del canvi» screen (US-27, US-29): the rate, the commission, the exact amount
+ * received, and the one POST that does the exchange. The commission, the charge and the
+ * premium monthly limit come from the server's quote (US-29, criterion 8).
  *
  * The form on «Canviar» only navigates; the exchange is sent from here, after
  * the person has seen every number (US-27, special cases).
@@ -63,15 +70,8 @@ export function useExchangeSummaryViewModel(
   const submitError = ref<string | null>(null)
   const newBalances = ref<ExchangeResult | null>(null)
 
-  const preview = computed(() => {
-    if (draft === null) return null
-    return exchangePreview(
-      draft.amountMinor,
-      draft.srcCurrency,
-      draft.tgtCurrency,
-      originBalance.value ?? 0,
-    )
-  })
+  /** The server's figures for this draft; null until they load. */
+  const quote = ref<ExchangeQuote | null>(null)
 
   const originLine = computed(() => {
     if (draft === null) return ''
@@ -90,28 +90,48 @@ export function useExchangeSummaryViewModel(
   })
 
   const commissionText = computed(() => {
-    if (draft === null || preview.value === null) return ''
-    return formatCommissionLabel(preview.value.commissionSrcMinor, draft.srcCurrency)
+    if (draft === null || quote.value === null) return ''
+    // Only the premium client's free exchange reads «Sense comissió» (US-29, PMP-04).
+    if (isCommissionFree(quote.value.commission, quote.value.premium)) return 'Sense comissió'
+    return formatCommissionLabel(quote.value.commission, draft.srcCurrency)
   })
 
+  const isCommissionFreeNow = computed(
+    () => quote.value !== null && isCommissionFree(quote.value.commission, quote.value.premium),
+  )
+
+  /** Grey line under the commission of a premium client; null for a standard one. */
+  const premiumNote = computed(() => premiumNoteText(quote.value?.premium ?? null))
+
   const chargeNote = computed(() => {
-    if (draft === null || preview.value === null) return ''
-    return `Se't descomptaran ${formatMinor(preview.value.totalChargeMinor, draft.srcCurrency)} del subcompte d'origen`
+    if (draft === null || quote.value === null) return ''
+    return `Se't descomptaran ${formatMinor(quote.value.charge, draft.srcCurrency)} del subcompte d'origen`
   })
 
   const exactLine = computed(() => {
-    if (draft === null || preview.value === null) return ''
-    return `Rebràs exactament ${formatMinor(preview.value.exactReceivedMinor, draft.tgtCurrency)}`
+    if (draft === null || quote.value === null) return ''
+    return `Rebràs exactament ${formatMinor(quote.value.received, draft.tgtCurrency)}`
   })
 
   // No balance, no verdict: until it loads, the button stays disabled anyway.
   const insufficient = computed(
-    () => originBalance.value !== null && preview.value?.insufficient === true,
+    () =>
+      originBalance.value !== null &&
+      quote.value !== null &&
+      quote.value.charge > originBalance.value,
   )
 
   const balanceNotLoaded = computed(
     () => isLoading.value || loadError.value !== null || originBalance.value === null,
   )
+
+  /** The commission actually charged, from the POST answer, for the «Canvi fet» card (US-29, criterion 8). */
+  const chargedCommissionText = computed(() => {
+    if (draft === null || newBalances.value === null) return ''
+    const { commission, premium } = newBalances.value
+    if (isCommissionFree(commission, premium)) return 'Sense comissió'
+    return formatCommissionLabel(commission, draft.srcCurrency)
+  })
 
   /** Both balances after the exchange, ready to print (US-27 «Canvi fet» mockup). */
   const newBalanceRows = computed(() => {
@@ -140,7 +160,16 @@ export function useExchangeSummaryViewModel(
     isLoading.value = true
     loadError.value = null
     try {
-      const subaccounts = (await dependencies.getSubaccounts()).items
+      const [subaccountList, serverQuote] = await Promise.all([
+        dependencies.getSubaccounts(),
+        dependencies.getQuote({
+          fromCurrency: draft.srcCurrency,
+          toCurrency: draft.tgtCurrency,
+          amount: draft.amountMinor,
+        }),
+      ])
+      const subaccounts = subaccountList.items
+      quote.value = serverQuote
       // Fetched fresh: the server balance decides, whatever «Canviar» showed.
       originBalance.value =
         subaccounts.find((subaccount) => subaccount.code === draft.srcCurrency)?.balance ?? 0
@@ -187,6 +216,9 @@ export function useExchangeSummaryViewModel(
     rateLabel,
     rateValue,
     commissionText,
+    isCommissionFree: isCommissionFreeNow,
+    premiumNote,
+    chargedCommissionText,
     chargeNote,
     exactLine,
     insufficient,
@@ -226,6 +258,7 @@ function defaultDependencies(): ExchangeSummaryDependencies {
   return {
     draft,
     getSubaccounts,
+    getQuote: getExchangeQuote,
     confirmExchange: postExchange,
     // Replace: going back from Home must not reopen a summary that was already sent.
     goHome: () => router.replace({ name: 'home' }),
