@@ -22,6 +22,7 @@ const sent: Transfer = {
     type: 'expense',
     icon: 'transfer',
     category: 'other',
+    commission: null,
   },
 }
 const draft: ConfirmPaymentQuery = { to: 'usr-02', amount: '2000', concept: 'El sopar de divendres' }
