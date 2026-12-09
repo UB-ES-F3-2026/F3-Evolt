@@ -5,8 +5,12 @@ import {
   estimateMinor,
   exchangePreview,
   formatCommissionLabel,
+  fromApiExchangeQuote,
+  fromApiPremium,
+  isCommissionFree,
   minimumCommissionSrcMinor,
   parseKeypadAmount,
+  premiumNoteText,
   rateLabelCount,
   rateRoundedMinor,
   type CurrencyCode,
@@ -197,5 +201,48 @@ describe('formatCommissionLabel (US-27)', () => {
   it('says «Sense comissió» only when the commission is 0', () => {
     expect(formatCommissionLabel(0, 'EUR')).toBe('Sense comissió')
     expect(formatCommissionLabel(150, 'EUR')).toMatch(/^Comissió: 1,50\s€$/)
+  })
+})
+
+describe('exchange quote and premium (US-29)', () => {
+  const premium = { monthlyLimit: 500000, remainingThisMonth: 10000, overLimit: 0 }
+
+  it('PM-02: maps the §21.8 quote of a premium client', () => {
+    expect(
+      fromApiExchangeQuote({ amount: 490000, commission: 0, charge: 490000, received: 537104, premium }),
+    ).toEqual({ amount: 490000, commission: 0, charge: 490000, received: 537104, premium })
+  })
+
+  it('PM-08: a standard client has premium null', () => {
+    expect(
+      fromApiExchangeQuote({ amount: 10000, commission: 150, charge: 10150, received: 10961, premium: null })
+        .premium,
+    ).toBeNull()
+  })
+
+  it('US-29, criterion 8: a missing or malformed premium reads as standard, a partial one as zeros', () => {
+    expect(fromApiPremium(undefined)).toBeNull()
+    expect(fromApiPremium('x' as never)).toBeNull()
+    expect(fromApiPremium({ monthlyLimit: 500000 })).toEqual({
+      monthlyLimit: 500000,
+      remainingThisMonth: 0,
+      overLimit: 0,
+    })
+  })
+
+  it('PMP-01, PMP-04: only a premium client with commission 0 is free', () => {
+    expect(isCommissionFree(0, premium)).toBe(true)
+    expect(isCommissionFree(300, premium)).toBe(false)
+    expect(isCommissionFree(150, null)).toBe(false)
+  })
+
+  it('PMP-01, PMP-02: the premium note says what is left or by how much the limit is passed', () => {
+    expect(premiumNoteText(null)).toBeNull()
+    expect(premiumNoteText({ ...premium, remainingThisMonth: 490000 })).toMatch(
+      /^Et queden 4\.900,00\s€ sense comissió aquest mes$/,
+    )
+    expect(premiumNoteText({ monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 20000 })).toMatch(
+      /^Passes el límit en 200,00\s€: només pagues comissió d'aquesta part$/,
+    )
   })
 })
