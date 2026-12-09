@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import type { XpChanges, XpEntry } from '@/models/xp'
+import { endSession } from '@/services/session'
 import { resetXpNoticesForTests, showXpNotices, useXpNotices } from '@/viewmodels/useXpNotices'
 import { resetLevelUpCelebrationForTests, showLevelUp, useLevelUpCelebration } from './useLevelUpCelebration'
 
@@ -77,6 +79,35 @@ describe('useLevelUpCelebration', () => {
     await nextTick()
 
     dismiss()
+
+    expect(celebration.value).toBeNull()
+  })
+
+  it('a level up does not survive the session ending (no celebration for the next account)', () => {
+    const { celebration } = useLevelUpCelebration()
+
+    showLevelUp(levelUp) // no notice on screen → shows straight away
+    expect(celebration.value).toEqual({ level: 3, total: 250 })
+
+    endSession('unauthenticated')
+
+    expect(celebration.value).toBeNull()
+  })
+
+  it('a celebration waiting behind a notice does not survive the session ending', async () => {
+    const { current, dismiss } = useXpNotices()
+    const { celebration } = useLevelUpCelebration()
+    showXpNotices([contribution])   // a notice is on screen…
+    showLevelUp(levelUp)            // …so the celebration is only pending, not visible
+    expect(current.value).not.toBeNull()
+    expect(celebration.value).toBeNull()
+
+    endSession('unauthenticated')
+
+    // The next account queues its own notice; when it drains, nothing from the previous session may appear.
+    showXpNotices([contribution])
+    dismiss()
+    await nextTick()
 
     expect(celebration.value).toBeNull()
   })

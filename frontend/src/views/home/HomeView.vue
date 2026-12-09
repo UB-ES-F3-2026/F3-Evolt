@@ -62,11 +62,13 @@ onMounted(() => {
         <!-- US-24, criterion 5: under the balance, tappable to «Perfil». Hidden only while
              the summary has not loaded (`xp` is `null` before the first answer). -->
         <template v-if="xp">
+          <!-- US-24, criterion 5: the whole row, bar included, is the link, so tapping
+               the bar reaches «Perfil» too; still one focusable element. -->
           <router-link :to="{ name: 'profile' }" class="level-row">
             <span class="level-name">Nivell {{ xp.level }}</span>
             <span class="level-xp"><XpProgressLine :status="xp" :hidden="isHidden" /></span>
+            <XpLevelBar class="level-bar" compact :percentage="xp.percentage" :hidden="isHidden" />
           </router-link>
-          <XpLevelBar class="level-bar" compact :percentage="xp.percentage" />
         </template>
         <div class="actions">
           <router-link :to="{ name: 'topup' }" class="add-money">
@@ -183,10 +185,13 @@ onMounted(() => {
 
 .level-row {
   display: flex;
+  /* The bar wraps onto its own full-width line, inside the link (US-24, criterion 5). */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0 0.25rem;
+  column-gap: 1rem;
+  row-gap: 0;
+  padding: 0.5rem 0 0;
 }
 
 .level-name {
@@ -201,7 +206,9 @@ onMounted(() => {
 }
 
 .level-bar {
-  margin-bottom: 0.25rem;
+  flex-basis: 100%;
+  /* Same rhythm as before the move: 0.25rem under the row, nothing after the bar. */
+  margin-top: 0.25rem;
 }
 
 .actions {

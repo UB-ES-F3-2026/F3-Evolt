@@ -3,7 +3,9 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Home } from '@/models/home'
+import { flat, makeHome } from '@/mocks/fixtures'
 import { getHome } from '@/services/homeService'
+import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 import HomeView from './HomeView.vue'
 
 // The view is thin over useHomeViewModel: only the service is a fake, and the real
@@ -19,22 +21,16 @@ vi.mock('@/viewmodels/currencies/useCurrenciesViewModel', () => ({
   }),
 }))
 
-const levelTwo: Home = {
+const levelTwo = makeHome({
   balance: 379521,
   totalSaved: 30000,
-  lastMovements: [],
   xp: { total: 180, level: 2, nextLevel: 3, nextLevelXp: 250, remainingXp: 70, percentage: 53 },
   pendingXp: { changes: [], total: 180, level: 2, levelUp: false },
-}
+})
 const levelFive: Home = {
   ...levelTwo,
   xp: { total: 720, level: 5, nextLevel: null, nextLevelXp: null, remainingXp: null, percentage: 100 },
   pendingXp: { changes: [], total: 720, level: 5, levelUp: false },
-}
-
-/** The whitespace of the templates collapses in the browser; the assertions ignore it. */
-function flat(element: { text: () => string }): string {
-  return element.text().replace(/\s+/g, ' ').trim()
 }
 
 async function mountView(): Promise<VueWrapper> {
@@ -71,6 +67,7 @@ describe('HomeView level row (US-24, criterion 5)', () => {
     expect(flat(row.find('.level-xp'))).toBe('180 / 250 XP')
     expect(row.attributes('href')).toBe('/profile')
     expect(wrapper.find('.level-bar').attributes('aria-valuenow')).toBe('53')
+    expect(wrapper.find('.level-bar').attributes('aria-valuetext')).toBe('53 % del nivell')
 
     // Under «Total estalviat a guardioles» and before the action buttons.
     const text = flat(wrapper)
@@ -85,5 +82,32 @@ describe('HomeView level row (US-24, criterion 5)', () => {
     expect(flat(wrapper.find('.level-xp'))).toBe('720 XP')
     expect(flat(wrapper.find('.level-xp'))).not.toContain('/')
     expect(wrapper.find('.level-bar').attributes('aria-valuenow')).toBe('100')
+  })
+
+  it('US-24, criterion 5: the bar is inside the «Perfil» link, so tapping it navigates too', async () => {
+    vi.mocked(getHome).mockResolvedValue(levelTwo)
+    const wrapper = await mountView()
+
+    const row = wrapper.find('a.level-row')
+    expect(row.exists()).toBe(true)
+    expect(wrapper.find('a.level-row > .level-bar').exists()).toBe(true)
+    // Still one focusable element: nothing focusable inside the link.
+    expect(row.findAll('a, button')).toHaveLength(0)
+  })
+
+  it('masks the level bar while the amounts are hidden (balance visibility)', async () => {
+    const { isHidden, toggle } = useBalanceVisibility()
+    if (!isHidden.value) toggle()
+    try {
+      vi.mocked(getHome).mockResolvedValue(levelTwo)
+      const wrapper = await mountView()
+
+      const bar = wrapper.find('.level-bar')
+      expect(bar.attributes('aria-valuenow')).toBeUndefined()
+      expect(bar.attributes('aria-valuetext')).toBe('Progrés ocult')
+      expect(bar.find('.fill').attributes('style') ?? '').not.toContain('53%')
+    } finally {
+      if (isHidden.value) toggle()
+    }
   })
 })

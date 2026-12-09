@@ -25,9 +25,13 @@ onMounted(load)
       <ErrorState :message="error" @retry="load" />
     </section>
 
-    <section v-else-if="isEmpty" class="card">
-      <EmptyState message="Encara no has guanyat XP. Crea una guardiola per començar." :icon="Star" />
-    </section>
+    <!-- Mockup US-24-historial-xp-buit: star and message straight on the page
+         background, so the empty case has no card (loading and error keep theirs). -->
+    <EmptyState
+      v-else-if="isEmpty"
+      message="Encara no has guanyat XP. Crea una guardiola per començar."
+      :icon="Star"
+    />
 
     <!-- The server sends them newest first (docs/api.md §20.7): painted in that order. -->
     <section v-else class="card">

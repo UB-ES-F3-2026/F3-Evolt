@@ -30,11 +30,13 @@ onMounted(load)
         <p class="label">Nivell</p>
         <p class="level">{{ status.level }}</p>
         <p class="total"><XpAmount :xp="status.total" :hidden="isHidden" /> XP en total</p>
-        <XpLevelBar class="bar" :percentage="status.percentage" />
+        <XpLevelBar class="bar" :percentage="status.percentage" :hidden="isHidden" />
         <p class="progress"><XpProgressLine :status="status" :hidden="isHidden" /></p>
         <p v-if="status.nextLevel === null" class="max">Has arribat al nivell màxim</p>
-        <p v-else class="hint">
-          Et falten <XpAmount :xp="status.remainingXp ?? 0" :hidden="isHidden" /> XP per al nivell
+        <!-- A malformed answer can carry `remainingXp: null` with a next level: there is
+             nothing to say, and `?? 0` would invent «Et falten 0 XP». -->
+        <p v-else-if="status.remainingXp !== null" class="hint">
+          Et falten <XpAmount :xp="status.remainingXp" :hidden="isHidden" /> XP per al nivell
           {{ status.nextLevel }}
         </p>
       </section>
@@ -104,6 +106,10 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  /* A taller tap target that reaches into the card's own padding, so the card keeps
+     its size (same hit area as the Inici level row). */
+  padding: 0.5rem 0;
+  margin: -0.5rem 0;
 }
 
 .chevron {

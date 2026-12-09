@@ -1,19 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { messageForCode } from '@/models/errorMessages'
-import type { Home } from '@/models/home'
+import { makeHome } from '@/mocks/fixtures'
 import type { TransferLimit } from '@/models/transfer'
 import type { UserSummary } from '@/models/user'
 import { useSendPaymentViewModel, type SendPaymentDependencies } from './useSendPaymentViewModel'
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
-const home: Home = {
-  balance: 379521,
-  totalSaved: 30000,
-  lastMovements: [],
-  xp: { total: 0, level: 1, nextLevel: 2, nextLevelXp: 100, remainingXp: 100, percentage: 0 },
-  pendingXp: { changes: [], total: 0, level: 1, levelUp: false },
-}
+const home = makeHome({ balance: 379521, totalSaved: 30000 })
 const fullLimit: TransferLimit = { dailyLimit: 100000, remainingToday: 100000 }
 
 function setUp(overrides: Partial<SendPaymentDependencies> = {}, to: string | undefined = 'usr-02') {

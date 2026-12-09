@@ -31,21 +31,24 @@ describe('AppShell', () => {
     saveToken('token-de-prova')
     const wrapper = await mountShell()
 
-    const entries = wrapper.findAll('a.menu-item')
+    const entries = wrapper.findAll('.menu-item')
     expect(entries[0].text()).toBe('Perfil')
     expect(entries[0].attributes('href')).toBe('/profile')
   })
 
-  it('keeps the entries that were already there, in their order (US-12, US-34, US-15, US-16)', async () => {
+  it('shows the whole ☰ menu in its order, ending with «Tancar sessió» (US-12, US-34, US-15, US-16)', async () => {
     saveToken('token-de-prova')
     const wrapper = await mountShell()
 
-    expect(wrapper.findAll('a.menu-item').map((entry) => entry.text())).toEqual([
+    const entries = wrapper.findAll('.menu-item')
+    expect(entries.map((entry) => entry.text())).toEqual([
       'Perfil',
       'Dades del compte',
       'Anàlisi',
       'Sol·licituds enviades',
       'Sol·licituds rebudes',
+      'Tancar sessió',
     ])
+    expect(entries[entries.length - 1]?.element.tagName).toBe('BUTTON')
   })
 })

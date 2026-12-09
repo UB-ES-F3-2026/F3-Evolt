@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { XpEntryType } from '@/models/xp'
+import HiddenAmount from '@/components/HiddenAmount.vue'
+import { xpSign, type XpEntryType } from '@/models/xp'
 
 withDefaults(
   defineProps<{
@@ -15,8 +16,8 @@ withDefaults(
 </script>
 
 <template>
-  <span v-if="hidden" class="xp" role="img" aria-label="Import ocult">••••</span>
-  <span v-else class="xp">{{ sign === undefined ? xp : `${sign === 'loss' ? '−' : '+'}${xp}` }}</span>
+  <HiddenAmount v-if="hidden" class="xp" />
+  <span v-else class="xp">{{ sign === undefined ? xp : `${xpSign(sign)}${xp}` }}</span>
 </template>
 
 <style scoped>

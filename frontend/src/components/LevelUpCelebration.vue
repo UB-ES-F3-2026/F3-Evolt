@@ -1,68 +1,132 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onUnmounted, useTemplateRef, watch } from 'vue'
 import { Star } from '@lucide/vue'
 import PrimaryButton from '@/components/PrimaryButton.vue'
 import XpAmount from '@/components/XpAmount.vue'
-import type { LevelUpCelebration } from '@/viewmodels/gamification/useLevelUpCelebration'
-import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
+import type { LevelUpCelebrationState } from '@/viewmodels/gamification/useLevelUpCelebration'
 
-const props = withDefaults(
-  defineProps<{
-    /** The level reached, or nothing to show. */
-    celebration: LevelUpCelebration | null
-  }>(),
-  {},
-)
+const props = defineProps<{
+  /** The level reached, or nothing to show. */
+  celebration: LevelUpCelebrationState | null
+  /** Masks the total (••••) in both copies: App drives it with the shared balance visibility. */
+  hidden?: boolean
+}>()
 
-defineEmits<{ dismiss: [] }>()
+const emit = defineEmits<{ dismiss: [] }>()
 
-const { isHidden } = useBalanceVisibility()
+const continueButton = useTemplateRef<InstanceType<typeof PrimaryButton>>('continueButton')
 
-const continueButton = ref<{ $el?: unknown } | null>(null)
+// Plain TS (the type-aware linter) cannot type `.vue` imports (only vue-tsc can), so the
+// instance type stays opaque there; all the focus code needs from the instance is its
+// root element, read through this narrow shape instead of the `any`-typed `$el`.
+interface WithRootElement {
+  $el: unknown
+}
+
+// Where the focus was when the celebration appeared, so «Continuar» can give it back.
+let previousFocus: HTMLElement | null = null
+
+// The listener lives on `document` only while the celebration is on screen: with
+// nothing to dismiss, Escape must stay free for whatever sits under the card.
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') emit('dismiss')
+}
+
+// Hand the focus back to the element that had it before the celebration appeared,
+// but only if it is still in the document (its screen may have changed meanwhile).
+function restoreFocus(): void {
+  if (previousFocus === null) return
+  if (document.contains(previousFocus)) previousFocus.focus()
+  previousFocus = null
+}
 
 // The card appears long after the app mounted, so `onMounted` would miss it: the focus
 // follows «Continuar» as soon as the celebration shows, so the keyboard and the screen
-// reader can continue without hunting for the button.
+// reader can continue without hunting for the button. `immediate` covers a celebration
+// already queued when the component mounts.
 watch(
   () => props.celebration,
   async (value) => {
-    if (value === null) return
+    if (value === null) {
+      document.removeEventListener('keydown', onKeydown)
+      restoreFocus()
+      return
+    }
+    // Remember the focus before moving it, while it still points at the page.
+    // Only HTML elements take `focus()`, so a non-HTML active element (an SVG, say)
+    // has nothing restorable.
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    document.addEventListener('keydown', onKeydown)
     // The button only exists in the DOM once the re-render has run.
     await nextTick()
-    const button = continueButton.value?.$el as HTMLButtonElement | null
-    button?.focus()
+    const element = (continueButton.value as WithRootElement | null)?.$el
+    if (element instanceof HTMLButtonElement) element.focus()
   },
+  { immediate: true },
 )
+
+onUnmounted(() => {
+  document.removeEventListener('keydown', onKeydown)
+  // If the celebration is showing when the component unmounts (a logout, a route
+  // change), the focus would silently drop to <body>: give it back.
+  if (props.celebration !== null) restoreFocus()
+})
 </script>
 
 <template>
+  <!-- Assistive tech only announces content inserted into a live region that already
+       existed, so the host must always be rendered (empty when there is nothing to
+       say): the celebration's text goes in here, never mounted together with it. -->
+  <div class="live-region" role="status" aria-live="polite">
+    <template v-if="celebration">
+      <p>Has pujat al nivell {{ celebration.level }}!</p>
+      <p><XpAmount :xp="celebration.total" :hidden="hidden" /> XP en total</p>
+    </template>
+  </div>
+
   <!-- A card fixed under the app bar (mockup US-24-nivell-pujat), not a full-screen
        overlay: the header stays visible and the screen stays reachable, and
        «Continuar» goes back to where it was. -->
-  <div v-if="celebration" class="celebration" role="status">
+  <div v-if="celebration" class="celebration">
     <div class="card">
       <div class="circle" aria-hidden="true">
         <Star :size="32" fill="currentColor" />
       </div>
-      <p class="title">Has pujat al nivell {{ celebration.level }}!</p>
-      <p class="total"><XpAmount :xp="celebration.total" :hidden="isHidden" /> XP en total</p>
-      <PrimaryButton ref="continueButton" class="continue" @click="$emit('dismiss')">Continuar</PrimaryButton>
+      <!-- The live region above is the single announced copy: this visible text is
+           hidden from assistive tech so it is never read twice. -->
+      <div aria-hidden="true">
+        <p class="title">Has pujat al nivell {{ celebration.level }}!</p>
+        <p class="total"><XpAmount :xp="celebration.total" :hidden="hidden" /> XP en total</p>
+      </div>
+      <PrimaryButton ref="continueButton" class="continue" @click="emit('dismiss')">Continuar</PrimaryButton>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* Under the app bar on the content column (top 4.5rem like the XP notices), never
-   over it: the mockup US-24-nivell-pujat keeps the header and the screen visible.
-   The card lines up with the page's cards: AppShell's .content is max-width 48rem
-   minus its 1.25rem padding on each side = 45.5rem. */
+/* Visually hidden but still in the accessibility tree (standard visually-hidden
+   pattern): a `display: none` region is never announced, so the box stays in the
+   layout and only shrinks to nothing on screen. */
+.live-region {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Under the app bar on the content column, never over it, via the shared layout
+   vars: the mockup US-24-nivell-pujat keeps the header and the screen visible. */
 .celebration {
   position: fixed;
-  top: 4.5rem;
-  left: 1.25rem;
-  right: 1.25rem;
+  top: var(--overlay-top);
+  left: var(--page-gutter);
+  right: var(--page-gutter);
   z-index: 1000;
-  max-width: 45.5rem;
+  max-width: calc(var(--page-max-width) - 2 * var(--page-gutter));
   margin: 0 auto;
   display: flex;
   flex-direction: column;
