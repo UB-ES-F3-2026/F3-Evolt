@@ -8,11 +8,13 @@ withDefaults(
     /** Text for the user, already in Catalan. It turns the field red. */
     error?: string | null
     disabled?: boolean
+    /** Most characters the field accepts; the browser stops typing there. */
+    maxlength?: number
     /** Limits of a date field, as `YYYY-MM-DD`. */
     min?: string
     max?: string
   }>(),
-  { type: 'text', autocomplete: 'off', error: null, disabled: false, min: undefined, max: undefined },
+  { type: 'text', autocomplete: 'off', error: null, disabled: false, maxlength: undefined, min: undefined, max: undefined },
 )
 
 const value = defineModel<string>({ required: true })
@@ -29,6 +31,7 @@ const value = defineModel<string>({ required: true })
       :type="type"
       :autocomplete="autocomplete"
       :disabled="disabled"
+      :maxlength="maxlength"
       :min="min"
       :max="max"
       :aria-invalid="error !== null"
@@ -64,6 +67,11 @@ const value = defineModel<string>({ required: true })
   outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 1px var(--color-primary);
+}
+
+.input:disabled {
+  background: var(--color-bg);
+  color: var(--color-muted);
 }
 
 .input.invalid {
