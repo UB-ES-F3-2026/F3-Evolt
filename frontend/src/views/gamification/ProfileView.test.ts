@@ -22,6 +22,7 @@ async function mountView(): Promise<VueWrapper> {
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
+      { path: '/profile/edit', name: 'edit-profile', component: { template: '<div />' } },
       { path: '/profile/history', name: 'xp-history', component: { template: '<div />' } },
     ],
   })
@@ -33,6 +34,7 @@ async function mountView(): Promise<VueWrapper> {
 
 beforeEach(() => {
   vi.mocked(getXpStatus).mockReset()
+  window.history.replaceState(null, '')
 })
 
 describe('ProfileView', () => {
@@ -69,6 +71,33 @@ describe('ProfileView', () => {
     const link = wrapper.find('a.history-row')
     expect(flat(link)).toContain("Historial d'XP")
     expect(link.attributes('href')).toBe('/profile/history')
+  })
+
+  it('US-36, criterion 1 and EPP-01: «Editar el perfil ›» sits above «Historial d\'XP» and opens its screen', async () => {
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+    const wrapper = await mountView()
+
+    const rows = wrapper.findAll('.card a.row-link')
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', "Historial d'XP"])
+    expect(wrapper.find('a.edit-row').attributes('href')).toBe('/profile/edit')
+  })
+
+  it('US-36, criterion 3 and EPP-04: «Perfil actualitzat.» shows at the bottom when «Editar el perfil» brings it', async () => {
+    window.history.replaceState({ notice: 'Perfil actualitzat.' }, '')
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+
+    const wrapper = await mountView()
+
+    expect(wrapper.find('.notice').text()).toBe('Perfil actualitzat.')
+    expect(wrapper.find('.notice').attributes('role')).toBe('status')
+  })
+
+  it('US-36: without a notice from the navigation nothing shows at the bottom', async () => {
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+
+    const wrapper = await mountView()
+
+    expect(wrapper.find('.notice').exists()).toBe(false)
   })
 
   it('US-24, criterion 3: at the maximum level only the total shows, with the full bar and the max message', async () => {
