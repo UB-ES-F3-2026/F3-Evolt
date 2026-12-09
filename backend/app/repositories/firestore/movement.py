@@ -98,6 +98,11 @@ class FirestoreMovementRepository:
         _tx.create(self._movements.document(draft.id), movement_to_dict(draft))
         return draft
 
+    def set_manual_category(self, movement: Movement, category: str) -> None:
+        """Desa la categoria triada a mà al document del moviment (T33.2, §18.12)."""
+        _tx.update(self._movements.document(movement.id), {"manual_category": category})
+        movement.manual_category = category
+
     def remove(self, movement: Movement) -> None:
         """Desfà un moviment acabat de crear (T18.1).
 
@@ -147,6 +152,7 @@ def movement_to_dict(movement: Movement) -> dict:
         "counterparty": movement.counterparty,
         "status": movement.status,
         "reference": movement.reference,
+        "manual_category": movement.manual_category,
     }
 
 
@@ -164,4 +170,6 @@ def movement_from_dict(movement_id_: str, data: dict) -> Movement:
         counterparty=data.get("counterparty"),
         status=data["status"],
         reference=data["reference"],
+        # Els documents d'abans de la T33.2 no porten el camp.
+        manual_category=data.get("manual_category"),
     )

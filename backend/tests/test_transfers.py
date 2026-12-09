@@ -205,13 +205,23 @@ def test_en10_sending_the_whole_balance_leaves_zero(client: TestClient) -> None:
     assert _balance(client, EMPTY) == 0
 
 
+def _xp(client: TestClient, user_id: int) -> int:
+    # Pel repositori, no pel seed: així també funciona amb TEST_STORAGE=firestore,
+    # on `app.state.seed` no existeix. L'XP encara no surt a cap ruta.
+    firestore = getattr(client.app.state, "firestore", None)
+    if firestore is not None:
+        from app.repositories.firestore import FirestoreUserRepository
+
+        return FirestoreUserRepository(firestore).get(user_id).xp
+    return UserRepository(_seed(client)).get(user_id).xp
+
+
 def test_en30_transfers_give_no_xp(client: TestClient) -> None:
-    seed = _seed(client)
-    xp_before = (seed.users[DEMO_USER_ID].xp, seed.users[EMPTY_USER_ID].xp)
+    assert (_xp(client, DEMO_USER_ID), _xp(client, EMPTY_USER_ID)) == (120, 0)
 
-    _send_to(client, "usr-02", 2000)
+    assert _send_to(client, "usr-02", 2000).status_code == 201
 
-    assert (seed.users[DEMO_USER_ID].xp, seed.users[EMPTY_USER_ID].xp) == xp_before
+    assert (_xp(client, DEMO_USER_ID), _xp(client, EMPTY_USER_ID)) == (120, 0)
 
 
 def test_en31_reset_restores_balances_movements_and_outbox(client: TestClient) -> None:

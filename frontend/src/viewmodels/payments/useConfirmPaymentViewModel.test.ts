@@ -22,6 +22,7 @@ const sent: Transfer = {
     date: '2026-11-15T21:15:00+01:00',
     type: 'expense',
     icon: 'transfer',
+    category: 'other',
   },
   // Every 201 carries the origin account (docs/api.md §21.3); the euro one is `main`.
   from: { id: 'main', code: 'EUR', balance: 377521 },

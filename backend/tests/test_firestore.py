@@ -45,6 +45,7 @@ from app.repositories import (  # noqa: E402
     PotRepository,
     SubaccountRepository,
     UserRepository,
+    XpRepository,
 )
 from app.repositories.atomic import FirestoreAtomic  # noqa: E402
 from app.repositories.firestore import (  # noqa: E402
@@ -58,6 +59,7 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreSubaccountRepository,
     FirestoreUserRepository,
     FirestoreVerificationCodeRepository,
+    FirestoreXpRepository,
 )
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
@@ -130,6 +132,8 @@ def test_movements_match_memory_with_filters(db, seed) -> None:
         MovementFilters(type="expense"),
         MovementFilters(text="bizum"),
         MovementFilters(date_from=NOW.date() - timedelta(days=7), date_to=NOW.date()),
+        MovementFilters(category="food"),
+        MovementFilters(category="other", type="expense"),
     ]
     for filters in cases:
         for offset, limit in ((0, 20), (20, 20), (5, 3)):
@@ -148,6 +152,24 @@ def test_pots_and_history_match_memory(db, seed) -> None:
     assert pots.get_by_user(DEMO_USER_ID, "pot-01") == memory.get_by_user(DEMO_USER_ID, "pot-01")
     assert pots.get_by_user(EMPTY_USER_ID, "pot-01") is None
     assert pots.list_movements("pot-01") == memory.list_movements("pot-01")
+
+
+def test_xp_history_matches_memory(db, seed) -> None:
+    # T23.2: les 8 entrades del seed de l'usuari 1 (P146), i cap de l'usuari 2.
+    entries = FirestoreXpRepository(db)
+
+    assert entries.list_by_user(DEMO_USER_ID) == XpRepository(seed).list_by_user(DEMO_USER_ID)
+    assert entries.list_by_user(EMPTY_USER_ID) == []
+
+
+def test_documents_from_before_the_xp_are_read_with_the_defaults(db) -> None:
+    # §20.13: una guardiola sense `goal_xp_awarded` encara no ha donat l'objectiu, i una
+    # entrada sense `reversed` no s'ha restat.
+    db.collection("pots").document("pot-03").update({"goal_xp_awarded": firestore.DELETE_FIELD})
+    db.collection("xp_entries").document("xp-08").update({"reversed": firestore.DELETE_FIELD})
+
+    assert FirestorePotRepository(db).get_by_user(DEMO_USER_ID, "pot-03").goal_xp_awarded is False
+    assert FirestoreXpRepository(db).list_by_user(DEMO_USER_ID)[0].reversed is False
 
 
 @pytest.mark.parametrize("pot_id", ["pot-99", "a/b", "..", "__x__", "", "x" * 1501, "é" * 751])
@@ -326,6 +348,27 @@ def test_movement_detail_matches_memory(db, seed) -> None:
     assert movements.get_by_account(EMPTY_USER_ID, "mov-29") is None
 
 
+def test_manual_category_is_saved_and_read_back_like_memory(db, seed) -> None:
+    # T33.2 (§18.12): el camp `manual_category` va al document del moviment.
+    movements, memory = FirestoreMovementRepository(db), MovementRepository(seed)
+    for repository in (movements, memory):
+        repository.set_manual_category(repository.get_by_account(DEMO_USER_ID, "mov-29"), "leisure")
+
+    saved = movements.get_by_account(DEMO_USER_ID, "mov-29")
+    assert (saved.manual_category, saved.category) == ("leisure", "leisure")
+    assert db.collection("movements").document("mov-29").get().to_dict()["manual_category"] == "leisure"
+    leisure = MovementFilters(category="leisure")
+    assert movements.list_by_account(DEMO_USER_ID, 0, 50, leisure) == memory.list_by_account(DEMO_USER_ID, 0, 50, leisure)
+
+
+def test_a_movement_saved_before_the_categories_has_no_manual_category(db) -> None:
+    # Els documents d'abans de la T33.2 no porten `manual_category`: la categoria és l'automàtica.
+    db.collection("movements").document("mov-10").update({"manual_category": firestore.DELETE_FIELD})
+
+    movement = FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-10")
+    assert (movement.manual_category, movement.category) == (None, "home")
+
+
 def test_report_ids_continue_from_the_counter(db) -> None:
     atomic, reports = FirestoreAtomic(db), FirestoreMovementReportRepository(db)
 
@@ -385,6 +428,20 @@ def test_contribution_moves_the_money_and_keeps_the_history(app_client) -> None:
     assert home["lastMovements"][0]["id"] == body["movement"]["id"]
 
 
+def test_contribution_writes_the_xp_in_the_same_transaction(app_client) -> None:
+    # T23.2 (XP-07): l'aportació, els XP i la marca de l'objectiu queden escrits junts.
+    headers = _login(app_client)
+
+    response = app_client.post("/api/pots/pot-03/contributions", json={"amount": 3000}, headers=headers)
+
+    assert response.status_code == 201
+    assert [change["reason"] for change in response.json()["xp"]["changes"]] == ["contribution", "goal_achieved"]
+    client = app_client.app.state.firestore
+    assert FirestoreUserRepository(client).get(DEMO_USER_ID).xp == 230
+    assert [entry.id for entry in FirestoreXpRepository(client).list_by_user(DEMO_USER_ID)[:2]] == ["xp-10", "xp-09"]
+    assert FirestorePotRepository(client).get_by_user(DEMO_USER_ID, "pot-03").goal_xp_awarded is True
+
+
 def test_simultaneous_contributions_never_leave_a_negative_balance(app_client) -> None:
     headers = _login(app_client)
     balance = app_client.get("/api/home", headers=headers).json()["balance"]
@@ -430,6 +487,21 @@ def test_register_verify_and_reset_password(app_client) -> None:
     assert app_client.get("/api/home", headers=headers).json()["code"] == "UNAUTHENTICATED"
     login = app_client.post("/api/auth/login", json={"identifier": "ana@x.com", "password": "NovaClau2026"})
     assert login.status_code == 200
+
+
+def test_category_change_survives_a_restart(project) -> None:
+    # T33.2: la categoria triada a mà és a Firestore, no a la memòria del procés.
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        changed = client.post("/api/movements/mov-29/category", json={"category": "leisure"}, headers=headers)
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        after_restart = client.get("/api/movements/mov-29", headers=headers).json()["category"]
+        filtered = client.get("/api/movements", params={"category": "leisure"}, headers=headers).json()
+
+    assert changed.status_code == 200
+    assert after_restart == "leisure"
+    assert [item["id"] for item in filtered["items"]] == ["mov-29", "mov-25", "mov-21"]
 
 
 def test_movement_detail_and_report(app_client) -> None:

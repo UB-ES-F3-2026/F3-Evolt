@@ -116,6 +116,7 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
         date: '2026-11-28T18:00:00+01:00',
         type: 'expense',
         icon: 'transfer',
+        category: 'other',
         counterparty: 'Izan',
         status: 'completed',
         reference: 'EVT-000032',
@@ -130,6 +131,7 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
       date: '2026-11-28T18:00:00+01:00',
       type: 'expense',
       icon: 'transfer',
+      category: 'other',
     })
     expect(transfer.from).toEqual({ id: 'main', code: 'EUR', balance: 355481 })
   })
@@ -144,6 +146,7 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
         date: '2026-11-28T17:00:00+01:00',
         type: 'expense',
         icon: 'transfer',
+        category: 'other',
         counterparty: 'Izan',
         status: 'completed',
         reference: 'EVT-000031',

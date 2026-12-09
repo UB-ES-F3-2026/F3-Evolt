@@ -5,6 +5,17 @@ La conversió a la forma de l'API (camelCase, sense `kind` ni `seq`) es fa als r
 """
 
 from app.models.account import Account
+from app.models.category import (
+    CATEGORIES,
+    CATEGORY_FOOD,
+    CATEGORY_HOME,
+    CATEGORY_KEYWORDS,
+    CATEGORY_LEISURE,
+    CATEGORY_OTHER,
+    CATEGORY_SHOPPING,
+    CATEGORY_TRANSPORT,
+    automatic_category,
+)
 from app.models.clock import MADRID_TZ, now_madrid
 from app.models.currency import (
     CURRENCIES,
@@ -21,11 +32,14 @@ from app.models.money_request import (
     MAX_REQUEST_AMOUNT,
     MAX_REQUEST_CONCEPT,
     REQUEST_EXPIRED,
+    REQUEST_PAID,
     REQUEST_PENDING,
+    REQUEST_REJECTED,
     MoneyRequest,
 )
 from app.models.movement import (
     ICONS,
+    KIND_EXCHANGE,
     KIND_OTHER,
     KIND_TOPUP,
     KIND_TRANSFER_IN,
@@ -48,6 +62,7 @@ from app.models.outbox import (
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_PASSWORD_RESET,
     MESSAGE_TRANSFER_RECEIVED,
@@ -66,6 +81,7 @@ from app.models.pot import (
     PotMovement,
 )
 from app.models.session import Session
+from app.models.split_expense import MAX_SPLIT_PARTS, SplitExpense, SplitPart
 from app.models.subaccount import Subaccount, SubaccountMovement
 from app.models.text import fold_text
 from app.models.user import (
@@ -80,15 +96,62 @@ from app.models.user import (
     User,
 )
 from app.models.verification import CODE_LENGTH, VerificationCode
+from app.models.xp import (
+    AUTOMATIC_CONTRIBUTION_CONCEPT,
+    CONTRIBUTION_CONCEPT,
+    FIRST_POT_CONCEPT,
+    GOAL_ACHIEVED_CONCEPT,
+    WITHDRAWAL_CONCEPT,
+    XP_BUDGET_MONTH,
+    XP_CONTRIBUTION,
+    XP_FIRST_POT,
+    XP_GAIN,
+    XP_GOAL_ACHIEVED,
+    XP_LOSS,
+    XP_REASONS,
+    XP_TYPES,
+    XP_WITHDRAWAL,
+    XpEntry,
+)
 
 __all__ = [
+    "MAX_SPLIT_PARTS",
+    "SplitExpense",
+    "SplitPart",
+    "AUTOMATIC_CONTRIBUTION_CONCEPT",
+    "CONTRIBUTION_CONCEPT",
+    "FIRST_POT_CONCEPT",
+    "GOAL_ACHIEVED_CONCEPT",
+    "WITHDRAWAL_CONCEPT",
+    "XP_BUDGET_MONTH",
+    "XP_CONTRIBUTION",
+    "XP_FIRST_POT",
+    "XP_GAIN",
+    "XP_GOAL_ACHIEVED",
+    "XP_LOSS",
+    "XP_REASONS",
+    "XP_TYPES",
+    "XP_WITHDRAWAL",
+    "XpEntry",
     "MAX_REQUEST_AMOUNT",
     "MAX_REQUEST_CONCEPT",
+    "MESSAGE_INCOMING_TRANSFER",
     "MESSAGE_MONEY_REQUEST",
     "REQUEST_EXPIRED",
+    "REQUEST_PAID",
     "REQUEST_PENDING",
+    "REQUEST_REJECTED",
     "MoneyRequest",
     "Account",
+    "CATEGORIES",
+    "CATEGORY_FOOD",
+    "CATEGORY_HOME",
+    "CATEGORY_KEYWORDS",
+    "CATEGORY_LEISURE",
+    "CATEGORY_OTHER",
+    "CATEGORY_SHOPPING",
+    "CATEGORY_TRANSPORT",
+    "automatic_category",
     "Currency",
     "CURRENCIES",
     "MAIN_CURRENCY",
@@ -129,6 +192,7 @@ __all__ = [
     "USERNAME_FALLBACK_PREFIX",
     "USERNAME_PATTERN",
     "KINDS",
+    "KIND_EXCHANGE",
     "KIND_OTHER",
     "KIND_TOPUP",
     "KIND_TRANSFER_IN",

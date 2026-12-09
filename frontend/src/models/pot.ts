@@ -10,6 +10,7 @@ import type { ApiErrorCode } from './apiError'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
 import { eurosToCents } from './money'
 import { fromApiMovement, type Movement, type MovementJson, type MovementType } from './movement'
+import { fromApiXpChanges, type XpChanges, type XpChangesJson } from './xp'
 
 export const POT_COLORS = ['purple', 'blue', 'teal', 'orange', 'pink', 'yellow'] as const
 
@@ -66,6 +67,17 @@ export interface PotsJson {
   items: PotJson[]
 }
 
+/** POST /api/pots answer since T23.2 (docs/api.md §20.8, P136): `{ pot, xp }` instead of the pot alone. */
+export interface PotCreatedJson {
+  pot: PotJson
+  xp: XpChangesJson
+}
+
+export interface PotCreated {
+  pot: Pot
+  xp: XpChanges
+}
+
 /** POST /api/pots body (docs/api.md §9.3). `target` in cents, null for a pot without one. */
 export interface CreatePotRequest {
   name: string
@@ -98,17 +110,19 @@ export interface PotMovementsJson {
   items: PotMovementJson[]
 }
 
-/** POST /api/pots/{potId}/contributions answer (docs/api.md §9.4): both new balances and the new movement. */
+/** POST /api/pots/{potId}/contributions answer (docs/api.md §9.4, §20.3): both new balances, the new movement and the XP changes. */
 export interface ContributionJson {
   balance: number
   pot: PotJson
   movement: MovementJson
+  xp: XpChangesJson
 }
 
 export interface Contribution {
   balance: number
   pot: Pot
   movement: Movement
+  xp: XpChanges
 }
 
 /** POST /api/pots/{potId}/withdrawals answer (docs/api.md §11.2): the same shape as a contribution. */
@@ -155,7 +169,16 @@ export function fromApiPotMovements(jsonList: PotMovementJson[] | null | undefin
 }
 
 export function fromApiContribution(json: ContributionJson): Contribution {
-  return { balance: json.balance, pot: fromApiPot(json.pot), movement: fromApiMovement(json.movement) }
+  return {
+    balance: json.balance,
+    pot: fromApiPot(json.pot),
+    movement: fromApiMovement(json.movement),
+    xp: fromApiXpChanges(json.xp),
+  }
+}
+
+export function fromApiPotCreated(json: PotCreatedJson): PotCreated {
+  return { pot: fromApiPot(json.pot), xp: fromApiXpChanges(json.xp) }
 }
 
 export const fromApiWithdrawal: (json: WithdrawalJson) => Withdrawal = fromApiContribution
@@ -181,5 +204,6 @@ export function potAmountError(typed: string, limit: number | null, overLimit: A
 
 /** A history entry drawn with the same row as the account movements, with the pot icon. */
 export function potMovementAsMovement(entry: PotMovement): Movement {
-  return { ...entry, icon: 'savings' }
+  // Pot contributions have no category (US-33): only expenses of the main account do.
+  return { ...entry, icon: 'savings', category: null }
 }

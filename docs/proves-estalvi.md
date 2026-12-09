@@ -50,6 +50,8 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 
 ### API (T17.2)
 
+Des de la US-23 (T23.2), `POST /api/pots` respon `{ pot, xp }` ([`api.md` 20.8](api.md#208-efecte-sobre-altres-rutes)): els esperats d'aquesta taula són els del `pot`, i els XP es proven a [`proves-gamificacio.md`](proves-gamificacio.md#us-23--guanyar-xp-per-hàbits-saludables).
+
 | Id | Situació inicial | Acció | Resultat esperat |
 |---|---|---|---|
 | **P-01** | Seed | `GET /api/pots` (usuari 1) | `200` `{ items }` amb les 3 guardioles de les dades de partida, en aquest ordre: `pot-01`, `pot-02`, `pot-03`. |
@@ -113,7 +115,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **A-17** | Seed. Test amb `monkeypatch`: falla una escriptura que no és la primera (p. ex. la de l'historial) | Aportar `3000` a `pot-01` | `500 INTERNAL_ERROR`. No canvien el saldo del compte, el de la guardiola, els moviments ni l'historial: es desfà el que ja s'havia escrit. |
 | **A-18** | Seed | Dues aportacions de `300000` a `pot-01` alhora | Una `201` i l'altra `422 INSUFFICIENT_BALANCE`. El saldo del compte queda a `79521`, mai negatiu. |
 | **A-19** | A-01 fet | Sumar els moviments del compte de l'usuari 1 | La suma és `376521`: el saldo continua sent la suma dels seus moviments. |
-| **A-20** | A-01 fet | Mirar l'XP de l'usuari 1 a les dades en memòria | No ha canviat: en aquest sprint, aportar no dona XP. |
+| **A-20** | A-01 fet | Mirar l'XP de l'usuari 1 a les dades en memòria | Fins a l'Sprint 3 no canviava. Des de la US-23 puja 10 XP: proves XP-01 i XP-05 de [`proves-gamificacio.md`](proves-gamificacio.md#us-23--guanyar-xp-per-hàbits-saludables). |
 | **A-21** | A-01 fet | Recarregar `50000` i `50000` el mateix dia | `201` totes dues: l'aportació no compta per al límit diari de recàrrega. |
 | **A-22** | A-01 fet | `POST /api/dev/reset` i `GET /api/pots` | Les guardioles tornen al seed: Vacances té `15000` i una sola entrada a l'historial. |
 
@@ -157,7 +159,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **RE-17** | Seed | Dues retirades de `10000` de `pot-01` alhora. A part, des del seed: una retirada de `15000` i una aportació de `3000` a `pot-01` alhora | Les dues retirades: una `201` i l'altra `422 INSUFFICIENT_POT_BALANCE`; la guardiola queda a `5000`, mai negativa. La retirada i l'aportació: totes dues `201`, en qualsevol ordre; la guardiola queda a `3000` i el compte a `391521`, perquè cap de les dues es perd (fan servir el mateix pany, [api.md 11.6](api.md#116-model-intern)). |
 | **RE-18** | RE-01 fet | Sumar els moviments del compte de l'usuari 1 | La suma és `382521`: el saldo continua sent la suma dels seus moviments. |
 | **RE-19** | RE-01 fet | Recarregar `50000` i `50000` el mateix dia | `201` totes dues: la retirada no compta per al límit diari de recàrrega. |
-| **RE-20** | RE-01 fet | Mirar l'XP de l'usuari 1 a les dades en memòria | No ha canviat: en aquest sprint, retirar no dona ni treu XP. |
+| **RE-20** | RE-01 fet | Mirar l'XP de l'usuari 1 a les dades en memòria | Fins a l'Sprint 3 no canviava. Des de la US-23 no canvia si la guardiola no té cap aportació amb XP dels últims 7 dies, com aquí: proves XP-12 a XP-16 de [`proves-gamificacio.md`](proves-gamificacio.md#us-23--guanyar-xp-per-hàbits-saludables). |
 | **RE-21** | RE-01 fet | `POST /api/dev/reset` i `GET /api/pots` | Les guardioles tornen al seed: Vacances té `15000` i una sola entrada a l'historial. |
 
 ### Pantalla (T19.3)
@@ -245,4 +247,4 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | US-20 · Després d'aportar o retirar, la barra i el percentatge ja surten actualitzats | O-02, O-03, O-04, RE-01, OP-04, OP-05, OP-06 |
 | US-20 · El percentatge també surt escrit amb números (per exemple «24 %»), no només com a barra | OP-01, OP-08 |
 
-Proves que no surten d'un criteri, sinó del contracte: P-12 i P-13 (format del cos), A-10 a A-13 (guardioles inexistents o d'altres usuaris), A-15 (aportar per sobre de l'objectiu), A-20 (sense XP), A-21 (límit diari) i A-22 (reinici de dades); RE-10 a RE-13 (format i guardioles d'altres), RE-17 (retirades i aportacions alhora), RE-19 a RE-21 (límit diari, XP i reinici), REP-12 (cancel·lar, decisió del PO a US-19), O-06 (claus del `Pot`) i O-07 (arrodoniment i màxim de 99, decisió del PO).
+Proves que no surten d'un criteri, sinó del contracte: P-12 i P-13 (format del cos), A-10 a A-13 (guardioles inexistents o d'altres usuaris), A-15 (aportar per sobre de l'objectiu), A-20 (els XP de l'aportació), A-21 (límit diari) i A-22 (reinici de dades); RE-10 a RE-13 (format i guardioles d'altres), RE-17 (retirades i aportacions alhora), RE-19 a RE-21 (límit diari, XP i reinici), REP-12 (cancel·lar, decisió del PO a US-19), O-06 (claus del `Pot`) i O-07 (arrodoniment i màxim de 99, decisió del PO).

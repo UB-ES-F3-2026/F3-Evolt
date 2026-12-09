@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Menu } from '@lucide/vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { useSessionMenuViewModel } from '@/viewmodels/useSessionMenuViewModel'
 
-withDefaults(defineProps<{ title: string; back?: boolean; backTo?: string; backLabel?: string }>(), {
+withDefaults(defineProps<{ title: string; back?: boolean; backTo?: RouteLocationRaw; backLabel?: string }>(), {
   back: false,
   backTo: '/',
   backLabel: '← Inici',
@@ -23,8 +24,12 @@ const { isLoggedIn, logOut } = useSessionMenuViewModel()
           <Menu :size="20" />
         </summary>
         <div class="menu-list">
+          <!-- US-12: above «Sol·licituds enviades», as in the mockup US-12-acces-menu. -->
+          <router-link :to="{ name: 'account-details' }" class="menu-item">Dades del compte</router-link>
           <!-- US-15: Inici → menú → «Sol·licituds enviades» (PO decision: no card in Inici). -->
           <router-link :to="{ name: 'money-requests' }" class="menu-item">Sol·licituds enviades</router-link>
+          <!-- US-16: just under «Sol·licituds enviades»; Inici keeps its 4 buttons. -->
+          <router-link :to="{ name: 'received-money-requests' }" class="menu-item">Sol·licituds rebudes</router-link>
           <button type="button" class="menu-item" @click="logOut">Tancar sessió</button>
         </div>
       </details>

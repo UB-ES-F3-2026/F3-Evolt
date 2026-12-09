@@ -109,6 +109,14 @@ class MovementRepository:
         self._seed.movements.append(movement)
         return movement
 
+    def set_manual_category(self, movement: Movement, category: str) -> None:
+        """Desa la categoria triada a mà d'un moviment (T33.2, §18.3).
+
+        `movement` és l'objecte viu que torna `get_by_account`. Quins moviments poden
+        tenir categoria ho comprova el servei abans.
+        """
+        movement.manual_category = category
+
     def remove(self, movement: Movement) -> None:
         """Treu un moviment acabat de crear, per desfer una operació que ha fallat (T18.1).
 

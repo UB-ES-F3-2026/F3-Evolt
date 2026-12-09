@@ -2,9 +2,18 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from '@/models/errorMessages'
 import type { Pot, Withdrawal } from '@/models/pot'
+import type { XpEntry } from '@/models/xp'
 import { useWithdrawViewModel, type WithdrawDependencies } from './useWithdrawViewModel'
 
 const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const withdrawalXp: XpEntry = {
+  id: 'xp-10',
+  amount: 10,
+  type: 'loss',
+  reason: 'withdrawal',
+  concept: 'Retirada de Vacances',
+  date: '2026-11-03T10:00:00+01:00',
+}
 const done: Withdrawal = {
   balance: 382521,
   pot: { ...vacances, balance: 12000 },
@@ -15,7 +24,9 @@ const done: Withdrawal = {
     date: '2026-11-03T10:00:00+01:00',
     type: 'income',
     icon: 'savings',
+    category: null,
   },
+  xp: { changes: [withdrawalXp], total: 120 },
 }
 
 function setUp(overrides: Partial<WithdrawDependencies> = {}) {
@@ -24,6 +35,7 @@ function setUp(overrides: Partial<WithdrawDependencies> = {}) {
     withdraw: vi.fn((_potId: string, _cents: number) => Promise.resolve(done)),
     goToPot: vi.fn(() => Promise.resolve()),
     pause: vi.fn(() => Promise.resolve()),
+    showXpNotices: vi.fn((_changes: XpEntry[]) => undefined),
     ...overrides,
   }
   return { viewModel: useWithdrawViewModel('pot-01', dependencies), dependencies }
@@ -102,6 +114,45 @@ describe('useWithdrawViewModel', () => {
     expect(viewModel.pot.value?.balance).toBe(12000)
     expect(dependencies.pause).toHaveBeenCalledWith(1500)
     expect(dependencies.goToPot).toHaveBeenCalledOnce()
+  })
+
+  it('XPP-05: shows the red «−10 XP» notice of the answer once it is back on the pot', async () => {
+    const calls: string[] = []
+    const { viewModel, dependencies } = setUp({
+      goToPot: vi.fn(() => Promise.resolve(calls.push('goToPot'))),
+      showXpNotices: vi.fn(() => void calls.push('showXpNotices')),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).toHaveBeenCalledWith([withdrawalXp])
+    expect(calls).toEqual(['goToPot', 'showXpNotices'])
+  })
+
+  it('XPP-05: shows an empty list of notices when the withdrawal takes back no XP', async () => {
+    const { viewModel, dependencies } = setUp({
+      withdraw: vi.fn(() => Promise.resolve({ ...done, xp: { changes: [], total: 120 } })),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).toHaveBeenCalledWith([])
+  })
+
+  it('XPP-05: shows no notice when the withdrawal fails', async () => {
+    const { viewModel, dependencies } = setUp({
+      withdraw: vi.fn(() => Promise.reject({ code: 'INTERNAL_ERROR', message: 'x' })),
+    })
+    await viewModel.load()
+    await type(viewModel.amount, '30')
+
+    await viewModel.submit()
+
+    expect(dependencies.showXpNotices).not.toHaveBeenCalled()
   })
 
   it.each(['INTERNAL_ERROR', 'NETWORK_ERROR', 'INSUFFICIENT_POT_BALANCE'] as const)(

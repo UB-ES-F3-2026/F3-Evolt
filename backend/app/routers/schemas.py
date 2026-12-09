@@ -10,7 +10,8 @@ from app.models import Movement
 
 
 class MovementResponse(BaseModel):
-    """Objecte `Movement` del contracte (§3): sense els camps interns (`kind`, `seq`, `account_id`)."""
+    """Objecte `Movement` del contracte (§3 i §18.2): sense els camps interns (`kind`, `seq`,
+    `account_id`, `manual_category`)."""
 
     id: str
     amount: int
@@ -21,6 +22,8 @@ class MovementResponse(BaseModel):
     counterparty: str | None
     status: str
     reference: str
+    # Sense valor per defecte: la clau surt sempre, també amb `null` (§18.2).
+    category: str | None
 
     @classmethod
     def from_movement(cls, movement: Movement) -> "MovementResponse":
@@ -35,4 +38,5 @@ class MovementResponse(BaseModel):
             counterparty=movement.counterparty,
             status=movement.status,
             reference=movement.reference,
+            category=movement.category,
         )

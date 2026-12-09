@@ -61,6 +61,8 @@ function makeRouter(): Router {
         }),
       },
       { path: '/pagaments', name: 'payments', component: nothing },
+      // Test-only record: «Confirmar» links back to «Enviar» (US-28).
+      { path: '/pagaments/enviar', name: 'send-payment', component: nothing },
       { path: '/recarregar', name: 'topup', component: nothing },
       { path: '/guardioles', name: 'pots', component: nothing },
       { path: '/divises', name: 'currencies', component: nothing },
@@ -212,5 +214,54 @@ describe('T14.4 — cada text literal ha de quedar fixat per un test (D6, US-14)
     expect(view.find('.summary').exists()).toBe(false)
     expect(view.find('button.button').exists()).toBe(false)
     expect(mockBalance()).toBe(379521)
+  })
+})
+
+describe('US-28 — the back link of «Confirmar» (mockups US-28-confirmar-subcompte / US-28-exit)', () => {
+  it('with a recipient it reads «← Enviar» and returns to «Enviar» with the same recipient', async () => {
+    const router = makeRouter()
+    await router.push(confirmUrl)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    expect(back.text()).toBe('← Enviar')
+    expect(back.attributes('href')).toBe('/pagaments/enviar?to=usr-02')
+  })
+
+  it('without a recipient it reads «← Destinataris» and points at the recipients list', async () => {
+    const router = makeRouter()
+    await router.push('/pagaments/confirmar?amount=2000')
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    expect(back.text()).toBe('← Destinataris')
+    expect(back.attributes('href')).toBe('/pagaments')
+  })
+
+  it('a recipient with &, # and a space is encoded by vue-router and the link resolves back to «Enviar» with the same value', async () => {
+    const to = 'usr-0&1#2 3'
+    const router = makeRouter()
+    await router.push(`/pagaments/confirmar?to=${encodeURIComponent(to)}&amount=${AMOUNT_CENTS}`)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    const href = back.attributes('href') ?? ''
+    expect(back.text()).toBe('← Enviar')
+    // The literal vue-router writes for this location (pinned, not guessed).
+    expect(href).toBe('/pagaments/enviar?to=usr-0%261%232+3')
+    // No bare separator, fragment marker or raw space left in the value.
+    expect(href).not.toContain('&')
+    expect(href).not.toContain('#')
+    expect(href).not.toContain(' ')
+    // Following the link lands on «Enviar» with the original, decoded value.
+    await router.push(href)
+    expect(router.currentRoute.value.name).toBe('send-payment')
+    expect(router.currentRoute.value.query.to).toBe(to)
   })
 })

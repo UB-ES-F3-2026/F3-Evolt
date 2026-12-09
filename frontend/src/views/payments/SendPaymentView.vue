@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
@@ -24,10 +24,22 @@ const {
   hasCurrencySelector,
   currencyBalanceText,
   decimals,
+  isQuoting,
+  canRetryQuote,
+  retryQuote,
   load,
   pressKey,
   continueToConfirm,
 } = useSendPaymentViewModel(() => props.to)
+
+// The amount card takes the focus after a retry click, so the person keeps their place instead
+// of being thrown back to the top (the button they pressed is replaced by the quote status).
+const amountCard = ref<HTMLElement | null>(null)
+
+function onQuoteRetry(): void {
+  retryQuote()
+  amountCard.value?.focus()
+}
 
 // The keypad of the mockup (US-14-import-teclat): digits, the decimal comma and backspace.
 // A currency without decimals (the yen, US-28 criteri 2) has no comma to type.
@@ -74,11 +86,17 @@ watch(
         balance-separator="·"
       />
 
-      <section class="card amount-card">
+      <section ref="amountCard" class="card amount-card" tabindex="-1">
         <h2 class="label">Import</h2>
         <p class="amount" aria-live="polite">{{ amountText }}</p>
         <p v-if="currencyBalanceText" class="balance">Saldo en {{ currency }}: {{ currencyBalanceText }}</p>
         <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>
+        <!-- The quote is the server's answer (§21.2): while it is in flight «Continuar» is
+             disabled, so the screen says so; if it could not be asked, offer to retry. -->
+        <LoadingIndicator v-if="isQuoting" inline label="Calculant el canvi…" />
+        <button v-else-if="canRetryQuote" type="button" class="retry-quote" @click="onQuoteRetry">
+          Reintentar
+        </button>
       </section>
 
       <div class="keypad">
@@ -101,6 +119,7 @@ watch(
         class="concept"
         type="text"
         autocomplete="off"
+        placeholder="Opcional"
         :maxlength="maxConceptLength"
       />
 
@@ -146,6 +165,19 @@ watch(
   margin: 0.5rem 0 0;
   font-weight: 600;
   color: var(--color-error);
+}
+
+/* The retry of a quote the server could not give (US-28 criteri 5): a plain link-like button. */
+.retry-quote {
+  align-self: flex-start;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 /* The grey balance of the selected currency (US-28 criteri 2). */
