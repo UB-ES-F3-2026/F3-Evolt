@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { mockHome, mockMovements } from './index'
-import { mockContribute, mockCreatePot, mockPotMovements, mockPots, mockTotalSaved, mockWithdraw } from './pots'
+import { madridDayKey, madridDaysAgoAt } from './madridTime'
+import {
+  mockContribute,
+  mockCreatePot,
+  mockGetAutoContribution,
+  mockPotMovements,
+  mockPots,
+  mockScheduleAutoContribution,
+  mockTotalSaved,
+  mockWithdraw,
+} from './pots'
 
 // The mock keeps its state for the whole file, like `npm run dev` keeps it until a reload.
 // The tests that create pots are therefore written in order.
@@ -57,7 +67,7 @@ describe('mockCreatePot (docs/api.md §9.3)', () => {
     const { pot, xp } = mockCreatePot({ name: '  Viatge  ', target: 30000 })
 
     // The demo user already has pots, so there is no «Primera guardiola» XP (§20.4).
-    expect(xp).toEqual({ changes: [], total: 120 })
+    expect(xp).toEqual({ changes: [], total: 120, level: 2, levelUp: false })
     // The errors above did not use any id (P-15).
     expect(pot).toEqual({
       id: 'pot-04',
@@ -268,6 +278,187 @@ describe('mockWithdraw (docs/api.md §11.2)', () => {
     const result = mockWithdraw('pot-01', { amount: 1 })
 
     // 350 − 10 (Vacances) − 10 (Regal d'aniversari) = 330.
-    expect(result.xp).toEqual({ changes: [], total: 330 })
+    expect(result.xp).toEqual({ changes: [], total: 330, level: 3, levelUp: false })
   })
 })
+
+// Last in the file on purpose: this state is stateful like the rest of the mock. Scheduling
+// moves no money, so the assertions above would still hold, but the one-per-pot rule makes
+// the order of these tests themselves matter (the existing case comes before the 409 one).
+describe('mockGetAutoContribution / mockScheduleAutoContribution (docs/api.md §19, US-21)', () => {
+  /** Madrid calendar date of today + `ahead` days, as the mock reads "today" (never a fixed date). */
+  function madridDateAhead(ahead: number): string {
+    return madridDayKey(madridDaysAgoAt(new Date(), -ahead, '00:00'))
+  }
+
+  /** The `YYYY-MM-DD` of a contract date, without its time and offset. */
+  function calendarDayOf(contractDate: string): string {
+    return contractDate.slice(0, 10)
+  }
+
+  /** Calendar days from one `YYYY-MM-DD` key to another, ignoring time zones and offsets. */
+  function daysBetween(from: string, to: string): number {
+    const key = (value: string): number => {
+      const [year, month, day] = value.split('-').map(Number)
+      return Date.UTC(year, month - 1, day)
+    }
+    return Math.round((key(to) - key(from)) / 86_400_000)
+  }
+
+  /** ISO weekday of a `YYYY-MM-DD` key: Monday = 1 … Sunday = 7 (docs/api.md §19.1). */
+  function isoWeekdayOf(dayKey: string): number {
+    const [year, month, day] = dayKey.split('-').map(Number)
+    return ((new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7) + 1
+  }
+
+  /** Day of the month of a `YYYY-MM-DD` key, 1–31. */
+  function dayOfMonthOf(dayKey: string): number {
+    return Number(dayKey.slice(8, 10))
+  }
+
+  it('AUP-01: answers null while no contribution is scheduled', () => {
+    expect(mockGetAutoContribution('pot-01')).toEqual({ autoContribution: null })
+    expect(mockGetAutoContribution('pot-02')).toEqual({ autoContribution: null })
+  })
+
+  it('AUP-01: answers POT_NOT_FOUND for a pot that does not exist', () => {
+    expect(() => mockGetAutoContribution('pot-99')).toThrow(
+      expect.objectContaining({ code: 'POT_NOT_FOUND' }) as Error,
+    )
+  })
+
+  it.each([
+    ['pot-01', {}, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: '2500', frequency: 'monthly', day: 1 }, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: 2500.5, frequency: 'monthly', day: 1 }, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: 2500, frequency: 'monthly' }, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: 2500, frequency: 'yearly', day: 1 }, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: 2500, frequency: 'monthly', day: 29 }, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: 2500, frequency: 'monthly', day: 0 }, 'VALIDATION_ERROR'],
+    ['pot-01', { amount: 2500, frequency: 'weekly', day: 8 }, 'VALIDATION_ERROR'],
+    // The format is checked first: a bad body on an unknown pot is still a format error (§19.3).
+    ['pot-99', { amount: 2500, frequency: 'yearly', day: 1 }, 'VALIDATION_ERROR'],
+    // Then the pot, before the amount (§19.3 step 2 beats step 3).
+    ['pot-99', { amount: -5, frequency: 'monthly', day: 1 }, 'POT_NOT_FOUND'],
+    ['pot-01', { amount: 0, frequency: 'monthly', day: 1 }, 'INVALID_AMOUNT'],
+    ['pot-01', { amount: -500, frequency: 'weekly', day: 3 }, 'INVALID_AMOUNT'],
+  ])('AU-06…AU-09 (§19.3): rejects %s with %j as %s and schedules nothing', (potId, body, code) => {
+    expect(() => mockScheduleAutoContribution(potId, body)).toThrow(expect.objectContaining({ code }) as Error)
+    expect(mockGetAutoContribution('pot-01').autoContribution).toBeNull()
+  })
+
+  it('AUP-05, AUP-06: schedules a monthly plan on the first 1st after today, without moving money', () => {
+    const before = { home: mockHome(), pots: mockPots(), history: mockPotMovements('pot-01') }
+
+    const created = mockScheduleAutoContribution('pot-01', { amount: 2500, frequency: 'monthly', day: 1 })
+
+    expect(created).toMatchObject({
+      potId: 'pot-01',
+      amount: 2500,
+      frequency: 'monthly',
+      day: 1,
+      status: 'active',
+      pausedReason: null,
+    })
+    // 00:00 Madrid with the offset of that day, as §1 writes dates.
+    const nextDate = created.nextDate ?? ''
+    expect(nextDate).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\+0[12]:00$/)
+    const nextDay = calendarDayOf(nextDate)
+    expect(dayOfMonthOf(nextDay)).toBe(1)
+    // Strictly after today, and the FIRST such day: the one before it is not the 1st.
+    const ahead = daysBetween(madridDateAhead(0), nextDay)
+    expect(ahead).toBeGreaterThan(0)
+    expect(ahead).toBeLessThanOrEqual(31)
+    expect(dayOfMonthOf(madridDateAhead(ahead - 1))).not.toBe(1)
+    // A schedule is only a plan: no balance, no pot and no movement change (PO 29/11).
+    expect(mockHome()).toEqual(before.home)
+    expect(mockPots()).toEqual(before.pots)
+    expect(mockPotMovements('pot-01')).toEqual(before.history)
+  })
+
+  it('AUP-06: when the chosen day is today, the first contribution is next month', () => {
+    // The chosen day is today's day of month (capped at 28): it equals today, so the rule
+    // must skip to the next month and never return today.
+    const chosenDay = Math.min(dayOfMonthOf(madridDateAhead(0)), 28)
+
+    const created = mockScheduleAutoContribution('pot-04', { amount: 500, frequency: 'monthly', day: chosenDay })
+
+    const nextDay = calendarDayOf(created.nextDate ?? '')
+    // Strictly after today: the same day of the month, at least one whole month later.
+    const ahead = daysBetween(madridDateAhead(0), nextDay)
+    expect(dayOfMonthOf(nextDay)).toBe(chosenDay)
+    expect(ahead).toBeGreaterThanOrEqual(28)
+    expect(ahead).toBeLessThanOrEqual(31)
+  })
+
+  it('AUP-01, AUP-05: the GET answers the contribution that was scheduled', () => {
+    const stored = mockGetAutoContribution('pot-01').autoContribution
+
+    expect(stored).toMatchObject({ potId: 'pot-01', amount: 2500, frequency: 'monthly', day: 1 })
+  })
+
+  it('AU-04: schedules a weekly plan on the first such weekday after today', () => {
+    // Anchor to the contract's known date: 25/11/2026 is a Wednesday (§19), so a systematic
+    // weekday bug cannot pass just because the helper mirrors the mock's own formula.
+    expect(isoWeekdayOf('2026-11-25')).toBe(3)
+
+    // Derived from the clock, never a fixed date: the rule always reads today.
+    const weekday = isoWeekdayOf(madridDateAhead(3))
+
+    const created = mockScheduleAutoContribution('pot-02', { amount: 1000, frequency: 'weekly', day: weekday })
+
+    const nextDate = created.nextDate ?? ''
+    const nextDay = calendarDayOf(nextDate)
+    expect(isoWeekdayOf(nextDay)).toBe(weekday)
+    // The asked weekday three days from today is the first one after today.
+    expect(nextDay).toBe(madridDateAhead(3))
+    const ahead = daysBetween(madridDateAhead(0), nextDay)
+    expect(ahead).toBeGreaterThan(0)
+    expect(ahead).toBeLessThanOrEqual(7)
+  })
+
+  it('AUP-05: a second contribution on the same pot is AUTO_CONTRIBUTION_EXISTS and changes nothing', () => {
+    mockScheduleAutoContribution('pot-03', { amount: 1000, frequency: 'monthly', day: 15 })
+    const before = mockGetAutoContribution('pot-03')
+
+    // §19.3: step 3 beats step 4 — a rejected amount is INVALID_AMOUNT even with a plan stored.
+    expect(() => mockScheduleAutoContribution('pot-03', { amount: 0, frequency: 'monthly', day: 10 })).toThrow(
+      expect.objectContaining({ code: 'INVALID_AMOUNT' }) as Error,
+    )
+
+    expect(() => mockScheduleAutoContribution('pot-03', { amount: 2000, frequency: 'monthly', day: 10 })).toThrow(
+      expect.objectContaining({ code: 'AUTO_CONTRIBUTION_EXISTS' }) as Error,
+    )
+    expect(mockGetAutoContribution('pot-03')).toEqual(before)
+  })
+})
+
+// Same copy discipline as the pots: by this point every seed pot holds a plan, so the test
+// schedules on a fresh pot and mutates what GET and POST answer — the stored plan must not move.
+describe('auto-contribution copies (docs/api.md §19, US-21)', () => {
+  it('returns copies, so a caller cannot change the stored plan', () => {
+    const { pot } = mockCreatePot({ name: 'Còpia' })
+    const created = mockScheduleAutoContribution(pot.id, { amount: 700, frequency: 'monthly', day: 5 })
+    const got = mockGetAutoContribution(pot.id).autoContribution
+
+    created.amount = 0
+    created.day = 31
+    if (got) {
+      got.amount = 0
+      got.day = 0
+    }
+
+    expect(mockGetAutoContribution(pot.id)).toEqual({
+      autoContribution: {
+        potId: pot.id,
+        amount: 700,
+        frequency: 'monthly',
+        day: 5,
+        status: 'active',
+        pausedReason: null,
+        nextDate: created.nextDate,
+      },
+    })
+  })
+})
+

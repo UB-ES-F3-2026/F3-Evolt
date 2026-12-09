@@ -63,6 +63,13 @@ class MovementRepository:
         """
         return len(self._filtered(account_id, filters))
 
+    def list_matching(self, account_id: int, filters: MovementFilters) -> list[Movement]:
+        """Tots els moviments d'un compte que compleixen els filtres, sense paginar (T34.1).
+
+        L'anàlisi (§18.5) els suma tots: l'ordre no hi importa.
+        """
+        return self._filtered(account_id, filters)
+
     def add(
         self,
         *,

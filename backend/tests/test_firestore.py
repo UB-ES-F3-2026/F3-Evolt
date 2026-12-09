@@ -17,7 +17,7 @@ import os
 import threading
 import uuid
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -37,9 +37,20 @@ from app.data.seed import (  # noqa: E402
     build_seed,
 )
 from app.main import create_app  # noqa: E402
-from app.models import KIND_TOPUP, TYPE_INCOME, MovementFilters, OutboxMessage  # noqa: E402
+from app.models import (  # noqa: E402
+    AUTO_ACTIVE,
+    FREQUENCY_MONTHLY,
+    KIND_TOPUP,
+    TYPE_EXPENSE,
+    TYPE_INCOME,
+    AutoContribution,
+    Movement,
+    MovementFilters,
+    OutboxMessage,
+)
 from app.repositories import (  # noqa: E402
     AccountRepository,
+    AutoContributionRepository,
     MovementRepository,
     OutboxRepository,
     PotRepository,
@@ -50,6 +61,7 @@ from app.repositories import (  # noqa: E402
 from app.repositories.atomic import FirestoreAtomic  # noqa: E402
 from app.repositories.firestore import (  # noqa: E402
     FirestoreAccountRepository,
+    FirestoreAutoContributionRepository,
     FirestoreMovementReportRepository,
     FirestoreMovementRepository,
     FirestoreOutboxRepository,
@@ -61,6 +73,9 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreVerificationCodeRepository,
     FirestoreXpRepository,
 )
+from app.services import auto_contribution_service  # noqa: E402
+from app.services.analysis_service import analyse_month  # noqa: E402
+from app.services.auto_schedule import paused_for_goal  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
@@ -144,6 +159,23 @@ def test_movements_match_memory_with_filters(db, seed) -> None:
     assert movements.sum_topups_on_day(DEMO_USER_ID, NOW.date()) == memory.sum_topups_on_day(DEMO_USER_ID, NOW.date())
 
 
+def test_analysis_matches_memory(db, seed) -> None:
+    # T34.1 (§18.5): la lectura sense paginar i l'anàlisi de cada mes, igual que a la memòria.
+    accounts, movements = FirestoreAccountRepository(db), FirestoreMovementRepository(db)
+    memory_accounts, memory = AccountRepository(seed), MovementRepository(seed)
+    expenses = MovementFilters(date_from=date(2026, 10, 1), date_to=date(2026, 11, 30), type=TYPE_EXPENSE)
+
+    read = sorted(movements.list_matching(DEMO_USER_ID, expenses), key=Movement.sort_key)
+    assert read == sorted(memory.list_matching(DEMO_USER_ID, expenses), key=Movement.sort_key)
+    assert len(read) == 20
+    for user_id in (DEMO_USER_ID, EMPTY_USER_ID):
+        for month in (None, "2026-10", "2026-09", "2026-06"):
+            assert analyse_month(user_id, month, accounts, movements, now=NOW) == analyse_month(
+                user_id, month, memory_accounts, memory, now=NOW
+            )
+    assert analyse_month(DEMO_USER_ID, None, accounts, movements, now=NOW).total == 7940
+
+
 def test_pots_and_history_match_memory(db, seed) -> None:
     pots, memory = FirestorePotRepository(db), PotRepository(seed)
 
@@ -170,6 +202,29 @@ def test_documents_from_before_the_xp_are_read_with_the_defaults(db) -> None:
 
     assert FirestorePotRepository(db).get_by_user(DEMO_USER_ID, "pot-03").goal_xp_awarded is False
     assert FirestoreXpRepository(db).list_by_user(DEMO_USER_ID)[0].reversed is False
+
+
+def test_nv17_a_user_from_before_the_levels_gets_the_level_of_their_xp(db) -> None:
+    # NV-17 (§20.13): sense `level` i amb 300 XP, el nivell 3. Una entrada sense
+    # `notified` ni `level_up` és com una de nova.
+    db.collection("users").document(str(EMPTY_USER_ID)).update({"level": firestore.DELETE_FIELD, "xp": 300})
+    db.collection("xp_entries").document("xp-08").update(
+        {"notified": firestore.DELETE_FIELD, "level_up": firestore.DELETE_FIELD}
+    )
+
+    entry = FirestoreXpRepository(db).list_by_user(DEMO_USER_ID)[0]
+    assert FirestoreUserRepository(db).get(EMPTY_USER_ID).level == 3
+    assert (entry.notified, entry.level_up) == (False, False)
+
+
+def test_the_level_is_stored_with_the_xp(db, seed) -> None:
+    # T24.1: el nivell desat es llegeix igual que a la memòria i es pot canviar.
+    users = FirestoreUserRepository(db)
+
+    users.set_level(DEMO_USER_ID, 3)
+
+    assert UserRepository(seed).get(DEMO_USER_ID).level == 2
+    assert users.get(DEMO_USER_ID).level == 3
 
 
 @pytest.mark.parametrize("pot_id", ["pot-99", "a/b", "..", "__x__", "", "x" * 1501, "é" * 751])
@@ -399,6 +454,20 @@ def test_data_survives_a_restart(project) -> None:
     assert response.json()["balance"] == balance
 
 
+def test_xp21_the_xp_survive_a_restart(project) -> None:
+    # XP-21: després de reiniciar el backend, els XP i el nivell continuen al servidor.
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        client.post("/api/pots/pot-01/contributions", json={"amount": 3000}, headers=headers)
+
+    with TestClient(create_app()) as client:
+        status = client.get("/api/xp", headers=headers).json()
+        history = client.get("/api/xp/history", headers=headers).json()["items"]
+
+    assert (status["total"], status["level"]) == (130, 2)
+    assert history[0]["concept"] == "Aportació a Vacances"
+
+
 def test_dev_reset_writes_the_seed_again(app_client) -> None:
     headers = _login(app_client)
     seed_balance = app_client.get("/api/home", headers=headers).json()["balance"]
@@ -593,3 +662,48 @@ def test_simultaneous_deletions_of_a_subaccount_only_one_wins(app_client) -> Non
 
     assert sorted(codes) == [200, 404, 404, 404]
     assert [item["id"] for item in app_client.get("/api/subaccounts", headers=headers).json()["items"]] == ["main"]
+
+
+# --- Aportació automàtica (T21.2, §19.11) ----------------------------------------------
+
+
+def test_auto_contributions_match_memory(db, seed) -> None:
+    # §19.11: un document per guardiola, amb l'id de la guardiola; es desa i es llegeix igual.
+    autos, memory = FirestoreAutoContributionRepository(db), AutoContributionRepository(seed)
+    auto = AutoContribution(
+        pot_id="pot-01",
+        user_id=DEMO_USER_ID,
+        amount=2500,
+        frequency=FREQUENCY_MONTHLY,
+        day=1,
+        status=AUTO_ACTIVE,
+        paused_reason=None,
+        next_date=datetime(2026, 12, 1, tzinfo=MADRID_TZ),
+    )
+
+    for repository in (autos, memory):
+        repository.add(auto)
+        repository.save(paused_for_goal(auto))
+
+    assert autos.get("pot-01") == memory.get("pot-01") == paused_for_goal(auto)
+    assert autos.list_by_user(DEMO_USER_ID) == memory.list_by_user(DEMO_USER_ID)
+    assert (autos.get("pot-99"), autos.get("a/b"), autos.list_by_user(EMPTY_USER_ID)) == (None, None, [])
+
+
+def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkeypatch) -> None:
+    # §19.6 i §19.11: programar a T1 i, a la primera petició de l'1/12, fer-la una sola vegada.
+    clock = {"now": datetime(2026, 11, 25, 10, 0, 0, tzinfo=MADRID_TZ)}
+    monkeypatch.setattr(auto_contribution_service, "now_madrid", lambda: clock["now"])
+    headers = _login(app_client)
+    scheduled = app_client.post(
+        "/api/pots/pot-01/auto-contribution", json={"amount": 2500, "frequency": "monthly", "day": 1}, headers=headers
+    )
+    clock["now"] = datetime(2026, 12, 1, 0, 0, 0, tzinfo=MADRID_TZ)
+
+    pots = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    again = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    auto = app_client.get("/api/pots/pot-01/auto-contribution", headers=headers).json()["autoContribution"]
+
+    assert scheduled.status_code == 201
+    assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
+    assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"

@@ -23,7 +23,9 @@ from app.middleware import SimulationMiddleware, load_simulation_settings
 from app.repositories.atomic import MemoryAtomic
 from app.routers import (
     account,
+    analysis,
     auth,
+    auto_contribution,
     dev,
     exchanges,
     health,
@@ -36,6 +38,7 @@ from app.routers import (
     topups,
     transfers,
     users,
+    xp,
 )
 from app.services.errors import (
     ERROR_MESSAGES,
@@ -213,6 +216,9 @@ def create_app() -> FastAPI:
     app.include_router(exchanges.router, prefix="/api")
     app.include_router(transfers.router, prefix="/api")
     app.include_router(account.router, prefix="/api")
+    app.include_router(analysis.router, prefix="/api")
+    app.include_router(auto_contribution.router, prefix="/api")
+    app.include_router(xp.router, prefix="/api")
     # Eines de desenvolupament: fora quan ENABLE_DEV_ROUTES=false (desplegament).
     if app_settings.dev_routes_enabled:
         app.include_router(dev.router, prefix="/api")

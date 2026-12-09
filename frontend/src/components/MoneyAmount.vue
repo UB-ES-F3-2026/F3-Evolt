@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HiddenAmount from '@/components/HiddenAmount.vue'
 import { computed } from 'vue'
 import { formatCents, formatSignedCents, type AmountSign } from '@/models/money'
 
@@ -18,7 +19,7 @@ const text = computed(() => (props.sign ? formatSignedCents(props.cents, props.s
 </script>
 
 <template>
-  <span v-if="hidden" class="money" role="img" aria-label="Import ocult">••••</span>
+  <HiddenAmount v-if="hidden" class="money" />
   <span v-else class="money">{{ text }}</span>
 </template>
 

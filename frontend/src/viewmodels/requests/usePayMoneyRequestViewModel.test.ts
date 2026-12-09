@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { makeHome } from '@/mocks/fixtures'
 import type { Home } from '@/models/home'
 import type { PaidMoneyRequest, ReceivedMoneyRequest } from '@/models/moneyRequest'
 import type { Movement } from '@/models/movement'
@@ -15,7 +16,7 @@ const alicia: ReceivedMoneyRequest = {
   createdAt: '2026-11-23T19:30:00+01:00',
   expiresAt: '2026-11-30T00:00:00+01:00',
 }
-const home = (balance: number): Home => ({ balance, totalSaved: 0, lastMovements: [] })
+const home = (balance: number): Home => makeHome({ balance })
 const limit = (remainingToday: number): TransferLimit => ({ dailyLimit: 100000, remainingToday })
 const movement = { id: 'mov-31', amount: 2500, concept: 'El sopar de divendres', type: 'expense' } as Movement
 const paid: PaidMoneyRequest = { balance: 377021, movement, request: { ...alicia, status: 'paid' } }

@@ -12,7 +12,13 @@ test('SRP-01 to SRP-03: the menu opens the received requests, newest first, each
   await logIn(page)
 
   // SRP-01: just under «Sol·licituds enviades», and «Inici» keeps its 4 buttons.
-  const buttons = page.getByRole('main').locator('section').first().getByRole('link')
+  // The US-24 level row is also a link in this same card, but SRP-01 is only about
+  // the 4 action buttons (its proof lives in NVP-05), so we filter by name.
+  const buttons = page
+    .getByRole('main')
+    .locator('section')
+    .first()
+    .getByRole('link', { name: /^(Afegir diners|Enviar diners|Guardioles|Divises)$/ })
   await expect(buttons).toHaveText(['Afegir diners', 'Enviar diners', 'Guardioles', 'Divises'])
   await page.getByLabel('Menú').click()
   const entries = await page.getByRole('link', { name: /^Sol·licituds/ }).allTextContents()

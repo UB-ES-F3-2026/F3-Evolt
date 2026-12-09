@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
-import type { Home } from '@/models/home'
+import { makeHome } from '@/mocks/fixtures'
 import type { Transfer, TransferQuote, TransferQuoteJson } from '@/models/transfer'
 import type { UserSummary } from '@/models/user'
 import {
@@ -11,7 +11,7 @@ import {
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
 const izan: UserSummary = { id: 'usr-05', name: 'Izan', username: 'izanfarreny47' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home = makeHome({ balance: 379521, totalSaved: 30000 })
 const sent: Transfer = {
   balance: 377521,
   recipient: usuariNou,

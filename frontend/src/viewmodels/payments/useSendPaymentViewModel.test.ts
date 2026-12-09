@@ -2,14 +2,14 @@ import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { totalInEurosMinor, type Subaccount, type SubaccountList } from '@/models/currency'
 import { messageForCode } from '@/models/errorMessages'
-import type { Home } from '@/models/home'
+import { makeHome } from '@/mocks/fixtures'
 import type { TransferLimit, TransferQuote } from '@/models/transfer'
 import { usdQuote } from '@/models/transferQuote.fixture'
 import type { UserSummary } from '@/models/user'
 import { useSendPaymentViewModel, type PaymentDraft, type SendPaymentDependencies } from './useSendPaymentViewModel'
 
 const usuariNou: UserSummary = { id: 'usr-02', name: 'Usuari nou', username: 'buit' }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home = makeHome({ balance: 379521, totalSaved: 30000 })
 const fullLimit: TransferLimit = { dailyLimit: 100000, remainingToday: 100000 }
 
 const USD_SUBACCOUNT: Subaccount = { id: 'sub-01', code: 'USD', balance: 10961 }

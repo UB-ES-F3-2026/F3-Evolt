@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isApiError } from './apiError'
 import { messageForCode, toUserMessage } from './errorMessages'
+import type { ApiErrorCode } from './apiError'
 
 describe('toUserMessage', () => {
   it('gives each contract code its own text', () => {
@@ -34,6 +35,13 @@ describe('toUserMessage', () => {
     ['CURRENCY_NOT_SUPPORTED', 'Aquesta divisa no és a la llista de divises disponibles.'],
   ])('gives the currency code %s the text of US-25', (code, text) => {
     expect(toUserMessage({ code, message: 'x' })).toBe(text)
+  })
+
+  it.each<[ApiErrorCode, string]>([
+    ['AUTO_CONTRIBUTION_EXISTS', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+    ['AUTO_CONTRIBUTION_NOT_FOUND', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+  ])('gives the auto contribution code %s the generic text of docs/api.md §19', (code, text) => {
+    expect(messageForCode(code)).toBe(text)
   })
 
   it('gives INSUFFICIENT_BALANCE the one text of P85, for every screen', () => {

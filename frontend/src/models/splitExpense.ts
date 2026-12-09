@@ -16,6 +16,13 @@ export const MAX_SPLIT_PARTICIPANTS = 9
 export const SPLIT_EXPENSE_STATUSES = ['pending', 'completed', 'closed'] as const
 export type SplitExpenseStatus = (typeof SPLIT_EXPENSE_STATUSES)[number]
 
+/** The label of a split expense (US-31, §17.7): yellow, green or grey. */
+export const SPLIT_EXPENSE_STATUS_LABELS: Record<SplitExpenseStatus, string> = {
+  pending: 'Pendent',
+  completed: 'Completada',
+  closed: 'Tancada',
+}
+
 export interface SplitPart {
   requestId: string
   to: UserSummary
@@ -54,6 +61,11 @@ export interface SplitExpenseJson {
   paidCount: number
   pendingAmount: number
   parts: SplitPartJson[]
+}
+
+/** GET /api/split-expenses (§17.3). */
+export interface SplitExpensesJson {
+  items: SplitExpenseJson[]
 }
 
 /** POST /api/split-expenses body (§17.2). Amounts in cents. */
@@ -104,4 +116,14 @@ export function fromApiSplitExpense(json: SplitExpenseJson): SplitExpense {
       status: toPartStatus(part.status),
     })),
   }
+}
+
+/** A missing list reads as no split expense at all. */
+export function fromApiSplitExpenses(json: SplitExpensesJson | null | undefined): SplitExpense[] {
+  return (json?.items ?? []).map(fromApiSplitExpense)
+}
+
+/** «Tornar a enviar» is only on a part that was rejected or expired (US-31, criterion 4). */
+export function canResend(part: SplitPart): boolean {
+  return part.status === 'rejected' || part.status === 'expired'
 }

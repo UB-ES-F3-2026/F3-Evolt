@@ -63,6 +63,8 @@ SHARES_DO_NOT_MATCH = "SHARES_DO_NOT_MATCH"
 SPLIT_NOT_FOUND = "SPLIT_NOT_FOUND"
 PART_NOT_FOUND = "PART_NOT_FOUND"
 PART_NOT_RESENDABLE = "PART_NOT_RESENDABLE"
+# Aportació automàtica (docs/api.md §5 i §19.9).
+AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -110,6 +112,7 @@ ERROR_STATUS: dict[str, int] = {
     SPLIT_NOT_FOUND: 404,
     PART_NOT_FOUND: 404,
     PART_NOT_RESENDABLE: 422,
+    AUTO_CONTRIBUTION_EXISTS: 409,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -170,6 +173,7 @@ ERROR_MESSAGES: dict[str, str] = {
     SPLIT_NOT_FOUND: "No hem trobat aquesta despesa dividida.",
     PART_NOT_FOUND: "Aquest usuari no forma part de la despesa.",
     PART_NOT_RESENDABLE: "Només es pot tornar a enviar una part rebutjada o caducada.",
+    AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
 }
 
 
