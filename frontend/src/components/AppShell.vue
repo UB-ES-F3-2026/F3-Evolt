@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Menu } from '@lucide/vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { useSessionMenuViewModel } from '@/viewmodels/useSessionMenuViewModel'
 
-withDefaults(defineProps<{ title: string; back?: boolean; backTo?: string; backLabel?: string }>(), {
+withDefaults(defineProps<{ title: string; back?: boolean; backTo?: RouteLocationRaw; backLabel?: string }>(), {
   back: false,
   backTo: '/',
   backLabel: '← Inici',

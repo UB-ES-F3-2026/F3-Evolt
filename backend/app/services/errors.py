@@ -53,6 +53,8 @@ AMOUNT_TOO_SMALL = "AMOUNT_TOO_SMALL"
 RECIPIENT_NOT_FOUND = "RECIPIENT_NOT_FOUND"
 SELF_TRANSFER = "SELF_TRANSFER"
 TRANSFER_LIMIT_EXCEEDED = "TRANSFER_LIMIT_EXCEEDED"
+# Pagaments en divisa (docs/api.md §5 i §21.9).
+INSUFFICIENT_SUBACCOUNT_BALANCE = "INSUFFICIENT_SUBACCOUNT_BALANCE"
 # Sol·licituds (docs/api.md §5 i §14.7).
 SELF_REQUEST = "SELF_REQUEST"
 INVALID_CONCEPT = "INVALID_CONCEPT"
@@ -105,6 +107,7 @@ ERROR_STATUS: dict[str, int] = {
     RECIPIENT_NOT_FOUND: 404,
     SELF_TRANSFER: 422,
     TRANSFER_LIMIT_EXCEEDED: 422,
+    INSUFFICIENT_SUBACCOUNT_BALANCE: 422,
     SELF_REQUEST: 422,
     INVALID_CONCEPT: 422,
     REQUEST_NOT_FOUND: 404,
@@ -165,6 +168,9 @@ ERROR_MESSAGES: dict[str, str] = {
     # Textos de la US-14 i de §13.5 i §13.8.
     SELF_TRANSFER: "No et pots enviar diners a tu mateix.",
     TRANSFER_LIMIT_EXCEEDED: "Has superat el límit diari d'enviament.",
+    # Text de la US-28 (criteri 4). El servei hi posa sempre la divisa del pagament
+    # («No tens prou saldo en USD.»); aquest és només el valor per defecte.
+    INSUFFICIENT_SUBACCOUNT_BALANCE: "No tens prou saldo en aquesta divisa.",
     SELF_REQUEST: "No et pots demanar diners a tu mateix.",
     INVALID_CONCEPT: "El concepte ha de tenir entre 1 i 140 caràcters.",
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",
