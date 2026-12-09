@@ -65,6 +65,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   SPLIT_NOT_FOUND: 'No hem trobat aquesta despesa dividida.',
   PART_NOT_FOUND: 'Aquest usuari no forma part de la despesa.',
   PART_NOT_RESENDABLE: 'Només es pot tornar a enviar una part rebutjada o caducada.',
+  // Editing the profile (US-36, docs/api.md §22.8).
+  INVALID_NAME: 'El nom no pot estar buit.',
+  SAME_IDENTIFIER: 'Aquest ja és el teu email o telèfon.',
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
