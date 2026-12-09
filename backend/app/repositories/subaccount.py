@@ -4,10 +4,10 @@ Llegeix i escriu les dades en memòria del SeedData. No decideix regles de
 negoci (una divisa per usuari, la llista tancada): això és feina del servei.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from app.data.seed import SeedData, subaccount_id, subaccount_movement_id
-from app.models import Subaccount, SubaccountMovement
+from app.models import KIND_OTHER, KIND_TRANSFER_OUT, MADRID_TZ, Subaccount, SubaccountMovement
 
 
 class SubaccountRepository:
@@ -96,8 +96,14 @@ class SubaccountRepository:
         date: datetime,
         type: str,
         commission: int | None = None,
+        counterparty: str | None = None,
+        kind: str = KIND_OTHER,
+        user_id: int | None = None,
+        eur_amount: int | None = None,
     ) -> SubaccountMovement:
-        """Crea i desa una entrada de l'historial, i la retorna (la fa servir el canvi, T27.1).
+        """Crea i desa una entrada de l'historial, i la retorna (canvi T27.1, pagament T28.2).
+
+        Els camps opcionals només els fa servir el pagament en divisa (§21.4).
 
         No toca el saldo del subcompte: el manté el servei. Tot o res: si la
         construcció falla (__post_init__), no es desa res i el comptador no avança.
@@ -112,6 +118,10 @@ class SubaccountRepository:
             type=type,
             seq=number,
             commission=commission,
+            counterparty=counterparty,
+            kind=kind,
+            user_id=user_id,
+            eur_amount=eur_amount,
         )
         self._seed.next_subaccount_movement_number = number + 1
         self._seed.subaccount_movements.append(entry)
@@ -125,3 +135,17 @@ class SubaccountRepository:
         self._seed.subaccount_movements.remove(entry)
         if entry.seq == self._seed.next_subaccount_movement_number - 1:
             self._seed.next_subaccount_movement_number = entry.seq
+
+    def sum_transfers_sent_on_day(self, user_id: int, day: date) -> int:
+        """Cèntims d'euro enviats des dels subcomptes d'un usuari en un dia de Madrid (T28.2, §21.5).
+
+        Suma l'`eur_amount` de les entrades `transfer_out` de l'usuari, també les
+        d'un subcompte ja eliminat. Com `MovementRepository.sum_transfers_sent_on_day`.
+        """
+        return sum(
+            entry.eur_amount or 0
+            for entry in self._seed.subaccount_movements
+            if entry.user_id == user_id
+            and entry.kind == KIND_TRANSFER_OUT
+            and entry.date.astimezone(MADRID_TZ).date() == day
+        )

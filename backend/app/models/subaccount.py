@@ -2,7 +2,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.models.currency import CURRENCIES, MAIN_CURRENCY
-from app.models.movement import TYPES, check_commission
+from app.models.movement import KIND_OTHER, KIND_TRANSFER_IN, KIND_TRANSFER_OUT, TYPES, check_commission
+
+# Els `kind` que pot tenir una entrada de l'historial d'un subcompte (§21.4).
+SUBACCOUNT_KINDS = frozenset({KIND_OTHER, KIND_TRANSFER_OUT, KIND_TRANSFER_IN})
 
 
 @dataclass
@@ -42,15 +45,23 @@ class SubaccountMovement:
     """Entrada de l'historial d'un subcompte en divisa (US-26, docs/api.md §12.6).
 
     Com l'historial de les guardioles (`PotMovement`, §9.8).
-    Camps de l'API: id, amount, concept, date, type, commission. `amount` és en la unitat
-    menor de la divisa del subcompte, i `type` és des del punt de vista del
-    subcompte: si hi entren diners, income.
+    Camps de l'API: id, amount, concept, date, type, counterparty, commission. `amount`
+    és en la unitat menor de la divisa del subcompte, i `type` és des del punt de vista
+    del subcompte: si hi entren diners, income. `counterparty` és el nom visible de
+    l'altra persona d'un pagament en divisa (§21.4, P153); als canvis, None.
     Camps interns (mai a les respostes):
       - subaccount_id: subcompte al qual pertany. En eliminar el subcompte,
         l'entrada es queda desada però ja no es pot consultar (§12.5).
       - seq: ordre de creació (creixent). Desempata quan dues dates coincideixen:
         va primer el de seq més gran (P4).
-    Les entrades les crea el canvi (T27.1); la T26.1 només les llegeix.
+      - kind: "transfer_out" i "transfer_in" als pagaments en divisa (T28.2),
+        "other" als canvis. Com al `Movement` (§13.9).
+      - user_id: propietari del subcompte, només als pagaments. El límit diari
+        (§21.5) suma els enviaments de l'usuari encara que després elimini el
+        subcompte.
+      - eur_amount: l'import en cèntims d'euro d'un pagament enviat (§21.1), el
+        que compta per al límit diari. None a la resta.
+    Les entrades les crea el canvi (T27.1) i el pagament en divisa (T28.2).
     `commission`: la comissió inclosa a l'`amount`, en la unitat menor de la divisa, a
     l'entrada del subcompte que és l'origen d'un canvi (§21.4, P154, T29.1); `None` a la resta.
     """
@@ -63,6 +74,10 @@ class SubaccountMovement:
     type: str
     seq: int
     commission: int | None = None
+    counterparty: str | None = None
+    kind: str = KIND_OTHER
+    user_id: int | None = None
+    eur_amount: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -73,6 +88,16 @@ class SubaccountMovement:
             raise ValueError("amount ha de ser > 0; el sentit el dona type")
         if self.type not in TYPES:
             raise ValueError(f"type no vàlid: {self.type!r}")
+        if self.kind not in SUBACCOUNT_KINDS:
+            raise ValueError(f"kind no vàlid: {self.kind!r}")
+        if self.counterparty is not None and (
+            not isinstance(self.counterparty, str) or not self.counterparty.strip()
+        ):
+            raise ValueError("counterparty ha de ser None o un text no buit")
+        if self.eur_amount is not None and (
+            not isinstance(self.eur_amount, int) or isinstance(self.eur_amount, bool) or self.eur_amount <= 0
+        ):
+            raise ValueError("eur_amount ha de ser None o un enter > 0 en cèntims d'euro")
         if self.date.tzinfo is None:
             raise ValueError("date ha de portar zona horària")
         if self.date.microsecond != 0:

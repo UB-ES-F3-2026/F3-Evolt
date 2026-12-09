@@ -68,7 +68,8 @@ class DeleteSubaccountResponse(BaseModel):
 
 
 class SubaccountMovementResponse(BaseModel):
-    """Entrada de l'historial (§12.6), sense els camps interns `subaccount_id` i `seq`."""
+    """Entrada de l'historial (§12.6 i §21.4), sense els camps interns (`subaccount_id`, `seq`,
+    `kind`, `user_id` i `eur_amount`)."""
 
     id: str
     amount: int
@@ -77,6 +78,7 @@ class SubaccountMovementResponse(BaseModel):
     type: str
     # §21.4 (P154, T29.1): la comissió de l'entrada d'origen d'un canvi, o `null`.
     commission: int | None
+    counterparty: str | None
 
     @classmethod
     def from_entry(cls, entry: SubaccountMovement) -> "SubaccountMovementResponse":
@@ -88,6 +90,7 @@ class SubaccountMovementResponse(BaseModel):
             date=entry.date.isoformat(),
             type=entry.type,
             commission=entry.commission,
+            counterparty=entry.counterparty,
         )
 
 

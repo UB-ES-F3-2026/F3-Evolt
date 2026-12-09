@@ -99,6 +99,29 @@ describe('SubaccountView (US-26)', () => {
     expect(view.find('[role="dialog"]').exists()).toBe(false)
   })
 
+  it('PDP-08: the history shows «−20,00 $» with «Izan» and «Entrades del concert»', async () => {
+    const id = usdId()
+    // Funded first: a sub-account never goes below 0.
+    mockRecordSubaccountMovement(id, { amount: 10961, concept: 'Canvi EUR → USD', date: '2026-11-24T10:00:00+01:00', type: 'income' })
+    mockRecordSubaccountMovement(id, {
+      amount: 2000,
+      concept: 'Entrades del concert',
+      date: '2026-11-25T10:00:00+01:00',
+      type: 'expense',
+      counterparty: 'Izan',
+    })
+    const { view } = await open(id)
+
+    expect(view.text()).toContain('Izan')
+    expect(view.text()).toContain('Entrades del concert')
+    expect(plain(view.text())).toContain('−20,00 $')
+    // §21.4: only the payment names a person, not the exchange that funded it.
+    expect(view.findAll('.counterparty')).toHaveLength(1)
+
+    // Back to 0,00 $, as an exchange to EUR would leave it, for ELP-05.
+    mockRecordSubaccountMovement(id, { amount: 8961, concept: 'Canvi USD → EUR', date: '2026-11-25T11:00:00+01:00', type: 'expense' })
+  })
+
   it('ELP-05: «Eliminar» shows the tick «Subcompte eliminat» and the USD is gone', async () => {
     const id = usdId()
     const { view } = await open(id)
