@@ -1,8 +1,9 @@
 """Límit mensual del client premium a Firestore (T29.1). Mateixos mètodes que `repositories/premium_usage.py`.
 
 Col·lecció `premium_usage`, un document per operació amb l'id `pusg-NN`, del
-comptador `next_premium_usage_number`. La suma del mes llegeix els documents de
-l'usuari i filtra la data aquí: així no cal cap índex compost (igualtat + rang).
+comptador `next_premium_usage_number`. La suma del mes filtra també per data dins
+de la consulta (igualtat + rang): sense-ho, cada canvi i cada resum llegirien tots
+els mesos de l'usuari. Cal l'índex compost de `firestore.indexes.json`.
 """
 
 from datetime import datetime
@@ -24,12 +25,11 @@ class FirestorePremiumUsageRepository:
         self._usage = client.collection(PREMIUM_USAGE)
 
     def total_since(self, user_id: int, since: datetime) -> int:
-        snapshots = _tx.query(self._usage.where(filter=FieldFilter("user_id", "==", user_id)))
-        return sum(
-            data["eur_amount"]
-            for data in (snapshot.to_dict() for snapshot in snapshots)
-            if _tx.to_madrid(data["date"]) >= since
+        # `since` és un instant, igual que el camp desat: el rang es resol a Firestore.
+        query = self._usage.where(filter=FieldFilter("user_id", "==", user_id)).where(
+            filter=FieldFilter("date", ">=", since)
         )
+        return sum(snapshot.to_dict()["eur_amount"] for snapshot in _tx.query(query))
 
     def add(self, *, user_id: int, eur_amount: int, date: datetime) -> PremiumUsage:
         # Es valida abans de gastar cap número del comptador, com a la memòria.

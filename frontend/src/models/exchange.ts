@@ -246,15 +246,25 @@ export function exchangePreview(
   }
 }
 
-/** The commission line of the summary: «Comissió: 1,50 €» or «Sense comissió». */
-export function formatCommissionLabel(commissionMinor: number, code: CurrencyCode): string {
-  if (commissionMinor === 0) return 'Sense comissió'
-  return `Comissió: ${formatMinor(commissionMinor, code)}`
-}
-
 /** A premium client whose exchange fits the monthly limit pays nothing (US-29, criteria 1-2). */
 export function isCommissionFree(commissionMinor: number, premium: PremiumQuote | null): boolean {
   return premium !== null && commissionMinor === 0
+}
+
+/**
+ * The commission line of the summary, both for the quote and for the commission
+ * actually charged: «Comissió: 1,50 €» or «Sense comissió».
+ *
+ * This is the only place that decides «Sense comissió» (US-29, PMP-04): it reads
+ * for the premium client whose exchange fits the monthly limit, and for nobody else.
+ */
+export function commissionLabel(
+  commissionMinor: number,
+  premium: PremiumQuote | null,
+  code: CurrencyCode,
+): string {
+  if (isCommissionFree(commissionMinor, premium)) return 'Sense comissió'
+  return `Comissió: ${formatMinor(commissionMinor, code)}`
 }
 
 /** The grey line under the commission of a premium client (US-29); null for a standard one. */

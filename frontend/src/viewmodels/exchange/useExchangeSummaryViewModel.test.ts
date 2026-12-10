@@ -369,4 +369,44 @@ describe('useExchangeSummaryViewModel', () => {
     await premium.confirm()
     expect(premium.chargedCommissionText.value).toBe('Sense comissió')
   })
+
+  it('US-29, criterion 8: the tick card keeps the free/over-limit verdict of what was charged', async () => {
+    const free = useExchangeSummaryViewModel(
+      fakeDependencies({
+        confirmExchange: vi.fn(() =>
+          Promise.resolve({
+            ...exchanged,
+            commission: 0,
+            premium: { monthlyLimit: 500000, remainingThisMonth: 490000, overLimit: 0 },
+          }),
+        ),
+      }),
+    )
+    await free.start()
+    await free.confirm()
+
+    expect(free.isChargedCommissionFree.value).toBe(true)
+    expect(free.chargedCommissionText.value).toBe('Sense comissió')
+    expect(free.chargedPremiumNote.value).toMatch(/^Et queden 4\.900,00\s€ sense comissió aquest mes$/)
+
+    const overLimit = useExchangeSummaryViewModel(
+      fakeDependencies({
+        draft: { srcCurrency: 'EUR', tgtCurrency: 'USD', amountMinor: 30000 },
+        confirmExchange: vi.fn(() =>
+          Promise.resolve({
+            ...exchanged,
+            amount: 30000,
+            commission: 300,
+            premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 20000 },
+          }),
+        ),
+      }),
+    )
+    await overLimit.start()
+    await overLimit.confirm()
+
+    expect(overLimit.isChargedCommissionFree.value).toBe(false)
+    expect(overLimit.chargedCommissionText.value).toMatch(/^Comissió: 3,00\s€$/)
+    expect(overLimit.chargedPremiumNote.value).toMatch(/^Passes el límit en 200,00\s€/)
+  })
 })

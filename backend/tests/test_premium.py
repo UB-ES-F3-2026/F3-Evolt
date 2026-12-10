@@ -12,6 +12,8 @@ exemples parteixen d'un subcompte en dòlars nou (`sub-01`) i del rellotge fixat
 Executar des de backend/:  python -m pytest tests/test_premium.py
 """
 
+import ast
+import inspect
 from datetime import datetime
 
 import pytest
@@ -34,6 +36,7 @@ from app.models import (
     PremiumUsage,
     SubaccountMovement,
     User,
+    currency,
     euro_amount,
     month_start,
     premium_quote,
@@ -245,6 +248,18 @@ def test_pm08_the_standard_client_does_not_change(client: TestClient, clock: Clo
     assert response.json()["premium"] is None
 
 
+@pytest.mark.memory_only
+def test_pm08_the_standard_exchange_writes_no_premium_usage(client: TestClient, clock: Clock) -> None:
+    # Q4: el límit mensual només es desa per al client premium; l'estàndard no en
+    # pot treure cap profit, així que no se li escriu cap fila.
+    _create_usd(client, DEMO)
+    seed = client.app.state.seed
+
+    assert _exchange(client, "EUR", "USD", 10000, DEMO).status_code == 201
+
+    assert seed.premium_usage == []
+
+
 def test_pm12_from_dollars_the_commission_is_on_the_dollars_over_the_limit(client: TestClient, clock: Clock) -> None:
     # L'import en euros és 18246; en passa 8246; la base en dòlars és 9039 i la comissió, 136.
     _pm03(client)
@@ -429,9 +444,55 @@ def test_premium_quote(amount: int, code: str, used: int, expected: tuple[int, i
     assert quote.monthly_limit == PREMIUM_MONTHLY_LIMIT == 500000
 
 
+def test_the_premium_fee_is_calculated_by_the_shared_commission(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Q1: la regla viu una sola vegada, a `commission`; `premium_quote` només tria la
+    # base (la part de l'operació que passa el límit).
+    calls: list[tuple[int, str]] = []
+    original = currency.commission
+
+    def spy(amount: int, code: str) -> int:
+        calls.append((amount, code))
+        return original(amount, code)
+
+    monkeypatch.setattr("app.models.currency.commission", spy)
+
+    partial = premium_quote(30000, "EUR", 490000)  # en passa 200 €
+    exhausted = premium_quote(10000, "EUR", 500000)  # no en queda res
+
+    assert (partial.commission, exhausted.commission) == (300, 150)
+    assert calls == [(20000, "EUR"), (10000, "EUR")]
+
+
+def test_the_fee_of_premium_quote_is_decided_in_one_two_case_branch() -> None:
+    # Q2: l'`elif remaining == 0` calculava exactament el que calcula el `else` (allà la
+    # base és `amount`), així que la comissió té una sola decisió amb dos casos: lliure o no.
+    tree = ast.parse(inspect.getsource(premium_quote))
+    decisions = [node for node in ast.walk(tree) if isinstance(node, ast.If)]
+
+    assert len(decisions) == 1
+    assert not any(isinstance(node, ast.If) for branch in decisions[0].orelse for node in ast.walk(branch))
+
+
 def test_euro_amount_is_the_amount_in_euros_or_converted() -> None:
     assert euro_amount(30000, "EUR") == 30000
     assert euro_amount(20000, "USD") == 18246
+
+
+def test_euro_amount_delegates_to_to_euro_cents(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Q5: una sola conversió per al límit premium; no pot derivar-se de `to_euro_cents`.
+    calls: list[tuple[int, str]] = []
+    original = currency.to_euro_cents
+
+    def spy(amount: int, code: str) -> int:
+        calls.append((amount, code))
+        return original(amount, code)
+
+    monkeypatch.setattr("app.models.currency.to_euro_cents", spy)
+
+    assert euro_amount(30000, "EUR") == 30000
+    assert euro_amount(20000, "USD") == 18246
+    # L'EUR també hi passa: la conversió és una, no un cas a part.
+    assert calls == [(30000, "EUR"), (20000, "USD")]
 
 
 @pytest.mark.parametrize(
