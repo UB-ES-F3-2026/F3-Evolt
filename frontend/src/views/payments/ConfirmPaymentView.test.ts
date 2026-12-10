@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, type RouteLocationNormalized, RouterView, type Router } from 'vue-router'
 import { mockBalance } from '@/mocks'
+import { mockAddSubaccount, mockSetSubaccountBalance } from '@/mocks/currencies'
 import { setMockCurrentUser } from '@/mocks/mockUser'
 import { DEMO_IDENTIFIER } from '@/mocks/seed'
 import ConfirmPaymentView from './ConfirmPaymentView.vue'
@@ -47,6 +48,8 @@ function makeRouter(): Router {
     routes: [
       { path: '/', name: 'home', component: HomeView },
       { path: '/movements', name: 'movements', component: MovementsView },
+      // The menu and the level row of Inici link to «Perfil» (US-24).
+      { path: '/profile', name: 'profile', component: { template: '<div />' } },
       {
         path: '/pagaments/confirmar',
         name: 'confirm-payment',
@@ -55,9 +58,13 @@ function makeRouter(): Router {
           to: queryText(route.query.to),
           amount: queryText(route.query.amount),
           concept: queryText(route.query.concept),
+          currency: queryText(route.query.currency),
+          source: queryText(route.query.source),
         }),
       },
       { path: '/pagaments', name: 'payments', component: nothing },
+      // Test-only record: «Confirmar» links back to «Enviar» (US-28).
+      { path: '/pagaments/enviar', name: 'send-payment', component: nothing },
       { path: '/recarregar', name: 'topup', component: nothing },
       { path: '/guardioles', name: 'pots', component: nothing },
       { path: '/divises', name: 'currencies', component: nothing },
@@ -151,6 +158,49 @@ describe('T14.4 — cada text literal ha de quedar fixat per un test (D6, US-14)
     expect(plain(rows[0].text())).toContain('−20,00 €')
   })
 
+  it('un enviament en dòlars des del subcompte mostra «Es cobra de: Subcompte USD» i el saldo que hi quedarà, i el tic verd porta el saldo del subcompte (US-28 criteri 3 i 6, PDP-04 i PDP-05)', async () => {
+    // The US-28 starting point: the person owns the dollar sub-account with 109,61 $ (CV-01).
+    mockAddSubaccount({ currency: 'USD' })
+    mockSetSubaccountBalance('USD', 10961)
+
+    const router = makeRouter()
+    await router.push(`${confirmUrl}&currency=USD&source=subaccount`)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    // The summary of US-28-confirmar-subcompte: no conversion, no commission and no euro
+    // figure, and the balance the sub-account keeps (109,61 $ − 20,00 $, criteri 3).
+    const summary = view.get('.summary')
+    expect(summary.findAll('dt').map((dt) => dt.text())).toEqual([
+      'Destinatari',
+      'Import',
+      'Concepte',
+      'Es cobra de',
+      'Saldo en USD',
+    ])
+    expect(plain(summary.text())).toContain('20,00 $')
+    expect(plain(summary.text())).toContain('Subcompte USD')
+    expect(plain(summary.text())).toContain('89,61 $')
+    expect(plain(summary.text())).not.toContain('€')
+    expect(plain(summary.text())).not.toContain('Saldo disponible')
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    // US-28-exit: the tick names the amount in the currency and the sub-account's balance.
+    const status = view.get('[role="status"]')
+    expect(plain(status.get('.success-text').text())).toMatch(/^Has enviat 20,00 \$ a Usuari nou$/)
+    expect(plain(status.get('.success-balance').text())).toMatch(/^Saldo en USD:\s*89,61 \$?$/)
+
+    vi.advanceTimersByTime(1500)
+    await flushPromises()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
   it('with a recipient that does not exist the screen reads «Torna a triar el destinatari» and renders neither a summary nor «Confirmar enviament» (US-14.md, casos especials: destinatari inexistent)', async () => {
     const router = makeRouter()
     await router.push('/pagaments/confirmar?to=usr-99&amount=2000')
@@ -166,5 +216,54 @@ describe('T14.4 — cada text literal ha de quedar fixat per un test (D6, US-14)
     expect(view.find('.summary').exists()).toBe(false)
     expect(view.find('button.button').exists()).toBe(false)
     expect(mockBalance()).toBe(379521)
+  })
+})
+
+describe('US-28 — the back link of «Confirmar» (mockups US-28-confirmar-subcompte / US-28-exit)', () => {
+  it('with a recipient it reads «← Enviar» and returns to «Enviar» with the same recipient', async () => {
+    const router = makeRouter()
+    await router.push(confirmUrl)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    expect(back.text()).toBe('← Enviar')
+    expect(back.attributes('href')).toBe('/pagaments/enviar?to=usr-02')
+  })
+
+  it('without a recipient it reads «← Destinataris» and points at the recipients list', async () => {
+    const router = makeRouter()
+    await router.push('/pagaments/confirmar?amount=2000')
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    expect(back.text()).toBe('← Destinataris')
+    expect(back.attributes('href')).toBe('/pagaments')
+  })
+
+  it('a recipient with &, # and a space is encoded by vue-router and the link resolves back to «Enviar» with the same value', async () => {
+    const to = 'usr-0&1#2 3'
+    const router = makeRouter()
+    await router.push(`/pagaments/confirmar?to=${encodeURIComponent(to)}&amount=${AMOUNT_CENTS}`)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const back = view.get('.back')
+    const href = back.attributes('href') ?? ''
+    expect(back.text()).toBe('← Enviar')
+    // The literal vue-router writes for this location (pinned, not guessed).
+    expect(href).toBe('/pagaments/enviar?to=usr-0%261%232+3')
+    // No bare separator, fragment marker or raw space left in the value.
+    expect(href).not.toContain('&')
+    expect(href).not.toContain('#')
+    expect(href).not.toContain(' ')
+    // Following the link lands on «Enviar» with the original, decoded value.
+    await router.push(href)
+    expect(router.currentRoute.value.name).toBe('send-payment')
+    expect(router.currentRoute.value.query.to).toBe(to)
   })
 })

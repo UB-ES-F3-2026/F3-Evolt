@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mockCancelMoneyRequest, mockMoneyRequests } from './moneyRequests'
-import { mockCreateSplitExpense } from './splitExpenses'
+import { mockCreateSplitExpense, mockResendSplitPart, mockSplitExpense, mockSplitExpenses } from './splitExpenses'
 
 // Logged in as the user 1 of the seed. The mocks keep their state for the whole file: tests in order.
 const DEMO = 'demo@evolt.test'
@@ -65,5 +65,42 @@ describe('mockCreateSplitExpense (docs/api.md §17.2)', () => {
     expect(() => mockCancelMoneyRequest(parts[0].requestId)).toThrow(
       expect.objectContaining({ code: 'REQUEST_NOT_FOUND' }) as Error,
     )
+  })
+})
+
+describe('following a split expense (docs/api.md §17.3 to §17.5)', () => {
+  // The two expenses made above: split-01 (D0) and split-02 («Cinema»).
+  it('SG-01, SG-02: lists them, the newest first', () => {
+    expect(mockSplitExpenses().items.map((split) => split.id)).toEqual(['split-02', 'split-01'])
+  })
+
+  it('SG-03: the detail is the same SplitExpense', () => {
+    expect(mockSplitExpense('split-01')).toMatchObject({ id: 'split-01', concept: "Sopar d'aniversari", paidCount: 0 })
+  })
+
+  it('SG-11: an unknown expense is SPLIT_NOT_FOUND, an unknown participant PART_NOT_FOUND', () => {
+    expect(() => mockSplitExpense('split-99')).toThrow(expect.objectContaining({ code: 'SPLIT_NOT_FOUND' }) as Error)
+    expect(() => mockResendSplitPart('split-01', 'usr-02')).toThrow(expect.objectContaining({ code: 'PART_NOT_FOUND' }) as Error)
+  })
+
+  it('SG-10: a pending part cannot be sent again', () => {
+    expect(() => mockResendSplitPart('split-01', 'usr-08')).toThrow(
+      expect.objectContaining({ code: 'PART_NOT_RESENDABLE' }) as Error,
+    )
+  })
+
+  it('SG-09 and SG-07: after 7 days every part expired and it is «Tancada»; sending one again makes it pending', () => {
+    const later = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)
+    expect(mockSplitExpense('split-01', later)).toMatchObject({ status: 'closed', pendingAmount: 0 })
+    const before = mockSplitExpense('split-01', later).parts[2].requestId
+
+    const resent = mockResendSplitPart('split-01', 'usr-08', later)
+
+    const marti = resent.parts[2]
+    expect(marti.requestId).not.toBe(before)
+    expect(marti.status).toBe('pending')
+    expect(resent).toMatchObject({ status: 'pending', pendingAmount: 1500, paidCount: 0 })
+    // The new request is a part too: it is not listed on its own either (§17.6).
+    expect(mockMoneyRequests(later).items.map((request) => request.id)).not.toContain(marti.requestId)
   })
 })

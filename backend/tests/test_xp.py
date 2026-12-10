@@ -1,7 +1,7 @@
 """Tests de la T23.2: XP per les accions d'estalvi (docs/api.md §20.1, §20.3, §20.4, §20.11 i §20.13).
 
 Proves XP-01 a XP-22 i XP-24 de docs/proves-gamificacio.md. XP-21 i XP-25 fan servir
-`GET /api/xp`, que és de la T24.1, i XP-23 és a test_auto_contribution.py, amb
+`GET /api/xp` i són a `test_levels.py` (T24.1); XP-23 és a test_auto_contribution.py, amb
 l'aportació automàtica (US-21).
 
 Els tests de l'API corren amb el rellotge real, perquè també passin amb Firestore: les
@@ -33,14 +33,14 @@ from app.services.pot_service import contribute, withdraw
 from app.services.xp_service import capped_loss
 
 EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
-XP_KEYS = {"changes", "total"}
+XP_KEYS = {"changes", "total", "level", "levelUp"}
 ENTRY_KEYS = {"id", "amount", "type", "reason", "concept", "date"}
 # T0 de docs/proves-gamificacio.md: un dimarts.
 T0 = datetime(2026, 11, 3, 10, 0, 0, tzinfo=MADRID_TZ)
 
 
 def _repositories(client: TestClient) -> tuple[UserRepository, XpRepository]:
-    """Els repositoris actius: l'XP encara no surt a cap ruta de lectura (`GET /api/xp`, T24.1)."""
+    """Els repositoris actius, per llegir camps interns com `reversed` i `pot_id`."""
     firestore = getattr(client.app.state, "firestore", None)
     if firestore is not None:
         from app.repositories.firestore import FirestoreUserRepository, FirestoreXpRepository
@@ -139,14 +139,14 @@ def test_xp03_only_the_first_pot_gives_xp(client: TestClient) -> None:
 
     body = client.post("/api/pots", json={"name": "Cotxe"}, headers=EMPTY_USER).json()
 
-    assert body["xp"] == {"changes": [], "total": 50}
+    assert body["xp"] == {"changes": [], "total": 50, "level": 1, "levelUp": False}
 
 
 def test_xp04_seed_users_with_pots_get_no_first_pot_xp(client: TestClient) -> None:
     # XP-04: l'usuari 1 ja té tres guardioles.
     body = client.post("/api/pots", json={"name": "Viatge"}).json()
 
-    assert body["xp"] == {"changes": [], "total": 120}
+    assert body["xp"] == {"changes": [], "total": 120, "level": 2, "levelUp": False}
     assert len(_history(client)) == 8
 
 
@@ -156,7 +156,7 @@ def test_xp05_only_three_contributions_a_day_give_xp(client: TestClient) -> None
 
     assert [body["xp"]["total"] for body in bodies] == [130, 140, 150, 150]
     assert [change[0] for body in bodies[:3] for change in _changes(body)] == ["xp-09", "xp-10", "xp-11"]
-    assert bodies[3]["xp"] == {"changes": [], "total": 150}
+    assert bodies[3]["xp"] == {"changes": [], "total": 150, "level": 2, "levelUp": False}
     assert bodies[3]["pot"]["balance"] == 15400
 
 
@@ -293,7 +293,7 @@ def test_xp16_a_withdrawal_only_looks_at_its_own_pot(client: TestClient) -> None
 
     body = _withdraw(client, "pot-03", 1000)
 
-    assert body["xp"] == {"changes": [], "total": 130}
+    assert body["xp"] == {"changes": [], "total": 130, "level": 2, "levelUp": False}
 
 
 def test_xp17_xp_never_go_below_zero() -> None:

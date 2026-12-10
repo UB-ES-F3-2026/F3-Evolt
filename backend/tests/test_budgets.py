@@ -31,6 +31,7 @@ from app.repositories import (
     BudgetRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.services import (
@@ -372,6 +373,21 @@ def test_pr17_exceeded_is_sent_once(client: TestClient, seed: SeedData) -> None:
     ]
 
 
+def test_a_payment_from_a_subaccount_is_not_a_categorised_expense(client: TestClient, seed: SeedData) -> None:
+    # Només les despeses del compte principal tenen categoria (§18.11). Pagar en dòlars
+    # des del subcompte (US-28) no compta per al pressupost i no envia cap avís, encara
+    # que el concepte sigui «Sopar». Tampoc el canvi d'euros a dòlars d'abans (P108).
+    _set(client, "food", 2400)  # 2350 gastats: just per sota del 100 %
+    assert client.post("/api/subaccounts", json={"currency": "USD"}).status_code == 201
+    assert client.post("/api/exchanges", json={"fromCurrency": "EUR", "toCurrency": "USD", "amount": 10000}).status_code == 201
+
+    body = {"toUserId": "usr-02", "amount": 2000, "concept": "Sopar", "currency": "USD", "source": "subaccount"}
+    assert client.post("/api/transfers", json=body).status_code == 201
+
+    assert _by_category(_budgets(client))["food"]["spent"] == 2350
+    assert _notices(client) == []
+
+
 def test_pr18_category_change_past_both_limits_sends_only_exceeded(client: TestClient, seed: SeedData) -> None:
     _set(client, "leisure", 900)
 
@@ -562,6 +578,7 @@ def test_transfer_service_sends_the_notice() -> None:
         accounts,
         movements,
         OutboxRepository(seed),
+        SubaccountRepository(seed),
         budgets,
         now=T0,
     )

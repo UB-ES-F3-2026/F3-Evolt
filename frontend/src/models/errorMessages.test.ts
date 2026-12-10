@@ -87,6 +87,20 @@ describe('toUserMessage', () => {
     expect(messageForCode('DAILY_LIMIT_EXCEEDED')).toBe('Has superat el límit diari de recàrrega.')
   })
 
+  it('names the currency of a subaccount that cannot pay, from details (US-28, docs/api.md §21.9)', () => {
+    const failure = { code: 'INSUFFICIENT_SUBACCOUNT_BALANCE', message: 'x', details: { currency: 'USD' } }
+    expect(toUserMessage(failure)).toBe('No tens prou saldo en USD.')
+  })
+
+  it('keeps a generic subaccount message when the details carry no currency', () => {
+    expect(messageForCode('INSUFFICIENT_SUBACCOUNT_BALANCE')).toBe('No tens prou saldo en aquesta divisa.')
+    expect(messageForCode('INSUFFICIENT_SUBACCOUNT_BALANCE', {})).toBe('No tens prou saldo en aquesta divisa.')
+  })
+
+  it('gives QUOTE_CHANGED the text of US-42 criteri 7', () => {
+    expect(messageForCode('QUOTE_CHANGED')).toBe("El tipus de canvi ha canviat. Revisa l'import.")
+  })
+
   it('never shows the text the backend sent', () => {
     const failure = { code: 'INVALID_AMOUNT', message: 'Text intern del servidor' }
     expect(toUserMessage(failure)).not.toContain('Text intern del servidor')

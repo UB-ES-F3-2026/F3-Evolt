@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { XpEntry } from '@/models/xp'
+import { closeSession } from '@/services/session'
 import { resetXpNoticesForTests, showXpNotices, useXpNotices } from './useXpNotices'
 
 const contribution: XpEntry = {
@@ -109,5 +111,15 @@ describe('useXpNotices', () => {
     expect(current.value?.text).toBe('+10 XP · Aportació a Vacances')
     vi.advanceTimersByTime(1000)
     expect(current.value?.isLoss).toBe(true)
+  })
+
+  it('a queued notice does not survive a closed session (logout never leaks XP to the next account)', () => {
+    const { current } = useXpNotices()
+    showXpNotices([contribution])
+    expect(current.value).not.toBeNull()
+
+    closeSession()
+
+    expect(current.value).toBeNull()
   })
 })

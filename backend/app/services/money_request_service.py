@@ -41,6 +41,7 @@ from app.repositories import (
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.services.errors import (
@@ -226,6 +227,7 @@ def pay_request(
     movements: MovementRepository,
     requests: MoneyRequestRepository,
     outbox: OutboxRepository,
+    subaccounts: SubaccountRepository,
     budgets: BudgetRepository,
     now: datetime | None = None,
 ) -> PaymentResult:
@@ -253,6 +255,7 @@ def pay_request(
             accounts,
             movements,
             outbox,
+            subaccounts,
             budgets,
             now=moment,
         )

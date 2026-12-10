@@ -30,6 +30,11 @@
   --color-status-expired-bg: #e9edf5;
   --color-status-expired-text: #475569;
   --radius: 0.75rem;
+  /* Layout shared by the AppShell column and the fixed overlays (XpNotice,
+     LevelUpCelebration): they must agree, or a toast lands on the header. */
+  --overlay-top: 4.5rem;
+  --page-gutter: 1.25rem;
+  --page-max-width: 48rem;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 

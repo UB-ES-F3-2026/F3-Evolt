@@ -36,6 +36,13 @@ onMounted(async () => {
   await nextTick()
   if (props.focusOnMount) confirmButton.value?.focus()
 })
+
+/** Puts the keyboard back on the main button, for a window that stays open after an answer. */
+function focusConfirm(): void {
+  confirmButton.value?.focus()
+}
+
+defineExpose({ focusConfirm })
 </script>
 
 <template>

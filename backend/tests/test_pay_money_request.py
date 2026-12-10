@@ -25,6 +25,7 @@ from app.repositories import (
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.routers import transfers as transfers_router
@@ -270,6 +271,7 @@ def test_two_payments_at_once_move_the_money_once(monkeypatch: pytest.MonkeyPatc
         MovementRepository(seed),
         MoneyRequestRepository(seed),
         OutboxRepository(seed),
+        SubaccountRepository(seed),
         BudgetRepository(seed),
     )
     barrier = threading.Barrier(2)

@@ -1,18 +1,38 @@
 /**
  * Split expenses, shaped exactly like docs/api.md §17. Nobody has one in the seed; each one is a group
- * of money requests kept in ./moneyRequests.ts, so they are not listed on their own (§17.6).
+ * of money requests kept in ./moneyRequests.ts, so they are not listed on their own (§17.6), and its
+ * status is worked out from them every time it is read (§17.7).
  */
 
 import { MAX_REQUEST_CENTS, MAX_REQUEST_CONCEPT_LENGTH, type MoneyRequestJson } from '@/models/moneyRequest'
 import { MAX_SPLIT_PARTICIPANTS, type SplitExpenseJson } from '@/models/splitExpense'
 import { mockError } from './index'
 import { toContractDate } from './madridTime'
-import { mockAddSplitRequests } from './moneyRequests'
+import { mockAddSplitRequests, mockMoneyRequest } from './moneyRequests'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { mockUser, mockUserIdByEmail } from './users'
 
+interface StoredPart {
+  toUserId: string
+  amount: number
+  /** Every request sent to this participant; the last one is the one that counts (§17.1). */
+  requestIds: string[]
+}
+
+interface StoredSplit {
+  id: string
+  concept: string
+  total: number
+  myShare: number
+  createdAt: Date
+  seq: number
+  parts: StoredPart[]
+}
+
+let splits: StoredSplit[] = []
 let nextNumber = 1
 onMockUserChange(() => {
+  splits = []
   nextNumber = 1
 })
 
@@ -56,10 +76,59 @@ export function mockCreateSplitExpense(body: SplitBody, currentEmail: string | n
     throw mockError('SHARES_DO_NOT_MATCH', 'La suma de les parts ha de ser igual al total.')
   }
 
-  const id = `split-${String(nextNumber++).padStart(2, '0')}`
+  const number = nextNumber++
+  const id = `split-${String(number).padStart(2, '0')}`
   const now = new Date()
   const requests = mockAddSplitRequests(id, cleaned, parts, now)
-  return toJson(id, cleaned, total, myShare, now, requests)
+  const split: StoredSplit = {
+    id,
+    concept: cleaned,
+    total,
+    myShare,
+    createdAt: now,
+    seq: number,
+    parts: parts.map((part, index) => ({ ...part, requestIds: [requests[index].id] })),
+  }
+  splits.push(split)
+  return toJson(split, now)
+}
+
+/** GET /api/split-expenses — newest first; at the same time, the one created later first (§17.3). */
+export function mockSplitExpenses(now: Date = new Date()): { items: SplitExpenseJson[] } {
+  const newestFirst = [...splits].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.seq - a.seq)
+  return { items: newestFirst.map((split) => toJson(split, now)) }
+}
+
+/** GET /api/split-expenses/{splitId} (§17.4). Another person's expense is never in the mocks. */
+export function mockSplitExpense(splitId: string, now: Date = new Date()): SplitExpenseJson {
+  return toJson(findSplit(splitId), now)
+}
+
+/**
+ * POST /api/split-expenses/{splitId}/parts/{userId}/resend (§17.5): SPLIT_NOT_FOUND → PART_NOT_FOUND →
+ * PART_NOT_RESENDABLE. The new request is pending for 7 days; the rejected or expired one stays as it was.
+ */
+export function mockResendSplitPart(splitId: string, userId: string, now: Date = new Date()): SplitExpenseJson {
+  const split = findSplit(splitId)
+  const part = split.parts.find((candidate) => candidate.toUserId === userId)
+  if (part === undefined) throw mockError('PART_NOT_FOUND', 'Aquest usuari no forma part de la despesa.')
+  const { status } = mockMoneyRequest(latest(part), now)
+  if (status !== 'rejected' && status !== 'expired') {
+    throw mockError('PART_NOT_RESENDABLE', 'Només es pot tornar a enviar una part rebutjada o caducada.')
+  }
+  const [created] = mockAddSplitRequests(split.id, split.concept, [part], now)
+  part.requestIds.push(created.id)
+  return toJson(split, now)
+}
+
+function findSplit(splitId: string): StoredSplit {
+  const split = splits.find((candidate) => candidate.id === splitId)
+  if (split === undefined) throw mockError('SPLIT_NOT_FOUND', 'No hem trobat aquesta despesa dividida.')
+  return split
+}
+
+function latest(part: StoredPart): string {
+  return part.requestIds[part.requestIds.length - 1]
 }
 
 /** 1 to 9 parts `{ toUserId, amount }`, no participant twice; null when the list is not that. */
@@ -80,25 +149,21 @@ function isInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value)
 }
 
-// Just created, every part is pending: nobody has paid yet (§17.2).
-function toJson(
-  id: string,
-  concept: string,
-  total: number,
-  myShare: number,
-  createdAt: Date,
-  requests: MoneyRequestJson[],
-): SplitExpenseJson {
+// The status, paidCount and pendingAmount come from the latest request of each participant (§17.7).
+function toJson(split: StoredSplit, now: Date): SplitExpenseJson {
+  const requests: MoneyRequestJson[] = split.parts.map((part) => mockMoneyRequest(latest(part), now))
+  const pending = requests.filter((request) => request.status === 'pending')
+  const allPaid = requests.every((request) => request.status === 'paid')
   return {
-    id,
-    concept,
-    total,
-    myShare,
-    createdAt: toContractDate(createdAt),
-    status: 'pending',
-    people: requests.length + 1,
-    paidCount: 0,
-    pendingAmount: requests.reduce((sum, request) => sum + request.amount, 0),
+    id: split.id,
+    concept: split.concept,
+    total: split.total,
+    myShare: split.myShare,
+    createdAt: toContractDate(split.createdAt),
+    status: pending.length > 0 ? 'pending' : allPaid ? 'completed' : 'closed',
+    people: split.parts.length + 1,
+    paidCount: requests.filter((request) => request.status === 'paid').length,
+    pendingAmount: pending.reduce((sum, request) => sum + request.amount, 0),
     parts: requests.map((request) => ({ requestId: request.id, to: request.to, amount: request.amount, status: request.status })),
   }
 }

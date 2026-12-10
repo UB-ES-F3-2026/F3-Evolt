@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, useTemplateRef, watch } from 'vue'
 import BaseDialog from './BaseDialog.vue'
 import DialogActions from './DialogActions.vue'
 
@@ -38,6 +39,29 @@ function dismiss(): void {
   if (props.cancelLabel === undefined) emit('confirm')
   else emit('cancel')
 }
+
+/** What DialogActions exposes (`defineExpose`). */
+interface DialogActionsHandle {
+  focusConfirm: () => void
+}
+
+const actions = useTemplateRef<DialogActionsHandle>('actions')
+
+// If the window stays open after the answer (an error, US-40 criterion 6), the keyboard
+// goes back to the main button (#431), so it can be tried again or left with Esc. While
+// the request ran, BaseDialog kept the focus on the window itself; the focus can also have
+// fallen out of it. A control the person already chose inside the window keeps the focus.
+watch(
+  () => props.busy,
+  async (busy, wasBusy) => {
+    if (busy || !wasBusy) return
+    await nextTick()
+    const active = document.activeElement
+    const onAControl = active?.closest('[role="dialog"]') && active.getAttribute('role') !== 'dialog'
+    if (onAControl) return
+    actions.value?.focusConfirm()
+  },
+)
 </script>
 
 <template>
@@ -51,6 +75,7 @@ function dismiss(): void {
   >
     <template #footer>
       <DialogActions
+        ref="actions"
         :cancel-label="cancelLabel"
         :confirm-label="confirmLabel"
         :danger="danger"
