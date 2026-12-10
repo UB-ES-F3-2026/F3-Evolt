@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { isApiError } from '@/models/apiError'
-import { isCurrencyCode, type CurrencyCode } from '@/models/currency'
+import { isCurrencyCode, rateMinorFromBps, type CurrencyCode } from '@/models/currency'
 import { messageForCode, toUserMessage } from '@/models/errorMessages'
-import { isCommissionFree, premiumNoteText, rateRoundedMinor } from '@/models/exchange'
+import { isCommissionFree, premiumNoteText } from '@/models/exchange'
 import type { Home } from '@/models/home'
 import { currencySymbol, formatCents, formatMinor } from '@/models/money'
 import {
@@ -47,7 +47,7 @@ function isPaymentOrigin(source: string | null): source is TransferSource {
 export interface ConfirmPaymentDependencies {
   getUser: (userId: string) => Promise<UserSummary>
   getHome: () => Promise<Home>
-  getTransferQuote: (currency: CurrencyCode, amount: number) => Promise<TransferQuote>
+  getTransferQuote: (currency: CurrencyCode, amount: number, source?: TransferSource) => Promise<TransferQuote>
   getTransferLimit: () => Promise<TransferLimit>
   sendTransfer: (request: TransferRequest) => Promise<Transfer>
   goHome: () => Promise<unknown>
@@ -98,16 +98,19 @@ export function useConfirmPaymentViewModel(
   const requestedSource = blankToNull(query.source)
   const isEuroDraft = requestedCurrency === null || requestedCurrency === 'EUR'
   const draftCurrency = !isEuroDraft && isCurrencyCode(requestedCurrency) ? requestedCurrency : null
+  /** The draft's origin when it is one of §21.1; `null` is not an origin (the euro send has none). */
+  const draftSource: TransferSource | null = isPaymentOrigin(requestedSource) ? requestedSource : null
   const isDraftValid =
     query.to !== undefined &&
     query.to !== '' &&
     Number.isSafeInteger(amount) &&
     amount > 0 &&
-    (isEuroDraft ? requestedSource === null : draftCurrency !== null && isPaymentOrigin(requestedSource))
+    (isEuroDraft ? requestedSource === null : draftCurrency !== null && draftSource !== null)
   /**
-   * The origin «Enviar» chose travels in the draft (§21.1). This screen paints and sends
-   * THAT origin: a `QUOTE_CHANGED` repaint brings new figures, never a new origin — the
-   * euros origin would otherwise take over the sub-account screen on the first stale quote.
+   * Which origin the rows paint: the draft's, never the quote's. The origin «Enviar»
+   * chose travels in the draft (§21.1): this screen paints and sends THAT origin, a
+   * `QUOTE_CHANGED` repaint brings new figures — never a new origin — and the response's
+   * figures are painted as they arrive without flipping the screen (§21.1, P149).
    */
   const isEuroOrigin = requestedSource === 'main'
 
@@ -131,7 +134,22 @@ export function useConfirmPaymentViewModel(
   const submitError = ref<string | null>(null)
   const confirmation = ref<string | null>(null)
 
-  const canConfirm = computed(() => recipient.value !== null && !isSubmitting.value && confirmation.value === null)
+  /**
+   * §21.2: `source: null` means no origin can pay — the contract's «No tens prou saldo.»
+   * and nothing to confirm. The rows keep painting the draft's origin with the response's
+   * figures: the quote never flips the origin (§21.1, P149).
+   */
+  const insufficientMessage = computed(() =>
+    quote.value !== null && quote.value.source === null ? messageForCode('INSUFFICIENT_BALANCE') : null,
+  )
+
+  const canConfirm = computed(
+    () =>
+      recipient.value !== null &&
+      insufficientMessage.value === null &&
+      !isSubmitting.value &&
+      confirmation.value === null,
+  )
 
   /**
    * The amount in the draft's currency. It comes from the quote, so a `QUOTE_CHANGED`
@@ -159,11 +177,11 @@ export function useConfirmPaymentViewModel(
     return formatMinor(painted.subaccountBalance - painted.amount, painted.currency)
   })
 
-  /** The rounded rate of the mockup, «1 € = 1,10 $» (US-42 criteri 1). */
+  /** The rounded rate of the mockup, «1 € = 1,10 $» (US-42 criteri 1); the quote's rate, never the live table. */
   const rateLabel = computed(() => (isEuroOrigin ? RATE_LABEL : null))
   const rateText = computed(() => {
     if (!isEuroOrigin || quote.value === null || currency.value === null) return null
-    return `1 ${currencySymbol('EUR')} = ${formatMinor(rateRoundedMinor('EUR', currency.value), currency.value)}`
+    return `1 ${currencySymbol('EUR')} = ${formatMinor(rateMinorFromBps(quote.value.rateBps), currency.value)}`
   })
 
   const commissionLabel = computed(() => (isEuroOrigin ? COMMISSION_LABEL : null))
@@ -173,8 +191,8 @@ export function useConfirmPaymentViewModel(
     if (isCommissionFree(painted.commission, painted.premium)) return 'Sense comissió'
     return formatMinor(painted.commission, 'EUR')
   })
-  /** Named apart so the imported `isCommissionFree` rule is not shadowed (same as the change). */
-  const isCommissionFreeNow = computed(
+  /** Named apart so the imported `isCommissionFree` rule is not shadowed by the computed of the same fact. */
+  const isCommissionFreeQuote = computed(
     () => quote.value !== null && isCommissionFree(quote.value.commission, quote.value.premium),
   )
 
@@ -206,7 +224,9 @@ export function useConfirmPaymentViewModel(
         isRecipientMissing.value = true
         return
       }
-      if (currency.value === null) {
+      // The euro send has neither currency nor origin; a currency draft always carries
+      // both (isDraftValid), so the second half only filters an impossible draft.
+      if (currency.value === null || draftSource === null) {
         const [user, home, todayLimit] = await Promise.all([
           dependencies.getUser(query.to),
           dependencies.getHome(),
@@ -219,9 +239,11 @@ export function useConfirmPaymentViewModel(
       }
       // A payment in a currency: the euros play no role, the sub-account's figures do.
       // The limit stays because a limit error still reads as in «Enviar».
+      // The quote is asked for the draft's origin (§21.2, P163): «Confirmar» never asks
+      // for an auto-selected one, so the figures under the euro labels are the euros'.
       const [user, paintedQuote, todayLimit] = await Promise.all([
         dependencies.getUser(query.to),
-        dependencies.getTransferQuote(currency.value, amount),
+        dependencies.getTransferQuote(currency.value, amount, draftSource),
         dependencies.getTransferLimit(),
       ])
       recipient.value = user
@@ -359,12 +381,13 @@ export function useConfirmPaymentViewModel(
     rateText,
     commissionLabel,
     commissionText,
-    isCommissionFree: isCommissionFreeNow,
+    isCommissionFree: isCommissionFreeQuote,
     premiumNote,
     totalLabel,
     totalText,
     originBalanceLabel,
     originBalanceText,
+    insufficientMessage,
     concept,
     balance,
     isLoading,

@@ -321,14 +321,13 @@ describe('useSendPaymentViewModel', () => {
     expect(viewModel.canContinue.value).toBe(true)
 
     expect(await viewModel.continueToConfirm()).toBe(true)
-    // The origin and the charge it confirmed travel to «Confirmar» (§21.3).
+    // The origin travels to «Confirmar» (§21.3), which re-quotes its own charge (§21.2).
     expect(dependencies.goToConfirm).toHaveBeenCalledWith({
       to: 'usr-02',
       amount: 10962,
       concept: null,
       currency: 'USD',
       source: 'main',
-      expectedCharge: 10151,
     })
   })
 

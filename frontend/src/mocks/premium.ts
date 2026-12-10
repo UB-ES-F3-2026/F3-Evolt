@@ -2,11 +2,8 @@
  * The premium monthly state of the mocks (docs/api.md §21.7, US-29): one module
  * owns it so the «5.000,00 € sense comissió al mes» rule is written once and both
  * users of it — the transfer payment in a currency (§21.2/§21.3) and the exchange
- * (§12.7) — book onto the same counter. The exchange mock keeps answering the
- * standard client because nothing turns the premium state on for it. Known
- * divergence: if a future premium seed calls `setMockPremium(true)` globally, the
- * transfer quote goes premium while the exchange quote stays `premium: null` —
- * a known, deliberate gap for whoever adds the premium seed.
+ * (§12.7) — book onto the same counter. Both quotes and both writes go through
+ * here, so a premium seed turning the state on makes the two screens agree.
  *
  * The frontend seed has no premium account yet (the backend's premium client is the
  * user 9 of §21.7, P159), so whoever is logged in starts standard: tests — and the

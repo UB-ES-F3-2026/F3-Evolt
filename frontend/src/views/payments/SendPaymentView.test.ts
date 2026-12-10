@@ -261,8 +261,8 @@ describe('SendPaymentView (US-28)', () => {
     await view.get('button.button').trigger('click')
     await flushPromises()
 
-    // The draft travels through the URL (§21.3): the origin does. The charge travels
-    // only on the draft — «Confirmar» re-quotes and sends its own charge (§21.2).
+    // The draft travels through the URL (§21.3): the origin does. The charge does not —
+    // «Confirmar» re-quotes and sends its own charge (§21.2).
     expect(router.currentRoute.value.name).toBe('confirm-payment')
     expect(router.currentRoute.value.query).toEqual({
       to: 'usr-02',
@@ -270,7 +270,6 @@ describe('SendPaymentView (US-28)', () => {
       currency: 'USD',
       source: 'main',
     })
-    expect(router.currentRoute.value.query).not.toHaveProperty('expectedCharge')
   })
 
   it('US-42 AC-2: with no origin at all the alert shows, «Continuar» stays disabled and nothing leaves «Enviar»', async () => {

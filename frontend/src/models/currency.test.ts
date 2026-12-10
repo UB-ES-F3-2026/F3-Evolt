@@ -7,6 +7,7 @@ import {
   fromApiSubaccounts,
   fromApiSubaccountsList,
   isCurrencyCode,
+  rateMinorFromBps,
   totalInEurosMinor,
   type SubaccountsJson,
 } from './currency'
@@ -52,6 +53,21 @@ describe('eurosFromMinor', () => {
     expect(eurosFromMinor(50, 5700)).toBe(29) // raw 28.5 rounds up
     expect(eurosFromMinor(1, 5700)).toBe(1) // ⌊(1·5700+5000)/10000⌋
     expect(eurosFromMinor(1, 11680)).toBe(1) // ⌊(1·11680+5000)/10000⌋
+  })
+})
+
+describe('rateMinorFromBps', () => {
+  it('rateMinorFromBps rounds one euro with the given rate, not the live table (US-42 criteri 5, §21.4)', () => {
+    // Same values the row showed before the extraction: 1.000.000/9.123 ≈ 110,60 → 110.
+    expect(rateMinorFromBps(9123)).toBe(110) // USD: «1 € = 1,10 $»
+    expect(rateMinorFromBps(10000)).toBe(100) // EUR: «1 € = 1,00 €»
+    expect(rateMinorFromBps(5700)).toBe(175) // JPY: «1 € = 175 ¥»
+  })
+
+  it('computes from the given bps even when no currency in §12.1 uses it', () => {
+    // Nothing in CURRENCIES has rateBps 8000; 1.000.000/8.000 = 125 exactly —
+    // proves the rate comes from the argument (a stored/quoted rate), not the table.
+    expect(rateMinorFromBps(8000)).toBe(125)
   })
 })
 

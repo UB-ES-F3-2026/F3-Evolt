@@ -342,6 +342,28 @@ describe('US-42 — «Confirmar» des dels euros (T42.2)', () => {
     expect(commission?.classes()).toContain('free')
   })
 
+  it('PEP-05 (US-42 criteri 3): the premium note is a dt+dd pair inside the dl — valid dl content model — with the hidden «Nota» dt keeping the mockup\'s visible order', async () => {
+    setMockPremium(true)
+    const { view } = await mountEurosDraft()
+
+    const summary = view.get('.summary')
+    // A dl only admits dt/dd (or div-wrapped dt/dd groups): the note must not be a bare <p>.
+    const noteRow = summary.get('.note-row')
+    expect(noteRow.get('dt').text()).toBe('Nota')
+    expect(noteRow.get('dt').classes()).toContain('visually-hidden')
+    expect(plain(noteRow.get('dd.premium-note').text())).toContain('Et queden 4.863,15 €')
+    // The hidden dt takes its place in the summary's dt order without adding a visible row.
+    expect(summary.findAll('dt').map((dt) => dt.text())).toEqual([
+      'Destinatari',
+      'Import',
+      'Es cobra de',
+      'Tipus de canvi',
+      'Comissió',
+      'Nota',
+      "Se't descomptaran",
+    ])
+  })
+
   it('PEP-05 (US-42 criteri 3): past the limit only the excess pays: «0,55 €» in red and the over-limit note', async () => {
     // 4.900,00 € already used: only 10,00 € fit, so 36,85 € pay the 1,5 % commission.
     setMockPremium(true, 490000)

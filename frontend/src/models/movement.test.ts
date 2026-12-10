@@ -134,16 +134,16 @@ describe('fromApiMovement (fx, US-42 AC-5, docs/api.md §21.4)', () => {
 
 describe('movementFxLabel (US-42 AC-5, docs/api.md §21.4)', () => {
   it('writes the amount and the rate of the movement itself: «150,00 $ · 1 € = 1,10 $»', () => {
-    // `formatMinor` puts a non-breaking space before the symbol; \s tolerates it.
-    expect(movementFxLabel({ currency: 'USD', amount: 15000, rateBps: 9123 })).toMatch(
-      /^150,00\s\$ · 1 € = 1,10\s\$$/,
+    // NBSP (\u00a0) inside each segment — only the « · » is a wrap point at 375px.
+    expect(movementFxLabel({ currency: 'USD', amount: 15000, rateBps: 9123 })).toBe(
+      '150,00\u00a0$ · 1\u00a0€\u00a0=\u00a01,10\u00a0$',
     )
   })
 
   it('formats a yen movement without decimals, the way §12.1 formats the yen', () => {
     // 1 € = 1.000.000 / 5.700 ≈ 175 ¥, with the movement's own rateBps.
-    expect(movementFxLabel({ currency: 'JPY', amount: 5000, rateBps: 5700 })).toMatch(
-      /^5\.000\s¥ · 1 € = 175\s¥$/,
+    expect(movementFxLabel({ currency: 'JPY', amount: 5000, rateBps: 5700 })).toBe(
+      '5.000\u00a0¥ · 1\u00a0€\u00a0=\u00a0175\u00a0¥',
     )
   })
 

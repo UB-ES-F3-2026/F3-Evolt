@@ -96,7 +96,7 @@ export function useExchangeSummaryViewModel(
     return formatCommissionLabel(quote.value.commission, draft.srcCurrency)
   })
 
-  const isCommissionFreeNow = computed(
+  const isCommissionFreeQuote = computed(
     () => quote.value !== null && isCommissionFree(quote.value.commission, quote.value.premium),
   )
 
@@ -216,7 +216,7 @@ export function useExchangeSummaryViewModel(
     rateLabel,
     rateValue,
     commissionText,
-    isCommissionFree: isCommissionFreeNow,
+    isCommissionFree: isCommissionFreeQuote,
     premiumNote,
     chargedCommissionText,
     chargeNote,

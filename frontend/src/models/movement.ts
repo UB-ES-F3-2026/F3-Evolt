@@ -9,9 +9,9 @@
  *   and exchanges; an unknown value reads as `null`, never as a guess.
  */
 
-import { currencyByCode, isCurrencyCode } from './currency'
+import { isCurrencyCode, rateMinorFromBps } from './currency'
 import { toCategory, type MovementCategory, type MovementCategoryFilter } from './movementCategory'
-import { formatMinor, halfUpDiv } from './money'
+import { formatMinor } from './money'
 
 // `savings` is the main-account movement of a contribution to a pot (docs/api.md §9.4).
 const ICONS = ['topup', 'salary', 'transfer', 'shopping', 'food', 'transport', 'savings', 'other'] as const
@@ -215,8 +215,10 @@ export function fromApiMovements(jsonList: MovementJson[] | null | undefined): M
  */
 export function movementFxLabel(fx: MovementFx): string | null {
   if (!isCurrencyCode(fx.currency)) return null
-  // `rateRoundedMinor('EUR', code)` with the movement's stored rate instead of the
-  // live table: 9123 → 110, read as «1 € = 1,10 $».
-  const rate = halfUpDiv(100 * currencyByCode('EUR').rateBps, fx.rateBps)
-  return `${formatMinor(fx.amount, fx.currency)} · 1 € = ${formatMinor(rate, fx.currency)}`
+  const amount = formatMinor(fx.amount, fx.currency)
+  const rate = `1 € = ${formatMinor(rateMinorFromBps(fx.rateBps), fx.currency)}`
+  // NBSP inside each segment: at 375px the line may wrap, and «150,00 $» or
+  // «1 € = 1,10 $» must never split in two — the « · » is the only wrap point.
+  // `.replace(/ /g, …)` because `replaceAll` is ES2021 and the tsconfig is ES2020.
+  return `${amount.replace(/ /g, '\u00a0')} · ${rate.replace(/ /g, '\u00a0')}`
 }

@@ -57,14 +57,6 @@ export interface PaymentDraft {
    */
   currency?: CurrencyCode
   source?: TransferSource
-  /**
-   * The §21.3 `charge` the euros origin confirmed, only with `source: 'main'`: the
-   * server answers QUOTE_CHANGED when the charge it calculates now is another one.
-   * Kept only as the draft's record of what «Enviar» quoted (the injected `goToConfirm`
-   * tests assert on it): «Confirmar» repaints its own §21.2 quote and sends that figure,
-   * so this key is never serialised into the URL.
-   */
-  expectedCharge?: number
 }
 
 export interface SendPaymentDependencies {
@@ -334,8 +326,6 @@ export function useSendPaymentViewModel(
       if (serverQuote === null || serverQuote.source === null) return false
       draft.currency = currency.value
       draft.source = serverQuote.source
-      // Only the euros origin confirms a charge: the sub-account pays the exact amount (§21.3).
-      if (serverQuote.source === 'main') draft.expectedCharge = serverQuote.charge
     }
     await dependencies.goToConfirm(draft)
     return true
@@ -382,8 +372,8 @@ function defaultDependencies(): SendPaymentDependencies {
       if (concept !== null) query.concept = concept
       if (currency !== undefined) query.currency = currency
       if (source !== undefined) query.source = source
-      // No `expectedCharge` here: «Confirmar» re-quotes and sends its own charge (§21.2),
-      // so an older one from «Enviar» in the URL would only guarantee a 409 QUOTE_CHANGED.
+      // The draft carries only `to/amount/concept/currency/source`: «Confirmar» re-quotes
+      // and sends its own §21.2 charge, so no older figure rides along in the URL.
       return router.push({ name: 'confirm-payment', query })
     },
   }

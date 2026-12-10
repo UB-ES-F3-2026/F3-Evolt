@@ -104,9 +104,9 @@ describe('MovementRow', () => {
 
     expect(row.find('.amount').text()).toMatch(/^−138,90\s€$/)
     expect(row.find('.amount').classes()).toContain('expense')
-    expect(row.find('.fx').text()).toMatch(/^150,00\s\$ · 1 € = 1,10\s\$$/)
+    expect(row.find('.fx').text()).toMatch(/^150,00\u00a0\$ · 1\u00a0€\u00a0=\u00a01,10\u00a0\$$/)
     expect(row.find('.commission').text()).toMatch(/^Comissió: 2,05\s€$/)
-    expect(row.text()).toMatch(/^.*150,00\s\$ · 1 € = 1,10\s\$.*Comissió.*$/s)
+    expect(row.text()).toMatch(/^.*150,00\u00a0\$ · 1\u00a0€\u00a0=\u00a01,10\u00a0\$.*Comissió.*$/s)
     // «…between the date and the commission» is a claim about the children's order, not just text order.
     expect([...row.find('.details').element.children].map((el) => el.className)).toEqual([
       'concept',
@@ -128,7 +128,7 @@ describe('MovementRow', () => {
       },
     })
 
-    expect(row.find('.fx').text()).toMatch(/^150,00\s\$ · 1 € = 1,10\s\$$/)
+    expect(row.find('.fx').text()).toMatch(/^150,00\u00a0\$ · 1\u00a0€\u00a0=\u00a01,10\u00a0\$$/)
     expect(row.find('.commission').exists()).toBe(false)
   })
 
@@ -172,7 +172,7 @@ describe('MovementRow', () => {
       },
     })
 
-    expect(row.find('.fx').text()).toMatch(/^5\.000\s¥ · 1 € = 175\s¥$/)
+    expect(row.find('.fx').text()).toMatch(/^5\.000\u00a0¥ · 1\u00a0€\u00a0=\u00a0175\u00a0¥$/)
   })
 
   it('US-42 criteri 5: drops the fx line for a currency without a symbol', () => {

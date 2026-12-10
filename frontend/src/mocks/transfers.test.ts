@@ -9,7 +9,7 @@ import {
   mockSubaccounts,
 } from './currencies'
 import { setMockCurrentUser } from './mockUser'
-import { setMockPremium } from './premium'
+import { PREMIUM_MONTHLY_LIMIT, setMockPremium } from './premium'
 import { mockSendTransfer, mockTransferLimit, mockTransferQuote } from './transfers'
 
 // Logged in as the user 1 of the seed. The mock keeps its state for the whole file, in order.
@@ -147,12 +147,48 @@ describe('mockTransferQuote (§21.2)', () => {
     resetMocks()
     seedUsd(10961)
 
+    // 5.000,00 $ in the USD sub-account's minor units — an amount no balance can pay.
+    // The number repeats the euro premium limit by chance; it is not that limit.
     const quote = mockTransferQuote({ currency: 'USD', amount: 500000 })
 
     expect(quote.eurAmount).toBe(456150)
     expect(quote.commission).toBe(6842)
     expect(quote.charge).toBe(462992)
     expect(quote.source).toBeNull()
+  })
+
+  it('P163: an explicit source quotes for that origin and is never auto-changed', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // The sub-account pays 20,00 $: the pinned origin and the auto-selection agree.
+    const sub = mockTransferQuote({ currency: 'USD', amount: 2000, source: 'subaccount' })
+    expect(sub.source).toBe('subaccount')
+    expect(sub.commission).toBe(0)
+    expect(sub.charge).toBe(1825)
+
+    // Pinned to the euros, the same 20,00 $ carry the commission even though the
+    // sub-account could pay: the figures are the requested origin's (§21.2, P163).
+    const main = mockTransferQuote({ currency: 'USD', amount: 2000, source: 'main' })
+    expect(main.source).toBe('main')
+    expect(main.commission).toBe(50)
+    expect(main.charge).toBe(1875)
+
+    // Pinned to the sub-account, 150,00 $ keep its figures even though it cannot pay:
+    // the send refuses it then (§21.3-6); the quote never re-chooses the origin (P149).
+    const shortSub = mockTransferQuote({ currency: 'USD', amount: 15000, source: 'subaccount' })
+    expect(shortSub.source).toBe('subaccount')
+    expect(shortSub.commission).toBe(0)
+    expect(shortSub.charge).toBe(13685)
+  })
+
+  it('P163: a source outside §21.1 is a body fault', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    expect(() => mockTransferQuote({ currency: 'USD', amount: 2000, source: 'euros' })).toThrow(
+      expect.objectContaining({ code: 'VALIDATION_ERROR' }) as Error,
+    )
   })
 
   it('PD-10: without a sub-account in that currency the quote is not found', () => {
@@ -283,20 +319,38 @@ describe('mockSendTransfer with a currency (§21.3)', () => {
     expectRejected({ toUserId: 'usr-05', amount: 0, currency: 'USD', source: 'subaccount' }, 'INVALID_AMOUNT')
   })
 
-  it('PE-05: a charge that is no longer the confirmed one answers the fresh quote', () => {
+  it('PE-05, §21.3-8: a stale charge answers the fresh quote re-quoted for the confirmed origin', () => {
     resetMocks()
     seedUsd(10961)
 
+    // The sub-account can pay the 20,00 $, so an auto quote would answer `subaccount` with
+    // no commission (charge 1.825 ¢). The confirmed origin is the euros, whose fresh quote
+    // charges 1.875 ¢: the mismatch `1875 ≠ 1800` is what triggers QUOTE_CHANGED.
     expect(() =>
       mockSendTransfer(
-        { toUserId: 'usr-05', amount: 15000, currency: 'USD', source: 'main', expectedCharge: 13841 },
+        { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'main', expectedCharge: 1800 },
         DEMO,
       ),
     ).toThrow(
       expect.objectContaining({
         code: 'QUOTE_CHANGED',
         message: "El tipus de canvi ha canviat. Revisa l'import.",
-        details: { quote: mockTransferQuote({ currency: 'USD', amount: 15000 }) },
+        // Re-quoted for the confirmed origin (P149), never auto-chosen again: the
+        // sub-account could pay the 20,00 $, so the auto quote would differ in source,
+        // commission and charge.
+        details: {
+          quote: {
+            currency: 'USD',
+            amount: 2000,
+            rateBps: 9123,
+            eurAmount: 1825,
+            source: 'main',
+            subaccountBalance: 10961,
+            commission: 50,
+            charge: 1875,
+            premium: null,
+          },
+        },
       }) as Error,
     )
     expect(mockBalance()).toBe(379521)
@@ -402,7 +456,7 @@ describe('the premium client (§21.7, US-29)', () => {
       subaccountBalance: 10961,
       commission: 0,
       charge: 13685,
-      premium: { monthlyLimit: 500000, remainingThisMonth: 486315, overLimit: 0 },
+      premium: { monthlyLimit: PREMIUM_MONTHLY_LIMIT, remainingThisMonth: 486315, overLimit: 0 },
     })
 
     const result = mockSendTransfer(
@@ -418,7 +472,7 @@ describe('the premium client (§21.7, US-29)', () => {
     })
     // The 136,85 € are booked against the month: the next quote has less room left.
     expect(mockTransferQuote({ currency: 'USD', amount: 100 }).premium).toEqual({
-      monthlyLimit: 500000,
+      monthlyLimit: PREMIUM_MONTHLY_LIMIT,
       remainingThisMonth: 486315 - 91,
       overLimit: 0,
     })
@@ -439,7 +493,7 @@ describe('the premium client (§21.7, US-29)', () => {
       subaccountBalance: 10961,
       commission: 55,
       charge: 13740,
-      premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 3685 },
+      premium: { monthlyLimit: PREMIUM_MONTHLY_LIMIT, remainingThisMonth: 0, overLimit: 3685 },
     })
   })
 
@@ -449,7 +503,7 @@ describe('the premium client (§21.7, US-29)', () => {
     setMockPremium(true)
 
     expect(mockTransferQuote({ currency: 'USD', amount: 15000 }).premium).toEqual({
-      monthlyLimit: 500000,
+      monthlyLimit: PREMIUM_MONTHLY_LIMIT,
       remainingThisMonth: 486315,
       overLimit: 0,
     })
@@ -462,7 +516,7 @@ describe('the premium client (§21.7, US-29)', () => {
 
     // §21.7: only the euro-origin payment counts for the month, so the room left is untouched.
     expect(mockTransferQuote({ currency: 'USD', amount: 15000 }).premium).toEqual({
-      monthlyLimit: 500000,
+      monthlyLimit: PREMIUM_MONTHLY_LIMIT,
       remainingThisMonth: 486315,
       overLimit: 0,
     })

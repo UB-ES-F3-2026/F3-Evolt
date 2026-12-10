@@ -3,7 +3,7 @@
  * formatting. Amounts in minor units (cents, or whole yen for JPY).
  */
 
-import { formatCents } from './money'
+import { formatCents, halfUpDiv } from './money'
 
 /** Every currency the bank offers, in the order the API and the UI list them. */
 export type CurrencyCode = 'EUR' | 'USD' | 'GBP' | 'CHF' | 'JPY'
@@ -46,6 +46,21 @@ export function currencyByCode(code: CurrencyCode): CurrencyInfo {
 export function eurosFromMinor(minor: number, rateBps: number): number {
   // Integer-exact equivalent of `Math.floor(minor * rateBps / 10000 + 0.5)`.
   return Math.floor((minor * rateBps + 5000) / 10000)
+}
+
+/**
+ * The rounded minor units one euro is worth at the given rate: `rateMinorFromBps(9123)`
+ * → `110`, read as «1 € = 1,10 $». It takes a raw `rateBps` on purpose: the fx row
+ * (US-42 criteri 5) and the exchange-confirm screen (§21.4) must build the same
+ * «1 € = …» label from the movement's/quote's OWN stored rate — never from the live
+ * table — or two moments of the same conversion could disagree on screen.
+ *
+ * The maths is the one `movementFxLabel` used to inline (behaviour-identical:
+ * `halfUpDiv(100 * EUR.rateBps, rateBps)`, so 9123 → 110), extracted so both
+ * call sites share it instead of copying it.
+ */
+export function rateMinorFromBps(rateBps: number): number {
+  return halfUpDiv(100 * currencyByCode('EUR').rateBps, rateBps)
 }
 
 /** One currency sub-account of the main account. */

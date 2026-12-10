@@ -137,7 +137,7 @@ onMounted(start)
 }
 
 .commission.free {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .premium-note {

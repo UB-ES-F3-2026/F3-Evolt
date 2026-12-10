@@ -54,16 +54,21 @@ export function mockTransferLimit(now: Date = new Date()): TransferLimit {
 }
 
 /**
- * GET /api/transfers/quote?currency=&amount= (docs/api.md §21.2): the server's figures
- * for a payment in a foreign currency. Like every mock it answers the wire shape and
+ * GET /api/transfers/quote?currency=&amount=[&source=] (docs/api.md §21.2): the server's
+ * figures for a payment in a foreign currency. Like every mock it answers the wire shape and
  * the service maps it.
  *
  * Validations in the contract's order, stopped at the first error: the currency, then
  * the sub-account of this user, then the amount. An amount that is not a whole number
- * of minor units is a body fault, never coerced.
+ * of minor units is a body fault, never coerced; so is a `source` outside §21.1.
+ *
+ * With `source` (§21.2, P163) the answer always reports that origin and its figures —
+ * the server never re-chooses (P149) and never answers `null` for a pinned quote. Without
+ * it, the auto-selection of US-28 runs: the sub-account if it can pay, then the euros,
+ * then `null` when nobody can.
  */
-export function mockTransferQuote(params: { currency?: unknown; amount?: unknown }): TransferQuoteJson {
-  const { currency, amount } = params
+export function mockTransferQuote(params: { currency?: unknown; amount?: unknown; source?: unknown }): TransferQuoteJson {
+  const { currency, amount, source } = params
 
   // 1. A code of §12.1 other than EUR: EUR is the euro send of §13.4, which has no quote.
   if (typeof currency !== 'string' || !isCurrencyCode(currency) || currency === 'EUR') {
@@ -80,6 +85,10 @@ export function mockTransferQuote(params: { currency?: unknown; amount?: unknown
     throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
   }
   if (amount <= 0) throw mockError('INVALID_AMOUNT', messageForCode('INVALID_AMOUNT'))
+  // The pinned origin is a query parameter of §21.1: anything else is a body fault too.
+  if (source !== undefined && source !== 'subaccount' && source !== 'main') {
+    throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
+  }
 
   // 4. The figures of §21.1, always in integer cents: the conversion rounds halves up and
   //    the commission is the one of §12.7 with the EUR as the source. Paying from the
@@ -92,19 +101,36 @@ export function mockTransferQuote(params: { currency?: unknown; amount?: unknown
   const premiumQuote = mockIsPremium() ? mockPremiumQuote(eurAmount) : null
   const mainCommission = premiumQuote ? premiumQuote.commission : commissionSrcMinor(eurAmount, 'EUR')
   const mainCharge = eurAmount + mainCommission
-  const source: TransferSource | null =
-    amount <= subaccountBalance ? 'subaccount' : mainCharge <= mockBalance() ? 'main' : null
-  const commission = source === 'subaccount' ? 0 : mainCommission
+
+  let quoteSource: TransferSource | null
+  let commission: number
+  let charge: number
+  if (source === 'subaccount') {
+    // Pinned: the sub-account's figures (the exact amount, no commission), even when its
+    // balance falls short — the send, not the quote, refuses it then (§21.3-6, P163).
+    quoteSource = 'subaccount'
+    commission = 0
+    charge = eurAmount
+  } else if (source === 'main') {
+    // Pinned: the euros' figures, with the commission, whatever the sub-account holds.
+    quoteSource = 'main'
+    commission = mainCommission
+    charge = mainCharge
+  } else {
+    quoteSource = amount <= subaccountBalance ? 'subaccount' : mainCharge <= mockBalance() ? 'main' : null
+    commission = quoteSource === 'subaccount' ? 0 : mainCommission
+    charge = eurAmount + commission
+  }
 
   return {
     currency,
     amount,
     rateBps,
     eurAmount,
-    source,
+    source: quoteSource,
     subaccountBalance,
     commission,
-    charge: eurAmount + commission,
+    charge,
     // US-29's premium object of §21.2; the standard client never has one.
     premium: premiumQuote?.premium ?? null,
   }
@@ -282,10 +308,11 @@ export function mockSendTransfer(
   }
 
   // 8. The charge the screen confirmed must still be the one calculated now (§21.3-8).
-  //    Only the euros origin sends it: the sub-account pays the exact amount.
+  //    Only the euros origin sends it: the sub-account pays the exact amount. The fresh
+  //    quote is re-quoted for the confirmed origin, never auto-chosen again (§21.3-8, P149).
   if (source === 'main' && charge !== expectedCharge) {
     throw mockError('QUOTE_CHANGED', messageForCode('QUOTE_CHANGED'), {
-      quote: mockTransferQuote({ currency: foreignCurrency, amount }),
+      quote: mockTransferQuote({ currency: foreignCurrency, amount, source }),
     })
   }
 

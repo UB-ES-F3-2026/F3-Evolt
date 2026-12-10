@@ -49,6 +49,7 @@ const {
   totalText,
   originBalanceLabel,
   originBalanceText,
+  insufficientMessage,
   concept,
   balance,
   isLoading,
@@ -138,7 +139,10 @@ onMounted(load)
             <dd class="strong commission" :class="{ free: isCommissionFree }">{{ commissionText }}</dd>
           </div>
           <div v-if="premiumNote !== null" class="note-row">
-            <p class="premium-note">{{ premiumNote }}</p>
+            <!-- dl only admits dt/dd (or div-wrapped dt/dd groups): the note is the dd
+                 of a hidden dt so the summary stays valid HTML. -->
+            <dt class="visually-hidden">Nota</dt>
+            <dd class="premium-note">{{ premiumNote }}</dd>
           </div>
           <div v-if="totalText !== null" class="row">
             <dt>{{ totalLabel }}</dt>
@@ -154,6 +158,9 @@ onMounted(load)
       <button type="button" class="button" :disabled="!canConfirm" @click="confirm">
         {{ isSubmitting ? 'Enviant…' : 'Confirmar enviament' }}
       </button>
+      <!-- The quote reported no origin able to pay (§21.2): the contract's message and
+           nothing to confirm. It cannot coincide with a send error, which needs a send. -->
+      <p v-if="insufficientMessage !== null" class="error" role="alert">{{ insufficientMessage }}</p>
       <p v-if="submitError" class="error" role="alert">{{ submitError }}</p>
       <router-link v-if="isRecipientMissing" :to="{ name: 'payments' }" class="choose-again">
         Torna a triar el destinatari
@@ -206,7 +213,7 @@ onMounted(load)
 }
 
 .commission.free {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .note-row {
