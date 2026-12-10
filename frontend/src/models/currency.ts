@@ -50,9 +50,10 @@ export function eurosFromMinor(minor: number, rateBps: number): number {
 
 /**
  * `minor` units of `rateBps` into whole euro cents, rounding UP (P162): what a
- * payment in a currency costs the client, never a cent less. Balances and the
- * §12.3 total keep `eurosFromMinor`; only the payment conversion rounds up,
- * like the backend's `to_euro_cents_rounded_up`.
+ * payment in a currency costs the client when it is charged in euros, never a cent
+ * less. Balances, the §12.3 total and a payment from the sub-account keep
+ * `eurosFromMinor` (§12.1's half-up); only the euro charge rounds up, like the
+ * backend's `to_euro_cents_rounded_up`.
  */
 export function eurosFromMinorRoundedUp(minor: number, rateBps: number): number {
   // Integer-exact ceiling: `⌈minor · rateBps / 10000⌉` without floats.

@@ -371,7 +371,7 @@ describe('mockSendTransfer with a currency (§21.3)', () => {
     expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
   })
 
-  it('PE-08: from the euros it takes the charge and answers the main account', () => {
+  it('PE-08, P162: from the euros it takes the charge and answers the main account', () => {
     resetMocks()
     seedUsd(10961)
 
@@ -389,6 +389,55 @@ describe('mockSendTransfer with a currency (§21.3)', () => {
     expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
     // §21.5: only the 9,13 € count for the daily limit, without the commission.
     expect(mockTransferLimit().remainingToday).toBe(100000 - 913)
+  })
+
+  it('P162: from the sub-account 10,00 $ book 912 ¢ (§12.1\'s half-up), not the 913 ¢ of the euro charge', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // The two rounding rules are on purpose (P162): the euro charge is the CEILING of
+    // the conversion (10,00 $ → 913 ¢) and a sub-account payment keeps §12.1's half-up
+    // (10,00 $ → 912 ¢), because there the payer hands over the exact foreign amount.
+    // The backend rounds the same way per origin: do not "unify" them back.
+    const result = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 1000, currency: 'USD', source: 'subaccount' },
+      DEMO,
+    )
+
+    // The sub-account pays the 10,00 $ and the euros do not move.
+    expect(result.from).toEqual({ id: 'sub-01', currency: 'USD', balance: 9961, isMain: false, rateBps: 9123 })
+    expect(result.balance).toBe(mockBalance())
+    expect(result.movement).toBeNull()
+    // §21.5: this origin's own figure limits the day — 912 ¢, not the 913 ¢ of the
+    // euro charge.
+    expect(mockTransferLimit().remainingToday).toBe(100000 - 912)
+  })
+
+  it('P162: the daily-limit check uses each origin\'s own figure', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // 990,88 € sent today leave 9,12 €: a 10,00 $ payment from the sub-account is
+    // exactly 9,12 € (P162's half-up) and fits, while from the euros it would be
+    // 9,13 € (the ceiling) and would not.
+    mockSendTransfer({ toUserId: 'usr-05', amount: 99088 }, DEMO)
+    expect(mockTransferLimit().remainingToday).toBe(912)
+
+    expect(() =>
+      mockSendTransfer(
+        { toUserId: 'usr-05', amount: 1000, currency: 'USD', source: 'main', expectedCharge: 963 },
+        DEMO,
+      ),
+    ).toThrow(
+      expect.objectContaining({ code: 'TRANSFER_LIMIT_EXCEEDED', details: { remainingToday: 912 } }) as Error,
+    )
+
+    const fromSub = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 1000, currency: 'USD', source: 'subaccount' },
+      DEMO,
+    )
+    expect(fromSub.from?.balance).toBe(9961)
+    expect(mockTransferLimit().remainingToday).toBe(0)
   })
 })
 
@@ -536,5 +585,8 @@ describe('the premium client (§21.7, US-29)', () => {
       remainingThisMonth: 486315,
       overLimit: 0,
     })
+    // §21.5: the day, on the other hand, books this origin's figure (P162): 20,00 $ are
+    // 1.825 ¢ from the sub-account.
+    expect(mockTransferLimit().remainingToday).toBe(100000 - 1825)
   })
 })

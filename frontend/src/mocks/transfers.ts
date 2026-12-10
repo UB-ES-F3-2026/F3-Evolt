@@ -8,6 +8,7 @@
 import {
   MAIN_SUBACCOUNT_ID,
   currencyByCode,
+  eurosFromMinor,
   eurosFromMinorRoundedUp,
   fromApiSubaccount,
   isCurrencyCode,
@@ -41,7 +42,9 @@ const INVALID_BODY_MESSAGE = 'Les dades de la petició no són vàlides.'
 
 /**
  * What was sent today, each entry in euro cents: a euro send stores its amount and a
- * payment in a currency its `eurAmount`, without the commission (§21.5).
+ * payment in a currency its `eurAmount`, without the commission (§21.5). That figure is
+ * the one of its own origin (P162): the ceiling from the euros, §12.1's half-up from the
+ * sub-account.
  */
 let sent: { at: number; amount: number }[] = []
 onMockUserChange(() => {
@@ -280,13 +283,20 @@ export function mockSendTransfer(
   // The figures of §21.1 on the balances before the send. Only a payment in a currency
   // reaches here: the euro send already left through `commitEuroSend`.
   const origin = fromApiSubaccount(row)
-  const eurAmount = eurosFromMinorRoundedUp(amount, currencyByCode(origin.code).rateBps)
-  // The premium commission, «com si es pagués des dels euros» (§21.2): the balance check,
-  // the daily-limit check and the QUOTE_CHANGED comparison below all use the same figures
-  // the quote showed, premium or not.
-  const premiumQuote = mockIsPremium() ? mockPremiumQuote(eurAmount) : null
+  const rateBps = currencyByCode(origin.code).rateBps
+  // The euro figure of the quote (§21.2): the ceiling, whichever the origin (P162).
+  const quoteEurAmount = eurosFromMinorRoundedUp(amount, rateBps)
+  // The euro figure THIS payment books and limits (§21.1, P162): two rounding rules on
+  // purpose. From the euros the payer is charged the ceiling (10,00 $ → 913 cents); from
+  // the sub-account the payer hands over the exact foreign amount, so its euro figure
+  // keeps §12.1's half-up (10,00 $ → 912 cents). The backend rounds the same way per
+  // origin (`_send_from_main` / `_send_from_subaccount`): never "unify" them back.
+  const eurAmount = source === 'main' ? quoteEurAmount : eurosFromMinor(amount, rateBps)
+  // The premium commission, «com si es pagués des dels euros» (§21.2): the balance check
+  // and the QUOTE_CHANGED comparison below use the quote's figures, premium or not.
+  const premiumQuote = mockIsPremium() ? mockPremiumQuote(quoteEurAmount) : null
   const commission =
-    source === 'main' ? (premiumQuote ? premiumQuote.commission : commissionSrcMinor(eurAmount, 'EUR')) : 0
+    source === 'main' ? (premiumQuote ? premiumQuote.commission : commissionSrcMinor(quoteEurAmount, 'EUR')) : 0
   const charge = eurAmount + commission
 
   const now = new Date()
@@ -305,7 +315,9 @@ export function mockSendTransfer(
     throw mockError('INSUFFICIENT_BALANCE', 'No tens prou saldo.')
   }
 
-  // 7. The daily limit counts the euro equivalent, without the commission (§21.5).
+  // 7. The daily limit counts the euro equivalent, without the commission (§21.5), with
+  //    the figure of this payment's own origin (P162): 912 cents from the sub-account,
+  //    913 cents from the euros.
   const { remainingToday } = mockTransferLimit(now)
   if (eurAmount > remainingToday) {
     throw mockError('TRANSFER_LIMIT_EXCEEDED', "Has superat el límit diari d'enviament.", { remainingToday })
@@ -332,7 +344,8 @@ export function mockSendTransfer(
       type: 'expense',
       counterparty: recipient.name,
     })
-    // The daily limit is booked after the write, so a write that throws spends nothing (§21.5).
+    // The daily limit is booked after the write, so a write that throws spends nothing
+    // (§21.5), and with this origin's figure (§12.1's half-up, P162).
     sent.push({ at: now.getTime(), amount: eurAmount })
     return {
       balance: mockBalance(),
@@ -353,7 +366,7 @@ export function mockSendTransfer(
   })
   sent.push({ at: now.getTime(), amount: eurAmount })
   // Only the euro-origin payment counts for the premium monthly limit (§21.7): the
-  // sub-account one never books usage.
+  // sub-account one never books usage (PM-10).
   recordMockPremiumUsage(eurAmount)
   return {
     balance,
