@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { mockBalance, mockHome } from './index'
+import { mockBalance, mockHome, mockMovement, mockMovements } from './index'
+import { fromApiMovement } from '@/models/movement'
 import {
   mockAddSubaccount,
   mockSetSubaccountBalance,
@@ -8,6 +9,7 @@ import {
   mockSubaccounts,
 } from './currencies'
 import { setMockCurrentUser } from './mockUser'
+import { setMockPremium } from './premium'
 import { mockSendTransfer, mockTransferLimit, mockTransferQuote } from './transfers'
 
 // Logged in as the user 1 of the seed. The mock keeps its state for the whole file, in order.
@@ -128,7 +130,9 @@ describe('mockTransferQuote (§21.2)', () => {
 
   it('PE-06: 4.000,00 $ the sub-account cannot pay, so the euros do', () => {
     resetMocks()
-    // The main account of the mocks holds 3.795,21 €, so 4.000,00 $ (3.649,20 € + 54,74 €) does not fit.
+    // The main account of the mocks holds 3.795,21 €, so the charge of 4.000,00 $
+    // (3.649,20 € + 54,74 € = 3.703,94 €) fits it; the backend seed holds 3.693,71 €,
+    // the balance docs/proves-multidivisa.md PE-06 assumes.
     seedUsd(10961)
 
     const quote = mockTransferQuote({ currency: 'USD', amount: 400000 })
@@ -316,5 +320,151 @@ describe('mockSendTransfer with a currency (§21.3)', () => {
     expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
     // §21.5: only the 9,12 € count for the daily limit, without the commission.
     expect(mockTransferLimit().remainingToday).toBe(100000 - 912)
+  })
+})
+
+describe('mockSendTransfer from the euros with the §21.4 fields (US-42)', () => {
+  it('PE-02, AC-1: pays 150,00 $ from the euros, movement −138,90 € with its fx and commission', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    const result = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 15000, currency: 'USD', source: 'main', expectedCharge: 13890 },
+      DEMO,
+    )
+
+    // 150,00 $ are 136,85 €, plus the 2,05 € commission of §21.1.
+    expect(result.balance).toBe(379521 - 13890)
+    expect(result.movement).toMatchObject({
+      amount: 13890,
+      type: 'expense',
+      icon: 'transfer',
+      fx: { currency: 'USD', amount: 15000, rateBps: 9123 },
+      commission: 205,
+    })
+    expect(result.from).toEqual({ id: 'main', currency: 'EUR', balance: 365631, isMain: true, rateBps: 10000 })
+    // The sub-account was not touched (P149).
+    expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
+    // §21.5: the daily limit counts the 136,85 € without the commission.
+    expect(mockTransferLimit().remainingToday).toBe(100000 - 13685)
+  })
+
+  it('PE-09, AC-5: the stored movement carries fx and commission, and a seed one still has neither', () => {
+    resetMocks()
+    seedUsd(10961)
+    mockSendTransfer({ toUserId: 'usr-05', amount: 15000, currency: 'USD', source: 'main', expectedCharge: 13890 }, DEMO)
+
+    // The movement of the payment is the newest of Inici and of the movements page:
+    // `mov-31`, not the `mov-32` docs/proves-multidivisa.md PE-09 assumes — that row
+    // runs after CV-01 has already added a movement.
+    const paid = mockMovement('mov-31')
+    expect(paid.fx).toEqual({ currency: 'USD', amount: 15000, rateBps: 9123 })
+    expect(paid.commission).toBe(205)
+    expect(mockHome().lastMovements[0]).toMatchObject({
+      fx: { currency: 'USD', amount: 15000, rateBps: 9123 },
+      commission: 205,
+    })
+    expect(mockMovements().items[0]).toMatchObject({ id: 'mov-31', commission: 205 })
+
+    // A seed movement keeps answering without those keys, and the mapper reads them as null.
+    const seed = mockMovement('mov-01')
+    expect('fx' in seed).toBe(false)
+    expect('commission' in seed).toBe(false)
+    expect(fromApiMovement(seed)).toMatchObject({ fx: null, commission: null })
+  })
+
+  it('PE-06, AC-2: from the euros without enough balance nothing changes', () => {
+    resetMocks()
+    seedUsd(10961)
+
+    // The main account holds 3.795,21 €, so 5.000,00 $ (4.561,50 € + 68,42 € = 4.629,92 €)
+    // do not fit; the balance check of §21.3-6 refuses before the daily limit is reached.
+    // (4.000,00 $ would fit the balance, so the task's original figures were unusable.)
+    expectRejected(
+      { toUserId: 'usr-05', amount: 500000, currency: 'USD', source: 'main', expectedCharge: 462992 },
+      'INSUFFICIENT_BALANCE',
+    )
+  })
+})
+
+describe('the premium client (§21.7, US-29)', () => {
+  it('US-42 AC-3, PM-09: a quote under the monthly limit has no commission, and the payment books the usage', () => {
+    resetMocks()
+    seedUsd(10961)
+    setMockPremium(true)
+
+    expect(mockTransferQuote({ currency: 'USD', amount: 15000 })).toEqual({
+      currency: 'USD',
+      amount: 15000,
+      rateBps: 9123,
+      eurAmount: 13685,
+      source: 'main',
+      subaccountBalance: 10961,
+      commission: 0,
+      charge: 13685,
+      premium: { monthlyLimit: 500000, remainingThisMonth: 486315, overLimit: 0 },
+    })
+
+    const result = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 15000, currency: 'USD', source: 'main', expectedCharge: 13685 },
+      DEMO,
+    )
+
+    expect(result.balance).toBe(379521 - 13685)
+    expect(result.movement).toMatchObject({
+      amount: 13685,
+      commission: 0,
+      fx: { currency: 'USD', amount: 15000, rateBps: 9123 },
+    })
+    // The 136,85 € are booked against the month: the next quote has less room left.
+    expect(mockTransferQuote({ currency: 'USD', amount: 100 }).premium).toEqual({
+      monthlyLimit: 500000,
+      remainingThisMonth: 486315 - 91,
+      overLimit: 0,
+    })
+  })
+
+  it('US-42 AC-3, PM-11: only the part of the payment that passes the monthly limit pays commission', () => {
+    resetMocks()
+    seedUsd(10961)
+    setMockPremium(true, 490000)
+
+    // 136,85 € pass the 1.000,00 € still free: the 36,85 € of over-limit pay the 1,5 % (0,55 €).
+    expect(mockTransferQuote({ currency: 'USD', amount: 15000 })).toEqual({
+      currency: 'USD',
+      amount: 15000,
+      rateBps: 9123,
+      eurAmount: 13685,
+      source: 'main',
+      subaccountBalance: 10961,
+      commission: 55,
+      charge: 13740,
+      premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 3685 },
+    })
+  })
+
+  it('PM-10, US-29: a payment from the sub-account books no premium usage', () => {
+    resetMocks()
+    seedUsd(10961)
+    setMockPremium(true)
+
+    expect(mockTransferQuote({ currency: 'USD', amount: 15000 }).premium).toEqual({
+      monthlyLimit: 500000,
+      remainingThisMonth: 486315,
+      overLimit: 0,
+    })
+
+    const result = mockSendTransfer(
+      { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'subaccount' },
+      DEMO,
+    )
+    expect(result.movement).toBeNull()
+
+    // §21.7: only the euro-origin payment counts for the month, so the room left is untouched.
+    expect(mockTransferQuote({ currency: 'USD', amount: 15000 }).premium).toEqual({
+      monthlyLimit: 500000,
+      remainingThisMonth: 486315,
+      overLimit: 0,
+    })
   })
 })

@@ -89,6 +89,15 @@ describe('fromApiTransferQuote (US-28, docs/api.md §21.2)', () => {
     expect(quote.premium).toBeNull()
   })
 
+  it('maps the premium object of §21.7 field by field (US-29, US-42)', () => {
+    const premium = { monthlyLimit: 500000, remainingThisMonth: 486315, overLimit: 0 }
+    expect(fromApiTransferQuote({ ...quoteJson, premium }).premium).toEqual(premium)
+  })
+
+  it('reads a malformed premium as the standard client (null), never as a guess', () => {
+    expect(fromApiTransferQuote({ ...quoteJson, premium: 'x' as never }).premium).toBeNull()
+  })
+
   it('throws on a currency outside the closed list', () => {
     expect(() => fromApiTransferQuote({ ...quoteJson, currency: 'AUD' })).toThrow()
   })
@@ -134,6 +143,8 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
       category: 'other',
       // T29.2 (US-29): `commission` is mapped on every movement, `null` when it is missing.
       commission: null,
+      // T42.2 (US-42): `fx` is mapped on every movement, `null` when it is missing.
+      fx: null,
     })
     expect(transfer.from).toEqual({ id: 'main', code: 'EUR', balance: 355481 })
   })
@@ -179,6 +190,17 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
       source: 'subaccount',
     }
     expect(currencySend.currency).toBe('USD')
+    // US-42: paying from the euros carries the charge «Confirmar» showed (§21.3, camelCase).
+    const euroOriginSend: TransferRequest = {
+      toUserId: 'usr-05',
+      amount: 15000,
+      concept: null,
+      currency: 'USD',
+      source: 'main',
+      expectedCharge: 13890,
+    }
+    expect(euroOriginSend.source).toBe('main')
+    expect(euroOriginSend.expectedCharge).toBe(13890)
     const euroSend: TransferRequest = { toUserId: 'usr-05', amount: 2000, concept: null }
     expect(euroSend.currency).toBeUndefined()
     expect(euroSend.source).toBeUndefined()
@@ -186,7 +208,7 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
   })
 })
 
-describe('transferQuoteError (US-28 criteri 4/5)', () => {
+describe('transferQuoteError (US-42, docs/api.md §21.2)', () => {
   const quote = (source: TransferQuote['source'], eurAmount = 1825): TransferQuote => ({
     currency: 'USD',
     amount: 2000,
@@ -203,21 +225,26 @@ describe('transferQuoteError (US-28 criteri 4/5)', () => {
     expect(transferQuoteError(quote('subaccount'), limit)).toBeNull()
   })
 
-  it('warns about the subaccount balance when the quote falls back to the euros', () => {
-    expect(transferQuoteError(quote('main'), limit)).toBe('No tens prou saldo en USD.')
+  it('accepts a payment from the euros within the limit: it is a valid origin since US-42 (AC-1)', () => {
+    // Before US-42 this said «No tens prou saldo en USD.»; the euros pay now (§21.1).
+    expect(transferQuoteError(quote('main'), limit)).toBeNull()
   })
 
-  it('warns the same when no account can pay (null source)', () => {
-    expect(transferQuoteError(quote(null), limit)).toBe('No tens prou saldo en USD.')
+  it('says «No tens prou saldo.» only when no origin can pay (US-42 AC-2)', () => {
+    expect(transferQuoteError(quote(null), limit)).toBe('No tens prou saldo.')
   })
 
-  it('checks the balance before the limit, in the contract validation order', () => {
-    // Under the limit (1.825 € of 980,00 € left), but the source is not the subaccount.
-    expect(transferQuoteError(quote('main', 1825), limit)).toBe('No tens prou saldo en USD.')
+  it('speaks of the daily limit when the euros pay over it: §21.5 applies to both origins', () => {
+    expect(transferQuoteError(quote('main', 98001), limit)).toBe(transferLimitMessage(100000))
   })
 
-  it('speaks of the daily limit when the subaccount pays but the euros pass it (US-28 criteri 5)', () => {
+  it('speaks of the daily limit also for the subaccount over it (US-28 criteri 5)', () => {
     expect(transferQuoteError(quote('subaccount', 98001), limit)).toBe(transferLimitMessage(100000))
+  })
+
+  it('checks the balance before the limit, in the contract validation order (§21.3)', () => {
+    // Over the limit, but with no origin able to pay either: the balance text wins.
+    expect(transferQuoteError(quote(null, 98001), limit)).toBe('No tens prou saldo.')
   })
 })
 

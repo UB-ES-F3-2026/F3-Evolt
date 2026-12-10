@@ -30,6 +30,7 @@ import { mockBalance, mockError, recordAccountMovement } from './index'
 import { mockRecordSubaccountMovement, mockSubaccounts } from './currencies'
 import { madridDayKey, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
+import { mockIsPremium, mockPremiumQuote, recordMockPremiumUsage } from './premium'
 import { mockUser, mockUserIdByEmail } from './users'
 
 /** 1.000,00 € a day (docs/api.md §13.5); the screens read it from `mockTransferLimit`. */
@@ -86,7 +87,10 @@ export function mockTransferQuote(params: { currency?: unknown; amount?: unknown
   const { rateBps } = currencyByCode(currency)
   const subaccountBalance = row.balance
   const eurAmount = eurosFromMinor(amount, rateBps)
-  const mainCommission = commissionSrcMinor(eurAmount, 'EUR')
+  // The premium client's commission is «calculat com si es pagués des dels euros» (§21.2),
+  // whatever origin the quote ends up choosing.
+  const premiumQuote = mockIsPremium() ? mockPremiumQuote(eurAmount) : null
+  const mainCommission = premiumQuote ? premiumQuote.commission : commissionSrcMinor(eurAmount, 'EUR')
   const mainCharge = eurAmount + mainCommission
   const source: TransferSource | null =
     amount <= subaccountBalance ? 'subaccount' : mainCharge <= mockBalance() ? 'main' : null
@@ -101,8 +105,8 @@ export function mockTransferQuote(params: { currency?: unknown; amount?: unknown
     subaccountBalance,
     commission,
     charge: eurAmount + commission,
-    // The premium object is US-29's: the standard client never has one (§21.2).
-    premium: null,
+    // US-29's premium object of §21.2; the standard client never has one.
+    premium: premiumQuote?.premium ?? null,
   }
 }
 
@@ -247,7 +251,12 @@ export function mockSendTransfer(
   // reaches here: the euro send already left through `commitEuroSend`.
   const origin = fromApiSubaccount(row)
   const eurAmount = eurosFromMinor(amount, currencyByCode(origin.code).rateBps)
-  const commission = source === 'main' ? commissionSrcMinor(eurAmount, 'EUR') : 0
+  // The premium commission, «com si es pagués des dels euros» (§21.2): the balance check,
+  // the daily-limit check and the QUOTE_CHANGED comparison below all use the same figures
+  // the quote showed, premium or not.
+  const premiumQuote = mockIsPremium() ? mockPremiumQuote(eurAmount) : null
+  const commission =
+    source === 'main' ? (premiumQuote ? premiumQuote.commission : commissionSrcMinor(eurAmount, 'EUR')) : 0
   const charge = eurAmount + commission
 
   const now = new Date()
@@ -302,11 +311,19 @@ export function mockSendTransfer(
     }
   }
 
-  // TODO(US-42): T42.2 adds fx/commission to this movement (§21.4/P154).
   // Paid from the euros (`source: main`): the whole charge, commission included. The §13.4
-  // euro send never gets here — it wrote through `commitEuroSend` above, without commission.
-  const { balance, movement } = recordAccountMovement(cleaned, 'expense', 'transfer', charge, now)
+  // euro send never gets here — it wrote through `commitEuroSend` above, without commission
+  // and without the §21.4 fields.
+  // The movement carries the §21.4 fields (P154): the grey «150,00 $ · 1 € = 1,10 $» line
+  // and the commission that Inici, Moviments and the detail read (PE-02, PE-09).
+  const { balance, movement } = recordAccountMovement(cleaned, 'expense', 'transfer', charge, now, undefined, {
+    fx: { currency: origin.code, amount, rateBps: currencyByCode(origin.code).rateBps },
+    commission,
+  })
   sent.push({ at: now.getTime(), amount: eurAmount })
+  // Only the euro-origin payment counts for the premium monthly limit (§21.7): the
+  // sub-account one never books usage.
+  recordMockPremiumUsage(eurAmount)
   return {
     balance,
     movement,

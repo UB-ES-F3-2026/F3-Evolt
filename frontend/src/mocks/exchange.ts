@@ -163,13 +163,19 @@ function applyExchange(
     amount,
     commission: preview.commissionSrcMinor,
     received: preview.exactReceivedMinor,
+    // Still the standard client: nothing turns the premium state of ./premium.ts on
+    // for the exchange mock (divergence note in ./premium.ts).
     premium: null,
   }
 }
 
 /**
- * GET /api/exchanges/quote (§21.8), computed with the local preview. The mocks know
- * no premium client, so this quote is always the standard one (`premium: null`).
+ * GET /api/exchanges/quote (§21.8), computed with the local preview. The exchange
+ * mock keeps answering the standard client (`premium: null`) because nothing turns
+ * the premium state of ./premium.ts on for it. Known divergence: a future premium
+ * seed calling `setMockPremium(true)` globally would make the transfer quote go
+ * premium while this one stays `premium: null` — a known, deliberate gap for
+ * whoever adds the premium seed (divergence note in ./premium.ts).
  */
 export function mockExchangeQuote(request: ExchangeQuoteRequest): ExchangeQuote {
   const preview = exchangePreview(request.amount, request.fromCurrency, request.toCurrency, 0)

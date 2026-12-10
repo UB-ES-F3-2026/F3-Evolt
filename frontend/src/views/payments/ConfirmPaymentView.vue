@@ -39,6 +39,14 @@ const {
   chargeText,
   originLabel,
   originText,
+  rateLabel,
+  rateText,
+  commissionLabel,
+  commissionText,
+  isCommissionFree,
+  premiumNote,
+  totalLabel,
+  totalText,
   originBalanceLabel,
   originBalanceText,
   concept,
@@ -80,7 +88,8 @@ onMounted(load)
     <section v-else-if="confirmation" class="card success" role="status">
       <span class="tick"><Check :size="40" /></span>
       <p class="success-text">{{ confirmation }}</p>
-      <!-- A payment in a currency leaves the sub-account's balance (US-28 criteri 6). -->
+      <!-- The origin's balance: the sub-account's (US-28 criteri 6) or, paid from the
+           euros, the euro balance the answer brings (US-42 AC-4). -->
       <p v-if="originBalanceText" class="success-balance">{{ originBalanceLabel }}: {{ originBalanceText }}</p>
       <p v-else-if="balance !== null" class="success-balance">
         Saldo disponible: <MoneyAmount :cents="balance" :hidden="isHidden" />
@@ -116,6 +125,24 @@ onMounted(load)
           <div v-if="originText !== null" class="row">
             <dt>{{ originLabel }}</dt>
             <dd class="strong">{{ originText }}</dd>
+          </div>
+          <!-- Paid from the euros (US-42 AC-1, mockups US-42-confirmar-euros and
+               US-42-confirmar-euros-premium): es cobra de → tipus de canvi → comissió →
+               nota del premium → «Se't descomptaran». -->
+          <div v-if="rateText !== null" class="row">
+            <dt>{{ rateLabel }}</dt>
+            <dd class="strong">{{ rateText }}</dd>
+          </div>
+          <div v-if="commissionText !== null" class="row">
+            <dt>{{ commissionLabel }}</dt>
+            <dd class="strong commission" :class="{ free: isCommissionFree }">{{ commissionText }}</dd>
+          </div>
+          <div v-if="premiumNote !== null" class="note-row">
+            <p class="premium-note">{{ premiumNote }}</p>
+          </div>
+          <div v-if="totalText !== null" class="row">
+            <dt>{{ totalLabel }}</dt>
+            <dd class="strong">{{ totalText }}</dd>
           </div>
           <div v-if="currency === null && balance !== null" class="row">
             <dt>Saldo disponible</dt>
@@ -157,7 +184,9 @@ onMounted(load)
   padding: 0.75rem 0;
 }
 
-.row + .row {
+.row + .row,
+.row + .note-row,
+.note-row + .row {
   border-top: 1px solid var(--color-border);
 }
 
@@ -168,6 +197,26 @@ onMounted(load)
 .row dd {
   margin: 0;
   min-width: 0;
+  text-align: right;
+}
+
+/* The commission is money leaving the account, so red; a premium client pays none. */
+.commission {
+  color: var(--color-expense);
+}
+
+.commission.free {
+  color: var(--color-income);
+}
+
+.note-row {
+  padding: 0.5rem 0;
+}
+
+.premium-note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
   text-align: right;
 }
 

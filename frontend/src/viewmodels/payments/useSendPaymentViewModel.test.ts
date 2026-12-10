@@ -258,22 +258,142 @@ describe('useSendPaymentViewModel', () => {
     expect(dependencies.getTransferQuote).not.toHaveBeenCalled()
   })
 
-  it('PDP-06 (US-28 criteri 4): a quote no amount of the subaccount can pay says «No tens prou saldo en USD.»', async () => {
-    for (const source of ['main', null] as const) {
-      const { viewModel } = setUp({
-        getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
-        getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ amount: 10962, source, commission: 167, charge: 1993 }))),
-      })
-      await viewModel.load()
+  // The PDP-06 row of docs/proves-multidivisa.md is the pre-US-42 one: it expected the
+  // subaccount text for both quotes. US-42 makes the euros a valid origin, so only the
+  // null source blocks now (§21.2).
+  it('PDP-06 (US-42 AC-1/AC-2): a quote the euros can pay goes on, and only no origin at all says «No tens prou saldo.»', async () => {
+    // 109,62 $ is one cent over the sub-account's 109,61 $, so §21.2 answers `source: 'main'`
+    // with the coherent figures of §21.1: 100,01 € + the 1,50 € commission.
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferQuote: vi.fn(() =>
+        Promise.resolve(usdQuote({ amount: 10962, source: 'main', eurAmount: 10001, commission: 150, charge: 10151 })),
+      ),
+    })
+    await viewModel.load()
 
-      viewModel.currency.value = 'USD'
-      await flushQuote()
-      typeOnKeypad(viewModel, '10962')
-      await flushQuote()
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '109,62')
+    await flushQuote()
 
-      expect(viewModel.amountError.value).toBe('No tens prou saldo en USD.')
-      expect(viewModel.canContinue.value).toBe(false)
-    }
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+
+    // The no-origin example of the view test: 4.100,00 $ cost 3.796,54 € with the
+    // commission, 1,33 € more than the 3.795,21 € of the euros.
+    const blocked = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferQuote: vi.fn(() =>
+        Promise.resolve(
+          usdQuote({ amount: 410000, source: null, eurAmount: 374043, commission: 5611, charge: 379654 }),
+        ),
+      ),
+    })
+    await blocked.viewModel.load()
+
+    blocked.viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(blocked.viewModel, '4100')
+    await flushQuote()
+
+    expect(blocked.viewModel.amountError.value).toBe('No tens prou saldo.')
+    expect(blocked.viewModel.canContinue.value).toBe(false)
+  })
+
+  it('US-42 AC-1: a quote the euros can pay keeps «Continuar» active and hands the draft its origin and charge', async () => {
+    // 109,62 $ is one cent over the sub-account's 109,61 $, so §21.2 answers `source: 'main'`.
+    const { viewModel, dependencies } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferQuote: vi.fn(() =>
+        Promise.resolve(usdQuote({ amount: 10962, source: 'main', eurAmount: 10001, commission: 150, charge: 10151 })),
+      ),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '109,62')
+    await flushQuote()
+
+    // The euros origin pays it (§21.2): no «No tens prou saldo.» and the screen goes on.
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
+
+    expect(await viewModel.continueToConfirm()).toBe(true)
+    // The origin and the charge it confirmed travel to «Confirmar» (§21.3).
+    expect(dependencies.goToConfirm).toHaveBeenCalledWith({
+      to: 'usr-02',
+      amount: 10962,
+      concept: null,
+      currency: 'USD',
+      source: 'main',
+      expectedCharge: 10151,
+    })
+  })
+
+  it('US-42 AC-2: no origin at all says «No tens prou saldo.», disables «Continuar» and sends nothing', async () => {
+    // The same no-origin example as the view test: 4.100,00 $ cost 3.796,54 € with the
+    // commission, 1,33 € more than the euros hold, so no origin can pay.
+    const { viewModel, dependencies } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferQuote: vi.fn(() =>
+        Promise.resolve(
+          usdQuote({ amount: 410000, source: null, eurAmount: 374043, commission: 5611, charge: 379654 }),
+        ),
+      ),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '4100')
+    await flushQuote()
+
+    // The null origin wins over the limit: `transferQuoteError` checks `source` first
+    // (§21.3 balance before limit), so this is never the daily-limit text.
+    expect(viewModel.amountError.value).toBe('No tens prou saldo.')
+    expect(viewModel.canContinue.value).toBe(false)
+    expect(await viewModel.continueToConfirm()).toBe(false)
+    expect(dependencies.goToConfirm).not.toHaveBeenCalled()
+  })
+
+  it('US-42 AC-12: over the daily limit from the euros says the limit, not the balance', async () => {
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 1000 })),
+      getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ source: 'main', eurAmount: 1825, charge: 1875 }))),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    // §21.5 counts `eurAmount` for both origins: the limit wins, never the balance text.
+    expect(viewModel.amountError.value).toMatch(/^Has superat el límit diari de 1\.000,00\s€\.$/)
+    expect(viewModel.amountError.value).not.toBe('No tens prou saldo.')
+    expect(viewModel.canContinue.value).toBe(false)
+  })
+
+  it('US-42 AC-12: the limit counts the converted euros, not the charge with its commission', async () => {
+    const { viewModel } = setUp({
+      getSubaccounts: vi.fn(() => Promise.resolve(fakeList(USD_SUBACCOUNT))),
+      getTransferLimit: vi.fn(() => Promise.resolve({ dailyLimit: 100000, remainingToday: 1850 })),
+      getTransferQuote: vi.fn(() => Promise.resolve(usdQuote({ source: 'main', eurAmount: 1825, commission: 50, charge: 1875 }))),
+    })
+    await viewModel.load()
+
+    viewModel.currency.value = 'USD'
+    await flushQuote()
+    typeOnKeypad(viewModel, '20')
+    await flushQuote()
+
+    // §21.5 counts `eurAmount` (18,25 €) without the commission: the 18,75 € charge over
+    // the 18,50 € left must not block, or the check would be reading `charge`.
+    expect(viewModel.amountError.value).toBeNull()
+    expect(viewModel.canContinue.value).toBe(true)
   })
 
   it('PDP-07 (US-28 criteri 5): the daily limit counts the euros of the quote and blocks above it', async () => {

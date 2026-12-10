@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter, type RouteLocationNormalized, Router
 import { mockBalance } from '@/mocks'
 import { mockAddSubaccount, mockSetSubaccountBalance } from '@/mocks/currencies'
 import { setMockCurrentUser } from '@/mocks/mockUser'
+import { setMockPremium } from '@/mocks/premium'
 import { DEMO_IDENTIFIER } from '@/mocks/seed'
 import ConfirmPaymentView from './ConfirmPaymentView.vue'
 import HomeView from '@/views/home/HomeView.vue'
@@ -265,5 +266,125 @@ describe('US-28 — the back link of «Confirmar» (mockups US-28-confirmar-subc
     await router.push(href)
     expect(router.currentRoute.value.name).toBe('send-payment')
     expect(router.currentRoute.value.query.to).toBe(to)
+  })
+})
+
+describe('US-42 — «Confirmar» des dels euros (T42.2)', () => {
+  // US-42's example (PEP-01): 150,00 $ with only 109,61 $ in the dollar sub-account.
+  const EUROS_DRAFT = '/pagaments/confirmar?to=usr-05&amount=15000&currency=USD&source=main'
+
+  /** The starting point of PEP-01 (CV-01): the dollar sub-account with 109,61 $. */
+  async function mountEurosDraft() {
+    mockAddSubaccount({ currency: 'USD' })
+    mockSetSubaccountBalance('USD', 10961)
+    const router = makeRouter()
+    await router.push(EUROS_DRAFT)
+    await router.isReady()
+    const view = mount(Host, { global: { plugins: [router] } })
+    await flushPromises()
+    return { router, view }
+  }
+
+  it('PEP-01/PEP-02 (US-42 criteris 1 and 4): the summary shows «Compte en euros», «1 € = 1,10 $», the red commission and «Se\'t descomptaran 138,90 €», and the tick carries the euro balance', async () => {
+    const { router, view } = await mountEurosDraft()
+
+    const summary = view.get('.summary')
+    // The rows of US-42-confirmar-euros, in the mockup's order and with no sub-account balance.
+    expect(summary.findAll('dt').map((dt) => dt.text())).toEqual([
+      'Destinatari',
+      'Import',
+      'Es cobra de',
+      'Tipus de canvi',
+      'Comissió',
+      "Se't descomptaran",
+    ])
+    const painted = plain(summary.text())
+    expect(painted).toContain('150,00 $')
+    expect(painted).toContain('Compte en euros')
+    expect(painted).toContain('1 € = 1,10 $')
+    expect(painted).toContain('138,90 €')
+    expect(painted).not.toContain('Saldo disponible')
+    expect(painted).not.toContain('Saldo en USD')
+    // jsdom applies no CSS, so the class is what pins the commission's red colour.
+    const commission = summary.findAll('dd').find((dd) => plain(dd.text()) === '2,05 €')
+    expect(commission?.classes()).toContain('commission')
+    expect(commission?.classes()).not.toContain('free')
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    const status = view.get('[role="status"]')
+    expect(status.get('.success-text').text()).toMatch(/^Has enviat 150,00\s\$ a Izan$/)
+    expect(plain(status.get('.success-balance').text())).toMatch(/^Saldo disponible:\s*3\.656,31\s€$/)
+
+    vi.advanceTimersByTime(1500)
+    await flushPromises()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it('PEP-05 (US-42 criteri 3): a premium client inside the limit sees «Sense comissió» in green, the grey «Et queden 4.863,15 €…» and «Se\'t descomptaran 136,85 €»', async () => {
+    // Nothing used this month yet: the whole 136,85 € fits under the 5.000,00 € limit.
+    setMockPremium(true)
+    const { view } = await mountEurosDraft()
+
+    const summary = view.get('.summary')
+    const painted = plain(summary.text())
+    expect(painted).toContain('Sense comissió')
+    expect(painted).toContain('Et queden 4.863,15 € sense comissió aquest mes')
+    expect(painted).toContain('136,85 €')
+    expect(painted).not.toContain('2,05 €')
+    // Free reads green, so the class is what the colour hangs on.
+    const commission = summary.findAll('dd').find((dd) => plain(dd.text()) === 'Sense comissió')
+    expect(commission?.classes()).toContain('commission')
+    expect(commission?.classes()).toContain('free')
+  })
+
+  it('PEP-05 (US-42 criteri 3): past the limit only the excess pays: «0,55 €» in red and the over-limit note', async () => {
+    // 4.900,00 € already used: only 10,00 € fit, so 36,85 € pay the 1,5 % commission.
+    setMockPremium(true, 490000)
+    const { view } = await mountEurosDraft()
+
+    const summary = view.get('.summary')
+    const painted = plain(summary.text())
+    expect(painted).toContain("Passes el límit en 36,85 €: només pagues comissió d'aquesta part")
+    expect(painted).toContain('137,40 €')
+    const commission = summary.findAll('dd').find((dd) => plain(dd.text()) === '0,55 €')
+    expect(commission?.classes()).toContain('commission')
+    expect(commission?.classes()).not.toContain('free')
+  })
+
+  it('PEP-06 (US-42 AC-7): QUOTE_CHANGED shows its message, repaints the new figures and sends nothing until it is confirmed again', async () => {
+    const { router, view } = await mountEurosDraft()
+
+    expect(plain(view.get('.summary').text())).toContain('138,90 €')
+
+    // The premium month moved between the two screens: the charge the server computes now
+    // is 137,40 €, so the confirmed 138,90 € is no longer the one (§21.3-8).
+    setMockPremium(true, 490000)
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    expect(view.text()).toContain("El tipus de canvi ha canviat. Revisa l'import.")
+    const repainted = plain(view.get('.summary').text())
+    expect(repainted).toContain('137,40 €')
+    expect(repainted).toContain('0,55 €')
+    // Nothing moved: the message is not a send.
+    expect(mockBalance()).toBe(379521)
+
+    // Confirmed again against the repainted figures, the send goes through.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    expect(view.find('[role="status"]').exists()).toBe(true)
+
+    vi.advanceTimersByTime(1500)
+    await flushPromises()
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('home')
   })
 })

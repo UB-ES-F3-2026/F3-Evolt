@@ -13,6 +13,7 @@ function movement(n: number): Movement {
     icon: 'other',
     category: n % 2 ? 'other' : null,
     commission: null,
+    fx: null,
   }
 }
 
