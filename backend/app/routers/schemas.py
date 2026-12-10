@@ -12,7 +12,7 @@ from typing import Annotated
 from pydantic import BaseModel, BeforeValidator, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from app.models import Movement, XpEntry
+from app.models import Fx, Movement, XpEntry
 from app.services.xp_service import XpResult, XpStatus
 
 _MONTH_FORMAT = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -31,9 +31,27 @@ def _parse_month(value: object) -> str:
 Month = Annotated[str, BeforeValidator(_parse_month)]
 
 
+class FxResponse(BaseModel):
+    """L'objecte `fx` del contracte (§21.4, P154), en camelCase com la resta de l'API."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    currency: str
+    amount: int
+    rate_bps: int
+
+    @classmethod
+    def from_fx(cls, fx: Fx | None) -> "FxResponse | None":
+        return None if fx is None else cls(
+            currency=fx.currency,
+            amount=fx.amount,
+            rate_bps=fx.rate_bps,
+        )
+
+
 class MovementResponse(BaseModel):
     """Objecte `Movement` del contracte (§3 i §18.2): sense els camps interns (`kind`, `seq`,
-    `account_id`, `manual_category`)."""
+    `account_id`, `manual_category`, `eur_amount`). El `fx` ve de §21.4 (P154)."""
 
     id: str
     amount: int
@@ -44,6 +62,7 @@ class MovementResponse(BaseModel):
     counterparty: str | None
     status: str
     reference: str
+    fx: FxResponse | None
     # §21.4 (P154, T29.1): la comissió inclosa a l'`amount` d'un canvi des dels euros, o `null`.
     commission: int | None
     # Sense valor per defecte: la clau surt sempre, també amb `null` (§18.2).
@@ -62,6 +81,7 @@ class MovementResponse(BaseModel):
             counterparty=movement.counterparty,
             status=movement.status,
             reference=movement.reference,
+            fx=FxResponse.from_fx(movement.fx),
             commission=movement.commission,
             category=movement.category,
         )

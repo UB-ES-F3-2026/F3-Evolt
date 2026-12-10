@@ -104,6 +104,8 @@ def test_paying_a_pending_request_sends_the_money(client: TestClient, seed: Seed
             "commission": None,
             # «sopar» és una paraula clau de Menjar (US-33, §18.2).
             "category": "food",
+            # T42.1 (§21.4): el `fx` surt sempre; pagar una petició en euros no el té.
+            "fx": None,
         },
         "request": {
             "id": "req-06",

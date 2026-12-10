@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from app.models.category import CATEGORIES, automatic_category
 from app.models.clock import MADRID_TZ
+from app.models.currency import CURRENCIES
 from app.models.text import fold_text
 
 TYPE_INCOME = "income"
@@ -49,15 +50,42 @@ def check_commission(commission: int | None, amount: int) -> None:
         raise ValueError("commission ha d'anar de 0 a l'amount")
 
 
+@dataclass(frozen=True)
+class Fx:
+    """El `fx` d'un moviment (docs/api.md §21.4, P154): la divisa, l'import en aquella
+    divisa i el tipus fix d'un moviment en euros que ve d'una altra divisa — un pagament
+    carregat als euros, un pagament cobrat en euros o un canvi que toca el compte euro.
+    `rate_bps` és el tipus de la `currency` (§12.1); no es comprova contra la taula.
+    """
+
+    currency: str
+    amount: int
+    rate_bps: int
+
+    def __post_init__(self) -> None:
+        if self.currency not in CURRENCIES:
+            raise ValueError(f"currency no vàlida: {self.currency!r}")
+        if not isinstance(self.amount, int) or isinstance(self.amount, bool):
+            raise TypeError("amount ha de ser un enter en la unitat menor de la divisa")
+        if self.amount <= 0:
+            raise ValueError("amount ha de ser > 0")
+        if not isinstance(self.rate_bps, int) or isinstance(self.rate_bps, bool):
+            raise TypeError("rate_bps ha de ser un enter")
+        if self.rate_bps <= 0:
+            raise ValueError("rate_bps ha de ser > 0")
+
+
 @dataclass
 class Movement:
     """Moviment del compte principal.
 
     Camps de l'API: id, amount, concept, date, type, icon, counterparty, status,
-    reference, commission i category (calculada, §18.2).
+    reference, commission, fx i category (calculada, §18.2).
       - commission: la comissió en cèntims d'euro inclosa a l'`amount`, al moviment
         d'un canvi que surt dels euros (§21.4, P154, T29.1): `0` si el premium no
         n'ha pagat. `None` a la resta, també a tots els moviments d'abans.
+      - fx: el costat en divisa d'un moviment en euros que ve d'una altra divisa
+        (§21.4, P154): `None` a tots els moviments d'abans.
     Camps interns (mai a les respostes):
       - account_id: compte al qual pertany.
       - kind: "topup" a les recàrregues, "transfer_out" i "transfer_in" als
@@ -69,6 +97,9 @@ class Movement:
         va primer el de seq més gran (P4).
       - manual_category: la categoria triada a mà (§18.3), o None. És l'única que
         es desa: l'automàtica es calcula cada vegada (§18.2).
+      - eur_amount: l'import en euros d'un pagament carregat als euros
+        (`source: "main"`, §6); és el que suma el límit diari en lloc de l'
+        `amount` (§21.5). Es desa però no es serialitza mai.
     """
 
     id: str
@@ -85,6 +116,8 @@ class Movement:
     reference: str
     commission: int | None = None
     manual_category: str | None = None
+    fx: Fx | None = None
+    eur_amount: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -114,6 +147,12 @@ class Movement:
         if not isinstance(self.reference, str) or not self.reference:
             raise TypeError("reference ha de ser un string no buit")
         check_commission(self.commission, self.amount)
+        if self.fx is not None and not isinstance(self.fx, Fx):
+            raise TypeError("fx ha de ser None o un Fx")
+        if self.eur_amount is not None and (
+            not isinstance(self.eur_amount, int) or isinstance(self.eur_amount, bool) or self.eur_amount <= 0
+        ):
+            raise ValueError("eur_amount ha de ser None o un enter > 0 en cèntims d'euro")
         if self.manual_category is not None:
             if self.manual_category not in CATEGORIES:
                 raise ValueError(f"manual_category no vàlida: {self.manual_category!r}")

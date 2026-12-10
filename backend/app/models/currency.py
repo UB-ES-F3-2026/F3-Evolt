@@ -173,3 +173,19 @@ def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
         remaining_this_month=max(remaining - eur, 0),
         over_limit=over,
     )
+
+
+def premium_commission(
+    is_premium: bool, amount: int, code: str, used_this_month: int
+) -> tuple[int, PremiumQuote | None]:
+    """Quina comissió paga aquesta operació (§21.7), en la unitat menor de `code`.
+
+    Únic propietari de la regla: el servei de canvi i el de transferència l'hi
+    criden tots dos, i així la regla viu en un sol lloc. Pura: valors a dins,
+    valors a fora, res de repositoris. Retorna la comissió i, si el client és
+    premium, l'objecte `premium` de la resposta (§21.7); si no, `None`.
+    """
+    if is_premium:
+        quote = premium_quote(amount, code, used_this_month)
+        return quote.commission, quote
+    return commission(amount, code), None

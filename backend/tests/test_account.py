@@ -170,6 +170,8 @@ def test_an_incoming_transfer_adds_to_the_balance(client: TestClient, seed: Seed
             "commission": None,
             # US-33 (§18.2): la clau sempre hi és, i un ingrés no té categoria.
             "category": None,
+            # T42.1 (§21.4): el `fx` surt sempre; una transferència en euros no el té.
+            "fx": None,
         },
     }
 

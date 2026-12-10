@@ -1,5 +1,6 @@
 """Endpoints dels enviaments (T14.1 · US-14, docs/api.md §13.4 i §13.5) i dels pagaments
-en divisa (T28.2 · US-28, §21.2 i §21.3)."""
+en divisa (T28.2 · US-28, §21.2 i §21.3) i del pagament en divisa des dels euros
+(T42.1 · US-42, §21.3 amb `source: "main"`)."""
 
 from typing import Annotated, Literal
 
@@ -12,6 +13,7 @@ from app.repositories import (
     AccountRepository,
     MovementRepository,
     OutboxRepository,
+    PremiumUsageRepository,
     SubaccountRepository,
     UserRepository,
 )
@@ -22,9 +24,11 @@ from app.routers.dependencies import (
     atomic,
     movement_repository,
     outbox_repository,
+    premium_usage_repository,
     subaccount_repository,
     user_repository,
 )
+from app.routers.exchanges import PremiumResponse
 from app.routers.schemas import MovementResponse
 from app.routers.subaccounts import SubaccountResponse
 from app.routers.users import UserSummaryResponse
@@ -32,8 +36,8 @@ from app.services.errors import VALIDATION_ERROR, ApiError
 from app.services.transfer_service import (
     MAX_DAILY_TRANSFER,
     SOURCE_MAIN,
-    TransferQuote,
     TransferResult,
+    quote_as_dict,
     quote_transfer,
     remaining_today,
     send_money,
@@ -100,7 +104,10 @@ class TransferResponse(BaseModel):
 
 
 class TransferQuoteResponse(BaseModel):
-    """Cos de `GET /api/transfers/quote` (§21.2), amb les claus en camelCase."""
+    """Cos de `GET /api/transfers/quote` (§21.2), amb les claus en camelCase.
+
+    `premium` és l'objecte de §21.7 per al client premium o `null` per a l'estàndard.
+    """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -112,21 +119,7 @@ class TransferQuoteResponse(BaseModel):
     subaccount_balance: int
     commission: int
     charge: int
-    premium: None
-
-    @classmethod
-    def from_quote(cls, quote: TransferQuote) -> "TransferQuoteResponse":
-        return cls(
-            currency=quote.currency,
-            amount=quote.amount,
-            rate_bps=quote.rate_bps,
-            eur_amount=quote.eur_amount,
-            source=quote.source,
-            subaccount_balance=quote.subaccount_balance,
-            commission=quote.commission,
-            charge=quote.charge,
-            premium=quote.premium,
-        )
+    premium: PremiumResponse | None
 
 
 class TransferLimitResponse(BaseModel):
@@ -145,6 +138,7 @@ def create_transfer(
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
+    usage: Annotated[PremiumUsageRepository, Depends(premium_usage_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> TransferResponse:
     # Tot o res: les validacions i les escriptures (§13.9 i §21.3).
@@ -161,24 +155,32 @@ def create_transfer(
             subaccounts,
             currency=body.payment_currency,
             source=body.source if body.currency not in (None, MAIN_CURRENCY) else None,
+            expected_charge=body.expected_charge,
+            usage=usage,
         )
     )
     return TransferResponse.from_result(result)
 
 
-@router.get("/transfers/quote")
+@router.get("/transfers/quote", response_model_by_alias=True)
 def get_transfer_quote(
     currency: str,
     amount: int,
     user_id: Annotated[int, Depends(current_user_id)],
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
+    users: Annotated[UserRepository, Depends(user_repository)],
+    usage: Annotated[PremiumUsageRepository, Depends(premium_usage_repository)],
 ) -> TransferQuoteResponse:
     # Sense `currency` o `amount`, o amb un `amount` que no és enter, FastAPI ja respon
     # VALIDATION_ERROR. L'EUR no té quote: és un enviament de §13.4 (§21.2).
     if currency == MAIN_CURRENCY:
         raise ApiError(VALIDATION_ERROR)
-    return TransferQuoteResponse.from_quote(quote_transfer(user_id, currency, amount, accounts, subaccounts))
+    quote = quote_transfer(user_id, currency, amount, accounts, subaccounts, users=users, usage=usage)
+    # `model_validate` sobre el dict del servei: AQUEST mateix dict és el
+    # `details.quote` de QUOTE_CHANGED (§21.3, pas 8), i així la resposta i l'error
+    # no poden divergir (un test els compara).
+    return TransferQuoteResponse.model_validate(quote_as_dict(quote))
 
 
 @router.get("/transfers/limit")

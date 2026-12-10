@@ -6,6 +6,9 @@ dòlars, l'usuari 1 té `369371` al compte en euros i `10961` (109,61 $) al `sub
 L'Izan (`usr-05`) comença amb `0` i sense subcomptes. 20,00 $ són `1825` cèntims
 d'euro amb el tipus fix de 12.1 (1 $ = 0,9123 €, P147).
 
+La segona meitat (PE-xx) és de T42.1: pagar des dels euros amb `source: "main"`
+(US-42, docs/proves-multidivisa.md). 150,00 $ són `13685` més la comissió `205`.
+
 Executar des de backend/:  python -m pytest tests/test_transfers_currency.py
 """
 
@@ -32,7 +35,7 @@ from app.repositories import (
 from app.services.errors import ApiError
 from app.services.exchange_service import exchange
 from app.services.money_text import format_amount
-from app.services.transfer_service import send_money
+from app.services.transfer_service import quote_transfer, send_money
 
 T0 = datetime(2026, 11, 28, 18, 0, tzinfo=MADRID_TZ)
 IZAN = {"X-User-Id": "5"}
@@ -372,6 +375,25 @@ def test_pd14_two_payments_at_once_never_overdraw_the_subaccount(monkeypatch: py
     assert seed.subaccounts[0].balance == 4961
 
 
+@pytest.mark.parametrize("source", ["subaccount", "altre"])
+def test_quote_transfer_rejects_a_forced_source_other_than_main(source: str) -> None:
+    # Defensa del PM-11 (§21.3 pas 8): `source` només admet `None` o el compte
+    # principal; qualsevol altre valor és un error de programació, no una quote.
+    seed = _seed_after_cv01()
+
+    with pytest.raises(ValueError):
+        quote_transfer(
+            DEMO_USER_ID,
+            "USD",
+            15000,
+            AccountRepository(seed),
+            SubaccountRepository(seed),
+            users=UserRepository(seed),
+            usage=PremiumUsageRepository(seed),
+            source=source,
+        )
+
+
 def _state(seed: SeedData) -> tuple:
     """Saldos, moviments, historials, bústia i comptadors: el que PD-15 no pot canviar."""
     return (
@@ -502,3 +524,303 @@ def test_pd18_quote_needs_a_session(strict_client: TestClient) -> None:
 
     assert response.status_code == 401
     assert response.json() == {"code": "UNAUTHENTICATED", "message": "Cal iniciar sessió."}
+
+
+# --- Quote i pagament des dels euros (PE-01 a PE-10) --------------------------------------
+
+# El pagament de PE-02 (§21.3, sense concepte): 150,00 $ des dels euros. Després de
+# CV-01 queden 369371 cèntims d'euro (379521 − 10150 del canvi); el càrrec de
+# 150,00 $ són 13685 + 205 = 13890 → 355481.
+FROM_MAIN = {"toUserId": "usr-05", "amount": 15000, "currency": "USD", "source": "main", "expectedCharge": 13890}
+
+
+def _pay_main(client: TestClient, **changes: object) -> Response:
+    """El pagament de PE-02 des dels euros, amb els camps que calgui canviats."""
+    return client.post("/api/transfers", json={**FROM_MAIN, **changes})
+
+
+def test_pe01_quote_of_150_dollars_from_the_euros(client: TestClient) -> None:
+    # US-42 criteri 1 i 7: les xifres de «Confirmar» les calcula el servidor (§21.2).
+    _cv01(client)
+
+    response = _quote(client, "USD", 15000)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "currency": "USD",
+        "amount": 15000,
+        "rateBps": 9123,
+        "eurAmount": 13685,
+        "source": "main",
+        "subaccountBalance": 10961,
+        "commission": 205,
+        "charge": 13890,
+        "premium": None,
+    }
+
+
+def test_pe02_pay_150_dollars_from_the_euros(client: TestClient) -> None:
+    # US-42 criteris 3 i 4: el càrrec sencer surt dels euros i el subcompte no es toca.
+    _cv01(client)
+
+    response = _pay_main(client)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["balance"] == 355481
+    assert body["from"] == {"id": "main", "currency": "EUR", "balance": 355481, "isMain": True, "rateBps": 10000}
+    assert body["recipient"] == {"id": "usr-05", "name": "Izan", "username": "izanfarreny47"}
+    # L'exemple de §21.3 sense la `date` (el rellotge del test és real): el càrrec
+    # (13890) és l'import convertit (13685) més la comissió (205).
+    movement = body["movement"]
+    assert movement["id"] == "mov-32"
+    assert movement["reference"] == "EVT-000032"
+    assert movement["amount"] == 13890
+    assert movement["type"] == "expense"
+    assert movement["concept"] == "Transferència enviada"
+    assert movement["counterparty"] == "Izan"
+    assert movement["status"] == "completed"
+    assert movement["icon"] == "transfer"
+    assert movement["fx"] == {"currency": "USD", "amount": 15000, "rateBps": 9123}
+    assert movement["commission"] == 205
+    assert movement["category"] == "other"  # CT-03: «Transferència enviada» sense paraula clau.
+    assert _balances(client)["USD"] == 10961  # US-42 criteri 4: només es mouen els euros.
+
+
+def test_pe03_recipient_without_dollars_gets_the_euro_amount_with_fx(client: TestClient) -> None:
+    # US-42 criteri 6 (§21.4): sense subcompte en dòlars, Izan rep l'`eurAmount`
+    # sense comissió, i el seu moviment en euros porta l'`fx` del pagament.
+    _cv01(client)
+    _pay_main(client)
+
+    home = client.get("/api/home", headers=IZAN).json()
+
+    assert home["balance"] == 13685
+    movement = home["lastMovements"][0]
+    assert (movement["type"], movement["amount"], movement["concept"], movement["counterparty"]) == (
+        "income",
+        13685,
+        "Transferència rebuda",
+        "Usuari demo",
+    )
+    assert movement["fx"] == {"currency": "USD", "amount": 15000, "rateBps": 9123}
+    assert movement["commission"] is None
+    # Mai no se li crea cap subcompte (§21.4).
+    assert _balances(client, IZAN) == {"EUR": 13685}
+
+
+def test_pe03b_recipient_with_dollars_gets_them_in_her_subaccount(client: TestClient) -> None:
+    # US-42 criteri 6, exactament com a la US-28: qui té subcompte en dòlars el rep allà.
+    _cv01(client)
+    assert client.post("/api/subaccounts", json={"currency": "USD"}, headers=IZAN).json()["id"] == "sub-02"
+
+    assert _pay_main(client).status_code == 201
+
+    assert _balances(client, IZAN) == {"EUR": 0, "USD": 15000}
+    [entry] = _history(client, "sub-02", IZAN)
+    assert (entry["type"], entry["amount"], entry["counterparty"]) == ("income", 15000, "Usuari demo")
+    assert client.get("/api/home", headers=IZAN).json()["lastMovements"] == []
+
+
+def test_pe04_the_daily_limit_counts_the_euro_amount_without_the_commission(client: TestClient) -> None:
+    # §21.5 i US-28 criteri 5 (P155): compten els 13685; la comissió de 205 no.
+    _cv01(client)
+    _pay_main(client)
+
+    assert client.get("/api/transfers/limit").json() == {"dailyLimit": 100000, "remainingToday": 86315}
+
+
+def test_pe05_a_changed_charge_is_quote_changed_and_nothing_moves(client: TestClient) -> None:
+    # US-42 criteri 7: el càrrec confirmat ja no és el calculat ara → 409 amb
+    # `details.quote` = la resposta de §21.2 amb les xifres noves. Amb els tipus fixos
+    # és exactament la de PE-01: el test n'és la guardia contra la divergència.
+    _cv01(client)
+    before = _state(_seed(client))
+
+    response = _pay_main(client, expectedCharge=13841)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "QUOTE_CHANGED",
+        "message": "El tipus de canvi ha canviat. Revisa l'import.",
+        "details": {"quote": _quote(client, "USD", 15000).json()},
+    }
+    assert _state(_seed(client)) == before
+
+
+def test_pe06_not_enough_euros_is_insufficient_balance_before_the_daily_limit(client: TestClient) -> None:
+    # US-42 criteri 2: 4.000,00 $ són 364920 € més comissió: ni el subcompte ni
+    # els euros en tenen prou. El pagament respon INSUFFICIENT_BALANCE (pas 6) i no
+    # TRANSFER_LIMIT_EXCEEDED: el saldo es comprova abans del límit (§21.3, pas 6 abans del pas 7).
+    _cv01(client)
+    before = _state(_seed(client))
+
+    quote = _quote(client, "USD", 400000)
+
+    assert quote.status_code == 200
+    assert quote.json() == {
+        "currency": "USD",
+        "amount": 400000,
+        "rateBps": 9123,
+        "eurAmount": 364920,
+        "source": None,
+        "subaccountBalance": 10961,
+        "commission": 5474,
+        "charge": 370394,
+        "premium": None,
+    }
+
+    response = _pay_main(client, amount=400000, expectedCharge=370394)
+
+    assert response.status_code == 422
+    assert response.json() == {"code": "INSUFFICIENT_BALANCE", "message": "No tens prou saldo."}
+    assert _state(_seed(client)) == before
+
+
+def test_pe07_over_the_daily_limit_counts_the_euro_amount(client: TestClient) -> None:
+    # §21.5 i US-28 criteri 5: 1.100,00 $ són 100353 € (sense comissió): passa el límit.
+    # El límit salta ABANS del QUOTE_CHANGED (pas 7 abans del pas 8): amb un
+    # `expectedCharge` equivocat també guanya el límit.
+    _cv01(client)
+    before = _state(_seed(client))
+
+    response = _pay_main(client, amount=110000, expectedCharge=101858)
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "TRANSFER_LIMIT_EXCEEDED"
+    assert response.json()["details"] == {"remainingToday": 100000}
+    assert _pay_main(client, amount=110000, expectedCharge=1).json()["code"] == "TRANSFER_LIMIT_EXCEEDED"
+    assert _state(_seed(client)) == before
+
+
+def test_pe08_minimum_commission_from_the_euros_without_touching_the_subaccount(client: TestClient) -> None:
+    # US-42 criteri 2 (P149): 10,00 $ són 912 €; l'1,5 % serien 14, però el mínim és 50.
+    # El subcompte en tenia prou i no se'l consulta mai: l'origen triat són els euros.
+    _cv01(client)
+
+    response = _pay_main(client, amount=1000, expectedCharge=962)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["balance"] == 368409  # 369371 − 962 (després de CV-01 queden 369371)
+    assert body["movement"]["commission"] == 50
+    assert body["movement"]["fx"] == {"currency": "USD", "amount": 1000, "rateBps": 9123}
+    assert _balances(client)["USD"] == 10961
+    assert client.get("/api/transfers/limit").json()["remainingToday"] == 99088  # 100000 − 912
+
+
+def test_pe09_the_payment_carries_fx_and_the_old_movements_carry_none(client: TestClient) -> None:
+    # US-42 criteri 5 (§21.4, P154): el moviment del pagament porta `fx` i
+    # `commission`, el del canvi de CV-01 també, i els 30 del seed, res: null.
+    _cv01(client)
+    _pay_main(client)
+
+    items = client.get("/api/movements", params={"limit": 50}).json()["items"]
+
+    assert items[0]["id"] == "mov-32"
+    assert items[0]["fx"] == {"currency": "USD", "amount": 15000, "rateBps": 9123}
+    assert items[0]["commission"] == 205
+    assert items[1]["id"] == "mov-31"  # el costat en euros del canvi de CV-01
+    assert items[1]["fx"] == {"currency": "USD", "amount": 10961, "rateBps": 9123}
+    assert items[1]["commission"] == 150
+    assert len(items) == 32  # els 30 del seed més els dos moviments nous
+    assert all(movement["fx"] is None and movement["commission"] is None for movement in items[2:])
+
+
+def test_pe10_notices_carry_the_amount_in_dollars(client: TestClient) -> None:
+    # US-42 criteri 6 (§21.6, P156): l'import va en la divisa del pagament, també per
+    # a qui el rep en euros; sense concepte, el text acaba a l'import (cap dos punts).
+    _cv01(client)
+    _pay_main(client)
+
+    [sent] = client.get("/api/dev/outbox", params={"to": DEMO_IDENTIFIER}).json()["messages"]
+    [received] = client.get("/api/dev/outbox", params={"to": IZAN_IDENTIFIER}).json()["messages"]
+
+    assert (sent["type"], sent["text"]) == ("transfer_sent", "Has enviat 150,00 $ a Izan.")
+    assert (received["type"], received["text"]) == ("transfer_received", "Usuari demo t'ha enviat 150,00 $.")
+
+
+# --- Tot o res des dels euros (PE-11) ------------------------------------------------------
+
+
+def _main_state(seed: SeedData) -> tuple:
+    """`_state` més l'ús premium del mes: el que un pagament des dels euros no pot canviar."""
+    return (*_state(seed), list(seed.premium_usage))
+
+
+@pytest.mark.memory_only
+@pytest.mark.parametrize(
+    "repository, write, calls_before_failing",
+    [
+        (PremiumUsageRepository, "add", 0),  # la fila del límit premium: es desa i es desfà
+        (MovementRepository, "add", 1),  # el moviment en euros de qui rep
+        (OutboxRepository, "add", 0),  # l'avís a qui envia
+        (OutboxRepository, "add", 1),  # l'avís a qui rep: el de qui envia també es treu
+    ],
+)
+def test_pe11_error_halfway_changes_nothing(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    repository: type,
+    write: str,
+    calls_before_failing: int,
+) -> None:
+    # §21.3 «tot o res», com a PD-15 però amb el pagament des dels euros: si
+    # una escriptura falla, es desfan totes les anteriors i no es mou res.
+    _cv01(client)
+    original = getattr(repository, write)
+    calls = {"n": 0}
+
+    def fail_after(self, *args: object, **kwargs: object):
+        # Només falla una crida: les de desfer, que venen després, han de funcionar.
+        calls["n"] += 1
+        if calls["n"] == calls_before_failing + 1:
+            raise RuntimeError("escriptura fallida")
+        return original(self, *args, **kwargs)
+
+    before = _main_state(_seed(client))
+    monkeypatch.setattr(repository, write, fail_after)
+
+    response = _pay_main(client)
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "INTERNAL_ERROR"
+    assert _main_state(_seed(client)) == before
+
+
+@pytest.mark.memory_only
+@pytest.mark.parametrize(
+    "repository, write",
+    [
+        (SubaccountRepository, "add_movement"),  # l'entrada al subcompte de qui rep
+        (SubaccountRepository, "set_balance"),  # el saldo del subcompte de qui rep
+    ],
+)
+def test_pe11_error_halfway_with_a_recipient_subaccount_changes_nothing(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    repository: type,
+    write: str,
+) -> None:
+    # Com a PE-11 però qui rep TÉ subcompte en dòlars (§21.4): les seves escriptures
+    # (`add_movement` i `set_balance`) també es desfan si alguna falla.
+    _cv01(client)
+    client.post("/api/subaccounts", json={"currency": "USD"}, headers=IZAN)
+    original = getattr(repository, write)
+    calls = {"n": 0}
+
+    def fail_after(self, *args: object, **kwargs: object):
+        # Només falla una crida: les de desfer, que venen després, han de funcionar.
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("escriptura fallida")
+        return original(self, *args, **kwargs)
+
+    before = _main_state(_seed(client))
+    monkeypatch.setattr(repository, write, fail_after)
+
+    response = _pay_main(client)
+
+    assert response.status_code == 500
+    assert response.json()["code"] == "INTERNAL_ERROR"
+    assert _main_state(_seed(client)) == before

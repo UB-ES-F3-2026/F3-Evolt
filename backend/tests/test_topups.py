@@ -10,6 +10,7 @@ from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData
 
 FRONTEND_ORIGIN = "http://localhost:5173"
 # `commission` des de la T29.1 (§21.4, P154) i `category` de la T33.2 (§18.2): surten sempre, també amb `null`.
+# I `fx` des de la T42.1 (§21.4): també surt sempre, `null` a tots els moviments del seed.
 MOVEMENT_KEYS = {
     "id",
     "amount",
@@ -21,6 +22,7 @@ MOVEMENT_KEYS = {
     "status",
     "reference",
     "commission",
+    "fx",
     "category",
 }
 

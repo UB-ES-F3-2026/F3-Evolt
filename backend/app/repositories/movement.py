@@ -7,7 +7,14 @@ negoci: això és feina dels serveis.
 from datetime import date, datetime
 
 from app.data.seed import MADRID_TZ, SeedData, movement_id, movement_reference
-from app.models import KIND_TOPUP, KIND_TRANSFER_OUT, MOVEMENT_STATUS_COMPLETED, Movement, MovementFilters
+from app.models import (
+    KIND_TOPUP,
+    KIND_TRANSFER_OUT,
+    MOVEMENT_STATUS_COMPLETED,
+    Fx,
+    Movement,
+    MovementFilters,
+)
 
 
 class MovementRepository:
@@ -83,6 +90,8 @@ class MovementRepository:
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
         commission: int | None = None,
+        fx: Fx | None = None,
+        eur_amount: int | None = None,
     ) -> Movement:
         """Crea i desa un moviment, i retorna l'objecte desat (T07.4).
 
@@ -110,6 +119,8 @@ class MovementRepository:
             status=status,
             reference=movement_reference(number),
             commission=commission,
+            fx=fx,
+            eur_amount=eur_amount,
         )
         # Només després de construir-lo correctament es consumeixen els
         # comptadors i es desa: així una entrada invàlida no deixa forats.
@@ -161,7 +172,11 @@ class MovementRepository:
         l'escriu qui envia. Els diners rebuts (`transfer_in`) no hi compten (§13.5).
         """
         return sum(
-            movement.amount
+            # Un pagament carregat als euros compta el seu import en euros sense
+            # la comissió (§21.5); una transferència normal en euros no té
+            # `eur_amount` i compta l'`amount`. Format explícit, no `or`: un
+            # valor falsi mai ha de caure a l'altre cas en silenci.
+            movement.eur_amount if movement.eur_amount is not None else movement.amount
             for movement in self._by_account(account_id)
             if movement.kind == KIND_TRANSFER_OUT
             and movement.date.astimezone(MADRID_TZ).date() == day
