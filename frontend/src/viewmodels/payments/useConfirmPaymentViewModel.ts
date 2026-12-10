@@ -134,21 +134,8 @@ export function useConfirmPaymentViewModel(
   const submitError = ref<string | null>(null)
   const confirmation = ref<string | null>(null)
 
-  /**
-   * §21.2: `source: null` means no origin can pay — the contract's «No tens prou saldo.»
-   * and nothing to confirm. The rows keep painting the draft's origin with the response's
-   * figures: the quote never flips the origin (§21.1, P149).
-   */
-  const insufficientMessage = computed(() =>
-    quote.value !== null && quote.value.source === null ? messageForCode('INSUFFICIENT_BALANCE') : null,
-  )
-
   const canConfirm = computed(
-    () =>
-      recipient.value !== null &&
-      insufficientMessage.value === null &&
-      !isSubmitting.value &&
-      confirmation.value === null,
+    () => recipient.value !== null && !isSubmitting.value && confirmation.value === null,
   )
 
   /**
@@ -387,7 +374,6 @@ export function useConfirmPaymentViewModel(
     totalText,
     originBalanceLabel,
     originBalanceText,
-    insufficientMessage,
     concept,
     balance,
     isLoading,

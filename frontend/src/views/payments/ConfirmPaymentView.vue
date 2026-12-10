@@ -49,7 +49,6 @@ const {
   totalText,
   originBalanceLabel,
   originBalanceText,
-  insufficientMessage,
   concept,
   balance,
   isLoading,
@@ -158,9 +157,8 @@ onMounted(load)
       <button type="button" class="button" :disabled="!canConfirm" @click="confirm">
         {{ isSubmitting ? 'Enviant…' : 'Confirmar enviament' }}
       </button>
-      <!-- The quote reported no origin able to pay (§21.2): the contract's message and
-           nothing to confirm. It cannot coincide with a send error, which needs a send. -->
-      <p v-if="insufficientMessage !== null" class="error" role="alert">{{ insufficientMessage }}</p>
+      <!-- A send the server refuses paints its message from the error `code` under
+           the button (US-42 criteri 8, §21.3). -->
       <p v-if="submitError" class="error" role="alert">{{ submitError }}</p>
       <router-link v-if="isRecipientMissing" :to="{ name: 'payments' }" class="choose-again">
         Torna a triar el destinatari
@@ -192,7 +190,6 @@ onMounted(load)
 }
 
 .row + .row,
-.row + .note-row,
 .note-row + .row {
   border-top: 1px solid var(--color-border);
 }

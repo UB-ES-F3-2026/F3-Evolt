@@ -384,26 +384,6 @@ describe('useConfirmPaymentViewModel', () => {
     expect(viewModel.balance.value).toBeNull()
   })
 
-  it('US-42 criteri 2 (§21.2): a quote nobody can pay says «No tens prou saldo.» and confirms nothing, without switching origin', async () => {
-    const nobodyQuote: TransferQuote = { ...mainQuote, source: null }
-    const { viewModel } = setUp(
-      {
-        getUser: vi.fn(() => Promise.resolve(izan)),
-        getTransferQuote: vi.fn(() => Promise.resolve(nobodyQuote)),
-      },
-      mainDraft,
-    )
-
-    await viewModel.load()
-
-    expect(viewModel.insufficientMessage.value).toBe('No tens prou saldo.')
-    expect(viewModel.canConfirm.value).toBe(false)
-    // The rows keep the euro draft with the response's figures; the origin does not flip.
-    expect(viewModel.chargeText.value).toBe('Compte en euros')
-    expect(viewModel.totalText.value).toMatch(/^138,90\s€$/)
-    expect(viewModel.originLabel.value).toBeNull()
-  })
-
   it('US-42 criteri 1: the rate row reads the quote rateBps, not the live table', async () => {
     const { viewModel } = setUp(
       { getUser: vi.fn(() => Promise.resolve(izan)), getTransferQuote: vi.fn(() => Promise.resolve(offTableQuote)) },

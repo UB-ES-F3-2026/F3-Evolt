@@ -134,7 +134,7 @@ const isIncome = computed(() => props.movement.type === 'income')
 }
 
 .income {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .expense {

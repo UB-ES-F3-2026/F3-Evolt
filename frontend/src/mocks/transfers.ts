@@ -8,7 +8,7 @@
 import {
   MAIN_SUBACCOUNT_ID,
   currencyByCode,
-  eurosFromMinor,
+  eurosFromMinorRoundedUp,
   fromApiSubaccount,
   isCurrencyCode,
   type CurrencyCode,
@@ -90,12 +90,12 @@ export function mockTransferQuote(params: { currency?: unknown; amount?: unknown
     throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
   }
 
-  // 4. The figures of §21.1, always in integer cents: the conversion rounds halves up and
-  //    the commission is the one of §12.7 with the EUR as the source. Paying from the
-  //    sub-account has none.
+  // 4. The figures of §21.1, always in integer cents: the conversion rounds UP (P162,
+  //    like the backend's `to_euro_cents_rounded_up`) and the commission is the one of
+  //    §12.7 with the EUR as the source. Paying from the sub-account has none.
   const { rateBps } = currencyByCode(currency)
   const subaccountBalance = row.balance
-  const eurAmount = eurosFromMinor(amount, rateBps)
+  const eurAmount = eurosFromMinorRoundedUp(amount, rateBps)
   // The premium client's commission is «calculat com si es pagués des dels euros» (§21.2),
   // whatever origin the quote ends up choosing.
   const premiumQuote = mockIsPremium() ? mockPremiumQuote(eurAmount) : null
@@ -229,21 +229,25 @@ export function mockSendTransfer(
 ): TransferJson {
   const { toUserId, amount, concept = null, currency, source, expectedCharge } = body
 
-  // 1. Body format: the §13.4 fields, plus `currency` as a string (§21.3-1).
+  // 1. Body format: the §13.4 fields, plus `currency` as a string (§21.3-1) that is
+  //    never blank (PD-11: a blank one used to slip through as a foreign currency).
   if (
     typeof toUserId !== 'string' ||
     typeof amount !== 'number' ||
     !Number.isInteger(amount) ||
     (concept !== null && (typeof concept !== 'string' || concept.trim().length > MAX_TRANSFER_CONCEPT_LENGTH)) ||
-    (currency !== undefined && typeof currency !== 'string')
+    (currency !== undefined && (typeof currency !== 'string' || currency.trim() === ''))
   ) {
     throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
   }
   // The euro send takes neither `source` nor `expectedCharge`; a payment in a currency
   // always takes its origin, and the charge the screen showed when that origin is the euros.
-  // A charge, whenever it comes, is whole cents (§21.3-1).
+  // A charge, whenever it comes, is at least one whole cent (§21.3-1, PD-11: an impossible
+  // charge is a format fault, not a QUOTE_CHANGED loop).
   const foreignCurrency = currency === undefined || currency === 'EUR' ? null : currency
-  const malformedCharge = expectedCharge !== undefined && !Number.isSafeInteger(expectedCharge)
+  const malformedCharge =
+    expectedCharge !== undefined &&
+    (typeof expectedCharge !== 'number' || !Number.isSafeInteger(expectedCharge) || expectedCharge < 1)
   if (foreignCurrency === null) {
     if (source !== undefined || expectedCharge !== undefined) {
       throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
@@ -276,7 +280,7 @@ export function mockSendTransfer(
   // The figures of §21.1 on the balances before the send. Only a payment in a currency
   // reaches here: the euro send already left through `commitEuroSend`.
   const origin = fromApiSubaccount(row)
-  const eurAmount = eurosFromMinor(amount, currencyByCode(origin.code).rateBps)
+  const eurAmount = eurosFromMinorRoundedUp(amount, currencyByCode(origin.code).rateBps)
   // The premium commission, «com si es pagués des dels euros» (§21.2): the balance check,
   // the daily-limit check and the QUOTE_CHANGED comparison below all use the same figures
   // the quote showed, premium or not.

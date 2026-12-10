@@ -29,7 +29,7 @@ import { mockRecordSubaccountMovement, mockSubaccounts } from './currencies'
 import {
   PREMIUM_MONTHLY_LIMIT,
   mockIsPremium,
-  mockPremiumQuote,
+  mockPremiumRoom,
   recordMockPremiumUsage,
 } from './premium'
 
@@ -38,26 +38,20 @@ import {
  * units: what fits under the monthly limit is free and only the part that
  * passes it pays (US-29, PM-11).
  *
- * `mockPremiumQuote` answers the euro figures and its `premium` object is the
- * state AFTER the operation is booked, so the room BEFORE it is rebuilt from
- * the §21.7 fields and the fee is computed in the source currency — the same
- * rule the backend `premium_quote` owns, «calculat com si es pagués des dels
- * euros»: the whole over-limit part for a euro origin, the same share of the
- * amount for a foreign one.
+ * The room BEFORE the operation comes straight from `mockPremiumRoom`, and the
+ * fee is computed in the source currency — the same rule the backend
+ * `premium_quote` owns, «calculat com si es pagués des dels euros»: the whole
+ * over-limit part for a euro origin, the same share of the amount for a
+ * foreign one.
  */
 function premiumExchangeCommission(
   amount: number,
   src: CurrencyCode,
   eurAmount: number,
 ): { commission: number; premium: PremiumQuote } {
-  const { premium } = mockPremiumQuote(eurAmount)
-  // The mapper's fields are optional on the wire, but `mockPremiumQuote` always fills them.
-  const overLimit = premium.overLimit ?? 0
-  const remainingAfter = premium.remainingThisMonth ?? 0
-  // The room BEFORE the operation: with nothing over the limit it is what the quote
-  // shows plus the amount it booked; otherwise the part that passed it tells how much
-  // was left (overLimit = eurAmount − remaining).
-  const remainingBefore = overLimit === 0 ? remainingAfter + eurAmount : eurAmount - overLimit
+  // The room BEFORE the operation, straight from the premium state (§21.7) — never
+  // an inversion of the post-state `mockPremiumQuote` answers.
+  const remainingBefore = mockPremiumRoom()
   const over = Math.max(eurAmount - remainingBefore, 0)
   // The over-limit part, in source minor units: the whole part for a euro origin,
   // the share of the amount it represents for a foreign one (PM-11).

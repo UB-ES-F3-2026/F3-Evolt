@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CURRENCIES,
   eurosFromMinor,
+  eurosFromMinorRoundedUp,
   formatCurrencyAmount,
   fromApiSubaccount,
   fromApiSubaccounts,
@@ -53,6 +54,16 @@ describe('eurosFromMinor', () => {
     expect(eurosFromMinor(50, 5700)).toBe(29) // raw 28.5 rounds up
     expect(eurosFromMinor(1, 5700)).toBe(1) // ⌊(1·5700+5000)/10000⌋
     expect(eurosFromMinor(1, 11680)).toBe(1) // ⌊(1·11680+5000)/10000⌋
+  })
+})
+
+describe('eurosFromMinorRoundedUp', () => {
+  it('converts a payment rounding UP, never a cent under (P162)', () => {
+    // 10,00 $ are 912,3 ¢ → 913, the figure the backend test_pe08 expects.
+    expect(eurosFromMinorRoundedUp(1000, 9123)).toBe(913)
+    expect(eurosFromMinor(1000, 9123)).toBe(912) // the balance conversion keeps halves up
+    // An exact conversion stays exact: no extra cent is invented.
+    expect(eurosFromMinorRoundedUp(5000, 10000)).toBe(5000)
   })
 })
 

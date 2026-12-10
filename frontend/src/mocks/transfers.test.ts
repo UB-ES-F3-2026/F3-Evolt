@@ -302,6 +302,20 @@ describe('mockSendTransfer with a currency (§21.3)', () => {
       { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'main', expectedCharge: '1825' },
       'VALIDATION_ERROR',
     )
+    // The server's PD-11 (test_transfers_currency.py): an impossible charge is a format
+    // fault (422), not a QUOTE_CHANGED loop, and a blank currency never reaches the 404.
+    expectRejected(
+      { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'main', expectedCharge: 0 },
+      'VALIDATION_ERROR',
+    )
+    expectRejected(
+      { toUserId: 'usr-05', amount: 2000, currency: 'USD', source: 'main', expectedCharge: -1 },
+      'VALIDATION_ERROR',
+    )
+    expectRejected(
+      { toUserId: 'usr-05', amount: 2000, currency: '  ', source: 'main', expectedCharge: 1875 },
+      'VALIDATION_ERROR',
+    )
   })
 
   it('PD-10, PD-13: an unknown or unowned currency is not found, and the self-transfer comes first', () => {
@@ -361,19 +375,20 @@ describe('mockSendTransfer with a currency (§21.3)', () => {
     resetMocks()
     seedUsd(10961)
 
-    // 10,00 $ are 9,12 €, so the commission is the 0,50 € floor and the charge 9,62 €.
+    // 10,00 $ are 9,13 € (rounded up, P162), so the commission is the 0,50 € floor
+    // and the charge 9,63 €.
     const result = mockSendTransfer(
-      { toUserId: 'usr-05', amount: 1000, currency: 'USD', source: 'main', expectedCharge: 962 },
+      { toUserId: 'usr-05', amount: 1000, currency: 'USD', source: 'main', expectedCharge: 963 },
       DEMO,
     )
 
-    expect(result.balance).toBe(379521 - 962)
-    expect(result.movement).toMatchObject({ amount: 962, type: 'expense', icon: 'transfer' })
-    expect(result.from).toEqual({ id: 'main', currency: 'EUR', balance: 378559, isMain: true, rateBps: 10000 })
+    expect(result.balance).toBe(379521 - 963)
+    expect(result.movement).toMatchObject({ amount: 963, type: 'expense', icon: 'transfer' })
+    expect(result.from).toEqual({ id: 'main', currency: 'EUR', balance: 378558, isMain: true, rateBps: 10000 })
     // The sub-account was not touched: the server never switches the origin (P149).
     expect(mockSubaccounts().items.find((row) => row.currency === 'USD')?.balance).toBe(10961)
-    // §21.5: only the 9,12 € count for the daily limit, without the commission.
-    expect(mockTransferLimit().remainingToday).toBe(100000 - 912)
+    // §21.5: only the 9,13 € count for the daily limit, without the commission.
+    expect(mockTransferLimit().remainingToday).toBe(100000 - 913)
   })
 })
 
@@ -470,10 +485,11 @@ describe('the premium client (§21.7, US-29)', () => {
       commission: 0,
       fx: { currency: 'USD', amount: 15000, rateBps: 9123 },
     })
-    // The 136,85 € are booked against the month: the next quote has less room left.
+    // The 136,85 € are booked against the month: the next quote has less room left
+    // (1,00 $ are 92 ¢ rounded up, P162).
     expect(mockTransferQuote({ currency: 'USD', amount: 100 }).premium).toEqual({
       monthlyLimit: PREMIUM_MONTHLY_LIMIT,
-      remainingThisMonth: 486315 - 91,
+      remainingThisMonth: 486315 - 92,
       overLimit: 0,
     })
   })

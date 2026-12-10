@@ -5,6 +5,13 @@
  * (§12.7) — book onto the same counter. Both quotes and both writes go through
  * here, so a premium seed turning the state on makes the two screens agree.
  *
+ * One known divergence: the exchange's «Continuar» preview judges the operation as a
+ * standard client — `exchangePreview` adds the §12.7 commission before any API call, so a
+ * premium client still inside the monthly limit can be told «No tens prou saldo» for a fee
+ * the server would not charge; the confirmed summary answers with the server's premium
+ * figures (0,00 € under the limit). The transfer screen has no such preview: it paints the
+ * server's quote from the start.
+ *
  * The frontend seed has no premium account yet (the backend's premium client is the
  * user 9 of §21.7, P159), so whoever is logged in starts standard: tests — and the
  * future seed task — call `setMockPremium(true)` to turn the state on.
@@ -53,8 +60,7 @@ export function mockPremiumQuote(
   eurAmount: number,
   now: Date = new Date(),
 ): { commission: number; premium: PremiumQuoteJson } {
-  rollOverIfNewMonth(now)
-  const remaining = Math.max(0, PREMIUM_MONTHLY_LIMIT - usedThisMonth)
+  const remaining = mockPremiumRoom(now)
   if (eurAmount <= remaining) {
     return {
       commission: 0,
@@ -66,6 +72,17 @@ export function mockPremiumQuote(
     commission: commissionSrcMinor(overLimit, 'EUR'),
     premium: { monthlyLimit: PREMIUM_MONTHLY_LIMIT, remainingThisMonth: 0, overLimit },
   }
+}
+
+/**
+ * The euro cents that still fit under the monthly limit BEFORE an operation (§21.7):
+ * `500000 − usedThisMonth`, never below 0. Callers that must compute an over-limit
+ * part in a currency other than the euro read the room directly, instead of
+ * inverting the post-state `mockPremiumQuote` answers.
+ */
+export function mockPremiumRoom(now: Date = new Date()): number {
+  rollOverIfNewMonth(now)
+  return Math.max(0, PREMIUM_MONTHLY_LIMIT - usedThisMonth)
 }
 
 /**

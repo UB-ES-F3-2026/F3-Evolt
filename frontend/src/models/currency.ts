@@ -49,11 +49,25 @@ export function eurosFromMinor(minor: number, rateBps: number): number {
 }
 
 /**
+ * `minor` units of `rateBps` into whole euro cents, rounding UP (P162): what a
+ * payment in a currency costs the client, never a cent less. Balances and the
+ * §12.3 total keep `eurosFromMinor`; only the payment conversion rounds up,
+ * like the backend's `to_euro_cents_rounded_up`.
+ */
+export function eurosFromMinorRoundedUp(minor: number, rateBps: number): number {
+  // Integer-exact ceiling: `⌈minor · rateBps / 10000⌉` without floats.
+  return Math.floor((minor * rateBps + 9999) / 10000)
+}
+
+/**
  * The rounded minor units one euro is worth at the given rate: `rateMinorFromBps(9123)`
  * → `110`, read as «1 € = 1,10 $». It takes a raw `rateBps` on purpose: the fx row
  * (US-42 criteri 5) and the exchange-confirm screen (§21.4) must build the same
  * «1 € = …» label from the movement's/quote's OWN stored rate — never from the live
  * table — or two moments of the same conversion could disagree on screen.
+ *
+ * This is THE function for a stored/quoted rate. For the live table's «1 € = X»
+ * label of a currency, use `rateRoundedMinor('EUR', code)` instead (models/exchange).
  *
  * The maths is the one `movementFxLabel` used to inline (behaviour-identical:
  * `halfUpDiv(100 * EUR.rateBps, rateBps)`, so 9123 → 110), extracted so both
