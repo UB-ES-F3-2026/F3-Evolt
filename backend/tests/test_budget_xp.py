@@ -1,7 +1,7 @@
 """Tests de T35.1: XP del mes complert (docs/api.md §18.9).
 
-Proves PR-27 a PR-33 de docs/proves-moviments.md, la part de donar els XP. Que la mateixa
-`GET /api/home` els porti a `pendingXp` és de la US-24 (T24.1), i es prova quan hi sigui.
+Proves PR-27 a PR-33 de docs/proves-moviments.md: donar els XP i que `GET /api/home` els
+porti una sola vegada a `pendingXp` (US-24, §20.8), amb `levelUp` si fan pujar de nivell.
 
 Executar des de backend/:  python -m pytest tests/test_budget_xp.py
 """
@@ -39,6 +39,7 @@ from app.services.months import month_name, next_month
 T0 = datetime(2026, 11, 3, 10, 0, 0, tzinfo=MADRID_TZ)
 DECEMBER = datetime(2026, 12, 1, 9, 0, 0, tzinfo=MADRID_TZ)
 JANUARY = datetime(2027, 1, 5, 9, 0, 0, tzinfo=MADRID_TZ)
+FEBRUARY = datetime(2027, 2, 5, 9, 0, 0, tzinfo=MADRID_TZ)
 USER_2 = {"X-User-Id": str(EMPTY_USER_ID)}
 # L'usuari 1 del seed té 120 XP (§20.13).
 SEED_XP = 120
@@ -132,12 +133,29 @@ def test_pr27_a_completed_month_gives_50_xp_on_the_next_request(client: TestClie
     outbox_before = len(seed.outbox)
     clock.now = DECEMBER
 
-    assert client.get("/api/home").status_code == 200
+    response = client.get("/api/home")
 
+    assert response.status_code == 200
     assert seed.users[DEMO_USER_ID].xp == SEED_XP + 50
     assert _budget_entries(seed) == [NOVEMBER_XP]
     [entry] = [entry for entry in seed.xp_entries if entry.reason == XP_BUDGET_MONTH]
     assert entry.date == DECEMBER
+    # La mateixa resposta ja porta l'avís «+50 XP · Pressupostos complerts a novembre».
+    assert response.json()["pendingXp"] == {
+        "changes": [
+            {
+                "id": entry.id,
+                "amount": 50,
+                "type": "gain",
+                "reason": "budget_month",
+                "concept": "Pressupostos complerts a novembre",
+                "date": "2026-12-01T09:00:00+01:00",
+            }
+        ],
+        "total": SEED_XP + 50,
+        "level": 2,
+        "levelUp": False,
+    }
     # Aquests XP no envien cap missatge a la bústia (decisió del PO, 29/11).
     assert len(seed.outbox) == outbox_before
 
@@ -146,12 +164,15 @@ def test_pr28_each_month_gives_xp_only_once(client: TestClient, seed: SeedData, 
     _set(client, "food", 3000)
     clock.now = DECEMBER
 
-    for _ in range(3):
-        assert client.get("/api/home").status_code == 200
+    first = client.get("/api/home").json()["pendingXp"]
+    later = [client.get("/api/home").json()["pendingXp"] for _ in range(2)]
     assert client.get("/api/movements").status_code == 200
 
     assert seed.users[DEMO_USER_ID].xp == SEED_XP + 50
     assert _budget_entries(seed) == [NOVEMBER_XP]
+    # L'avís surt una sola vegada: les altres `GET /api/home` porten `changes` buit.
+    assert len(first["changes"]) == 1
+    assert all((pending["changes"], pending["levelUp"]) == ([], False) for pending in later)
 
 
 def test_pr29_an_exceeded_budget_gives_no_xp(client: TestClient, seed: SeedData, clock: Clock) -> None:
@@ -198,6 +219,23 @@ def test_pr32_every_month_not_checked_yet_gives_xp(client: TestClient, seed: See
 
     assert seed.users[DEMO_USER_ID].xp == SEED_XP + 100
     assert _budget_entries(seed) == [NOVEMBER_XP, (50, XP_GAIN, "Pressupostos complerts a desembre")]
+
+
+def test_the_xp_that_raise_the_level_bring_the_celebration(client: TestClient, seed: SeedData, clock: Clock) -> None:
+    # Tres mesos complerts (+150) porten de 120 a 270 XP, del nivell 2 al 3 (§20.5). L'avís
+    # d'Inici porta `levelUp` (§18.9: «i després la celebració»), i les entrades ho recorden.
+    _set(client, "food", 3000)
+    clock.now = FEBRUARY
+
+    pending = client.get("/api/home").json()["pendingXp"]
+
+    assert [change["concept"] for change in pending["changes"]] == [
+        "Pressupostos complerts a novembre",
+        "Pressupostos complerts a desembre",
+        "Pressupostos complerts a gener",
+    ]
+    assert (pending["total"], pending["level"], pending["levelUp"]) == (SEED_XP + 150, 3, True)
+    assert all(entry.level_up for entry in seed.xp_entries if entry.reason == XP_BUDGET_MONTH)
 
 
 def test_pr33_without_a_budget_there_is_no_xp(client: TestClient, seed: SeedData, clock: Clock) -> None:

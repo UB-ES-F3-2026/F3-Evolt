@@ -315,7 +315,12 @@ def _give_budget_month_xp(
 
     undo: list[Callable[[], None]] = []
     try:
-        xp_service.apply(plan, moment, users, pots, xp_entries, undo)
+        result = xp_service.apply(plan, moment, users, pots, xp_entries, undo)
+        # Queden per avisar (`notified` a False) i diuen si van fer pujar de nivell, perquè el
+        # `pendingXp` d'Inici porti la celebració (§18.9, §20.8 i §20.13).
+        if result.level_up:
+            for entry in result.changes:
+                xp_entries.set_level_up(entry.id, True)
         for month in months:
             budgets.set_xp_checked(user_id, month, True)
             undo.append(lambda month=month: budgets.set_xp_checked(user_id, month, False))
