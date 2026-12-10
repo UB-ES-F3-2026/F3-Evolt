@@ -31,6 +31,7 @@ from app.models import (
     MoneyRequest,
     SplitExpense,
     SplitPart,
+    User,
     now_madrid,
 )
 from app.repositories import MoneyRequestRepository, OutboxRepository, SplitExpenseRepository, UserRepository
@@ -163,20 +164,37 @@ def create_split(
         for undo_write in reversed(undo):
             undo_write()
         raise
-    return split_view(split, created, users, date)
+    # Els participants ja s'han llegit al principi: amb Firestore, cap lectura després d'escriure.
+    return split_view(split, created, {participant.id: participant for participant in participants}, date)
+
+
+def participants_of(split: SplitExpense, users: UserRepository) -> dict[int, User]:
+    """Els participants d'una despesa, per id. Es llegeixen abans d'escriure res: dins d'una
+    transacció de Firestore, totes les lectures van abans de la primera escriptura."""
+    people = {}
+    for part in split.parts:
+        participant = users.get(part.user_id)
+        if participant is None:
+            raise LookupError(f"Falta l'usuari {part.user_id} de la despesa {split.id}")
+        people[part.user_id] = participant
+    return people
 
 
 def split_view(
-    split: SplitExpense, split_requests: list[MoneyRequest], users: UserRepository, now: datetime
+    split: SplitExpense, split_requests: list[MoneyRequest], people: dict[int, User], now: datetime
 ) -> SplitView:
-    """L'estat d'ara d'una despesa, amb la sol·licitud més recent de cada participant (§17.7)."""
+    """L'estat d'ara d'una despesa, amb la sol·licitud més recent de cada participant (§17.7).
+
+    No llegeix res: `people` són els participants ja llegits (`participants_of`). Així es pot
+    cridar al final d'una operació que ja ha escrit.
+    """
     latest: dict[int, MoneyRequest] = {}
     for request in sorted(split_requests, key=lambda r: r.seq):
         latest[request.recipient_id] = request
     parts = []
     for part in split.parts:
         request = latest.get(part.user_id)
-        participant = users.get(part.user_id)
+        participant = people.get(part.user_id)
         if request is None or participant is None:
             raise LookupError(f"Falta la sol·licitud o l'usuari {part.user_id} de la despesa {split.id}")
         parts.append(PartView(request.id, UserSummary.from_user(participant), part.amount, current_status(request, now)))
@@ -206,7 +224,10 @@ def list_splits(
 ) -> list[SplitView]:
     """Les despeses dividides de l'usuari, de la més recent a la més antiga (§17.3)."""
     moment = now or now_madrid()
-    return [split_view(split, requests.list_by_split(split.id), users, moment) for split in splits.list_by_requester(user_id)]
+    return [
+        split_view(split, requests.list_by_split(split.id), participants_of(split, users), moment)
+        for split in splits.list_by_requester(user_id)
+    ]
 
 
 def get_split(
@@ -219,7 +240,7 @@ def get_split(
 ) -> SplitView:
     """El detall d'una despesa de l'usuari (§17.4)."""
     split = _own_split(user_id, split_id, splits)
-    return split_view(split, requests.list_by_split(split.id), users, now or now_madrid())
+    return split_view(split, requests.list_by_split(split.id), participants_of(split, users), now or now_madrid())
 
 
 def resend_part(
@@ -247,10 +268,12 @@ def resend_part(
         latest = max((r for r in split_requests if r.recipient_id == part.user_id), key=lambda r: r.seq)
         if current_status(latest, moment) not in RESENDABLE:
             raise ApiError(PART_NOT_RESENDABLE)
+        # Tot el que cal llegir, abans d'escriure (Firestore): també els participants de la vista.
         requester = users.get(user_id)
-        participant = users.get(part.user_id)
-        if requester is None or participant is None:
-            raise LookupError(f"Falta un dels usuaris de la despesa {split.id}")
+        if requester is None:
+            raise LookupError(f"L'usuari {user_id} no existeix")
+        people = participants_of(split, users)
+        participant = people[part.user_id]
 
         request = requests.add(
             requester_id=user_id,
@@ -266,7 +289,7 @@ def resend_part(
             # Tot o res: sense avís, la sol·licitud nova no es queda.
             requests.undo_add(request)
             raise
-        return split_view(split, [*split_requests, request], users, moment)
+        return split_view(split, [*split_requests, request], people, moment)
 
 
 def _own_split(user_id: int, split_id: str, splits: SplitExpenseRepository) -> SplitExpense:
