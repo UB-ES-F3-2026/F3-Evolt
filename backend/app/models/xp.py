@@ -35,6 +35,9 @@ class XpEntry:
       - seq: ordre de creació. Desempata dues entrades amb la mateixa data (P4).
       - pot_id: la guardiola, a les entrades que en tenen una.
       - reversed: a les `contribution`, si una retirada ja les ha restades (P140).
+      - notified: a les `budget_month`, si ja han sortit al `pendingXp` de `GET /api/home`
+        (P141, §20.8). Neixen a `False`.
+      - level_up: a les `budget_month`, si en donar-les l'usuari va pujar de nivell.
     """
 
     id: str
@@ -47,6 +50,8 @@ class XpEntry:
     seq: int
     pot_id: str | None = None
     reversed: bool = False
+    notified: bool = False
+    level_up: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:

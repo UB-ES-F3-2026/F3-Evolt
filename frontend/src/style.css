@@ -10,6 +10,8 @@
   --color-goal-badge-bg: #e8f6ee;
   --color-goal-badge-text: #166534;
   --color-expense: #dc2626;
+  /* Bar of a budget that has reached 80 % (US-35, docs/us/_mockup/src/US-35-pressupostos.html). */
+  --color-warning: #f59e0b;
   --color-error: #dc2626;
   /* Pot colours (docs/api.md §9.1): never green or red, which mean income, expense and errors. */
   --color-pot-purple: #4f46e5;
@@ -28,6 +30,11 @@
   --color-status-expired-bg: #e9edf5;
   --color-status-expired-text: #475569;
   --radius: 0.75rem;
+  /* Layout shared by the AppShell column and the fixed overlays (XpNotice,
+     LevelUpCelebration): they must agree, or a toast lands on the header. */
+  --overlay-top: 4.5rem;
+  --page-gutter: 1.25rem;
+  --page-max-width: 48rem;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 

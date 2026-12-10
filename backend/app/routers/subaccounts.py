@@ -68,13 +68,15 @@ class DeleteSubaccountResponse(BaseModel):
 
 
 class SubaccountMovementResponse(BaseModel):
-    """Entrada de l'historial (§12.6), sense els camps interns `subaccount_id` i `seq`."""
+    """Entrada de l'historial (§12.6 i §21.4), sense els camps interns (`subaccount_id`, `seq`,
+    `kind`, `user_id` i `eur_amount`)."""
 
     id: str
     amount: int
     concept: str
     date: str
     type: str
+    counterparty: str | None
 
     @classmethod
     def from_entry(cls, entry: SubaccountMovement) -> "SubaccountMovementResponse":
@@ -85,6 +87,7 @@ class SubaccountMovementResponse(BaseModel):
             # isoformat() conserva el desplaçament de Madrid (+02:00 / +01:00) que demana §1.
             date=entry.date.isoformat(),
             type=entry.type,
+            counterparty=entry.counterparty,
         )
 
 

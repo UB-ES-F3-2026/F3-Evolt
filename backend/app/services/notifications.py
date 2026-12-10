@@ -30,10 +30,11 @@ from app.models import (
     OutboxMessage,
     User,
 )
+from app.models.currency import MAIN_CURRENCY
 from app.repositories import OutboxRepository
 from app.services.errors import VALIDATION_ERROR, ApiError
 from app.services.identifier import InvalidIdentifier, normalize_identifier
-from app.services.money_text import format_euros
+from app.services.money_text import format_amount, format_euros
 
 
 def _channel(user: User) -> str:
@@ -91,9 +92,16 @@ def send_password_reset(user: User, link: str, now: datetime, outbox: OutboxRepo
 
 
 def send_transfer_sent(
-    sender: User, recipient_name: str, amount: int, now: datetime, outbox: OutboxRepository
+    sender: User,
+    recipient_name: str,
+    amount: int,
+    now: datetime,
+    outbox: OutboxRepository,
+    currency: str = MAIN_CURRENCY,
 ) -> OutboxMessage:
     """Avís a qui envia: «Has enviat 20,00 € a Usuari nou.»
+
+    En un pagament en divisa, l'import va en la seva divisa: «Has enviat 20,00 $ a Izan.» (§21.6).
 
     Torna el missatge perquè l'enviament el pugui treure si després falla l'avís a qui rep.
     """
@@ -101,7 +109,7 @@ def send_transfer_sent(
         to=sender.identifier,
         channel=_channel(sender),
         type=MESSAGE_TRANSFER_SENT,
-        text=f"Has enviat {format_euros(amount)} a {recipient_name}.",
+        text=f"Has enviat {_money(amount, currency)} a {recipient_name}.",
         date=now,
     )
     outbox.add(message)
@@ -115,13 +123,16 @@ def send_transfer_received(
     concept: str | None,
     now: datetime,
     outbox: OutboxRepository,
+    currency: str = MAIN_CURRENCY,
 ) -> OutboxMessage:
     """Avís a qui rep: «Usuari demo t'ha enviat 20,00 €: El sopar de divendres.»
 
     Sense concepte (`None` o buit), el text acaba a l'import: «Usuari demo t'ha enviat 20,00 €.»
-    Torna el missatge perquè l'enviament el pugui treure si després falla l'avís de pressupost.
+    En un pagament en divisa, l'import va en la seva divisa, encara que qui rep el rebi en
+    euros (§21.6, P156). Torna el missatge perquè l'enviament el pugui treure si després
+    falla l'avís de pressupost.
     """
-    text = f"{sender_name} t'ha enviat {format_euros(amount)}"
+    text = f"{sender_name} t'ha enviat {_money(amount, currency)}"
     text += f": {concept}." if concept else "."
     message = OutboxMessage(
         to=recipient.identifier,
@@ -238,6 +249,11 @@ def send_auto_contribution_paused(user: User, pot_name: str, now: datetime, outb
             date=now,
         )
     )
+
+
+def _money(amount: int, currency: str) -> str:
+    """L'import d'un avís d'enviament: en euros, com sempre; en divisa, amb el seu símbol."""
+    return format_euros(amount) if currency == MAIN_CURRENCY else format_amount(amount, currency)
 
 
 def messages_for(raw_to: str | None, outbox: OutboxRepository) -> list[OutboxMessage]:

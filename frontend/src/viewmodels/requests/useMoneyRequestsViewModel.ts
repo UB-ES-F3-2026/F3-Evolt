@@ -2,19 +2,29 @@ import { computed, ref } from 'vue'
 import { isApiError } from '@/models/apiError'
 import { toUserMessage } from '@/models/errorMessages'
 import type { MoneyRequest } from '@/models/moneyRequest'
+import type { SplitExpense } from '@/models/splitExpense'
 import { cancelMoneyRequest, getMoneyRequests } from '@/services/requests/moneyRequestsService'
+import { getSplitExpenses } from '@/services/requests/splitExpensesService'
 
 export interface MoneyRequestsDependencies {
   getMoneyRequests: () => Promise<MoneyRequest[]>
+  getSplitExpenses: () => Promise<SplitExpense[]>
   cancelMoneyRequest: (requestId: string) => Promise<void>
 }
+
+/** A row of «Sol·licituds enviades»: a request to one person, or a whole split expense (US-31). */
+export type SentEntry = { kind: 'request'; request: MoneyRequest } | { kind: 'split'; split: SplitExpense }
 
 /**
  * «Sol·licituds enviades» screen (`/requests`, US-15): the requests the person sent, each with
  * its status, and «Cancel·lar» on the pending ones, which deletes them after the dialog.
+ * A split expense is one card among them (US-31); its requests never show on their own (§17.6).
  */
-export function useMoneyRequestsViewModel(dependencies: MoneyRequestsDependencies = { getMoneyRequests, cancelMoneyRequest }) {
+export function useMoneyRequestsViewModel(
+  dependencies: MoneyRequestsDependencies = { getMoneyRequests, getSplitExpenses, cancelMoneyRequest },
+) {
   const requests = ref<MoneyRequest[]>([])
+  const splits = ref<SplitExpense[]>([])
   const isLoading = ref(true)
   const loadError = ref<string | null>(null)
 
@@ -26,13 +36,25 @@ export function useMoneyRequestsViewModel(dependencies: MoneyRequestsDependencie
   /** An answer of the server to a cancel, in red at the top. */
   const cancelError = ref<string | null>(null)
 
-  const isEmpty = computed(() => !isLoading.value && loadError.value === null && requests.value.length === 0)
+  /** Both lists together by date, the newest first (§17.3). */
+  const entries = computed<SentEntry[]>(() => {
+    const all: { at: number; entry: SentEntry }[] = [
+      ...requests.value.map((request) => ({ at: Date.parse(request.createdAt), entry: { kind: 'request', request } as const })),
+      ...splits.value.map((split) => ({ at: Date.parse(split.createdAt), entry: { kind: 'split', split } as const })),
+    ]
+    // A stable sort: at the same time, each list keeps the order the server gave it.
+    return all.sort((a, b) => b.at - a.at).map(({ entry }) => entry)
+  })
+
+  const isEmpty = computed(() => !isLoading.value && loadError.value === null && entries.value.length === 0)
 
   async function load(): Promise<void> {
     isLoading.value = true
     loadError.value = null
     try {
-      requests.value = await dependencies.getMoneyRequests()
+      const [sent, split] = await Promise.all([dependencies.getMoneyRequests(), dependencies.getSplitExpenses()])
+      requests.value = sent
+      splits.value = split
     } catch (failure) {
       loadError.value = toUserMessage(failure)
     } finally {
@@ -75,6 +97,8 @@ export function useMoneyRequestsViewModel(dependencies: MoneyRequestsDependencie
 
   return {
     requests,
+    splits,
+    entries,
     isLoading,
     loadError,
     isEmpty,

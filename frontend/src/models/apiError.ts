@@ -3,6 +3,9 @@
  * The frontend decides from `code` (and `details`), never from `message`.
  */
 
+// Type-only: the wire shape of a stale quote (docs/api.md §21.9). No runtime cycle.
+import type { TransferQuoteJson } from './transfer'
+
 /** Contract codes (docs/api.md §5) plus the frontend-only `NETWORK_ERROR`. */
 const API_ERROR_CODES = [
   'INVALID_AMOUNT',
@@ -53,6 +56,13 @@ const API_ERROR_CODES = [
   // Split expenses (US-30, docs/api.md §17.8).
   'INVALID_SHARE',
   'SHARES_DO_NOT_MATCH',
+  // Payment in currency (US-28, docs/api.md §21.9): the subaccount that cannot pay it, and a stale quote.
+  'INSUFFICIENT_SUBACCOUNT_BALANCE',
+  'QUOTE_CHANGED',
+  // Following a split expense (US-31, docs/api.md §17.8).
+  'SPLIT_NOT_FOUND',
+  'PART_NOT_FOUND',
+  'PART_NOT_RESENDABLE',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
@@ -60,7 +70,7 @@ export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
 export interface ApiError {
   code: ApiErrorCode
   message: string
-  details?: { remainingToday?: number; lockedUntil?: string }
+  details?: { remainingToday?: number; lockedUntil?: string; currency?: string; quote?: TransferQuoteJson }
 }
 
 /** True when `value` already has the contract error shape with a known `code`. */

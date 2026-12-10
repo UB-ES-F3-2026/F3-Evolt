@@ -8,7 +8,7 @@ duplicat és feina del servei.
 from datetime import datetime
 
 from app.data.seed import SeedData
-from app.models import STATUS_ACTIVE, USER_STATUSES, User
+from app.models import STATUS_ACTIVE, USER_STATUSES, User, xp_rules
 
 
 class UserRepository:
@@ -99,6 +99,12 @@ class UserRepository:
         if not isinstance(xp, int) or isinstance(xp, bool) or xp < 0:
             raise ValueError("xp ha de ser un enter ≥ 0")
         self._seed.users[user_id].xp = xp
+
+    def set_level(self, user_id: int, level: int) -> None:
+        """Desa el nivell més alt assolit (T24.1). Que no baixi ho decideix el servei."""
+        if level not in xp_rules.LEVEL_THRESHOLDS:
+            raise ValueError(f"level no vàlid: {level!r}")
+        self._seed.users[user_id].level = level
 
     def set_password_hash(self, user_id: int, password_hash: str) -> None:
         """Desa el hash de la contrasenya nova (T04.1). L'usuari ha d'existir (KeyError)."""

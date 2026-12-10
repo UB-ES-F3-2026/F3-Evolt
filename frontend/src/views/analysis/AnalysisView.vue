@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, reactive } from 'vue'
 import AppShell from '@/components/AppShell.vue'
+import BudgetDialog from '@/components/BudgetDialog.vue'
+import BudgetRow from '@/components/BudgetRow.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
+import ProgressBar from '@/components/ProgressBar.vue'
 import { useAnalysisViewModel } from '@/viewmodels/analysis/useAnalysisViewModel'
+import { useBudgetsViewModel } from '@/viewmodels/analysis/useBudgetsViewModel'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 
 const {
   analysis,
+  month,
   isLoading,
   error,
   isEmpty,
@@ -23,9 +28,19 @@ const {
   nextMonth,
   selectCategory,
 } = useAnalysisViewModel()
+
+// The budgets card follows the month of the analysis (US-35): the getter is the one
+// the header changes, so both sections always show the same month. `reactive` keeps the
+// ViewModel whole under one name, so the template reads `budgets.rows` and
+// `budgets.amount` and its refs unwrap like the top-level bindings of the analysis.
+const budgets = reactive(useBudgetsViewModel(() => month.value))
+
 const { isHidden } = useBalanceVisibility()
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void budgets.load()
+})
 </script>
 
 <template>
@@ -68,7 +83,6 @@ onMounted(load)
 
       <EmptyState v-if="isEmpty" message="Aquest mes encara no tens despeses." />
 
-      <!-- A future budgets card goes here as its own section (US-35, out of this story). -->
       <section v-else class="card chart">
         <button
           v-for="row in rows"
@@ -81,10 +95,52 @@ onMounted(load)
             <span class="name">{{ row.label }}</span>
             <MoneyAmount :cents="row.amount" :hidden="isHidden" />
           </span>
-          <span class="progress"><span :style="{ width: row.barWidth + '%' }"></span></span>
+          <ProgressBar :percent="row.barWidth" />
           <span class="subline">{{ row.subLine }}</span>
         </button>
       </section>
+
+      <!-- US-35: under the chart, the budgets of the same month (docs/api.md §18.6). -->
+      <section class="card budgets">
+        <h2 class="budgets-title">Pressupostos del mes</h2>
+
+        <LoadingIndicator v-if="budgets.isLoading" inline />
+        <ErrorState v-else-if="budgets.error" :message="budgets.error" inline @retry="budgets.load" />
+
+        <template v-else>
+          <p v-if="budgets.confirmation" class="confirmation" role="status">{{ budgets.confirmation }}</p>
+          <ul class="budget-list">
+            <li v-for="row in budgets.rows" :key="row.category">
+              <!-- Only the current month can be changed (AC8): the previous ones paint the row only. -->
+              <button
+                v-if="budgets.editable"
+                type="button"
+                class="budget-hit"
+                @click="budgets.openDialog(row.category)"
+              >
+                <BudgetRow :row="row" :hidden="isHidden" show-add />
+              </button>
+              <div v-else class="budget-static">
+                <BudgetRow :row="row" :hidden="isHidden" />
+              </div>
+            </li>
+          </ul>
+        </template>
+      </section>
+
+      <BudgetDialog
+        v-if="budgets.isDialogOpen"
+        v-model="budgets.amount"
+        :title="budgets.dialogTitle"
+        :has-budget="budgets.dialogHasBudget"
+        :amount-error="budgets.amountError"
+        :can-save="budgets.canSave"
+        :busy="budgets.isSaving"
+        :error="budgets.dialogError"
+        @save="budgets.save"
+        @remove="budgets.remove"
+        @cancel="budgets.closeDialog"
+      />
     </template>
   </AppShell>
 </template>
@@ -104,6 +160,12 @@ onMounted(load)
 }
 
 .arrow {
+  /* The glyph stays the same size, but the hit box is at least 24×24 (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
   padding: 0.25rem 0.5rem;
   border: none;
   background: none;
@@ -162,6 +224,9 @@ onMounted(load)
 .chart .row {
   display: flex;
   flex-direction: column;
+  /* A button centres (or, in Chrome, left-aligns) its content by default: the row
+     stretches to the card, as the mockup draws it, instead of hugging its text. */
+  align-items: stretch;
   gap: 4px;
   width: 100%;
   padding: 0.5rem 0;
@@ -182,22 +247,51 @@ onMounted(load)
   font-weight: 600;
 }
 
-.progress {
-  display: block;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-border);
-}
-
-.progress > span {
-  display: block;
-  height: 100%;
-  background: var(--color-primary);
-}
-
 .subline {
   color: var(--color-muted);
   font-size: 0.8125rem;
+}
+
+/* «Pressupostos del mes» (US-35): the label of the mockup over one row per category. */
+.budgets-title {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+/* The dark green of «Objectiu assolit»: the income green does not reach 4.5:1 at this size. */
+.confirmation {
+  margin: 0.5rem 0 0;
+  color: var(--color-goal-badge-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.budget-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.budget-hit,
+.budget-static {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0;
+}
+
+.budget-hit {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.budget-hit:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 </style>

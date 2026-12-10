@@ -1,16 +1,41 @@
-/** /api/transfers — sending money to another user (US-14). One function per endpoint. */
+/**
+ * /api/transfers — sending money to another user (US-14) and paying in a currency
+ * (US-28). One function per endpoint.
+ */
 
 import { apiGet, apiPost } from '@/services/apiClient'
 import { useMocks } from '@/mocks'
-import { mockSendTransfer, mockTransferLimit } from '@/mocks/transfers'
-import { fromApiTransfer, type Transfer, type TransferJson, type TransferLimit, type TransferRequest } from '@/models/transfer'
+import { mockSendTransfer, mockTransferLimit, mockTransferQuote } from '@/mocks/transfers'
+import type { CurrencyCode } from '@/models/currency'
+import {
+  fromApiTransfer,
+  fromApiTransferQuote,
+  type Transfer,
+  type TransferJson,
+  type TransferLimit,
+  type TransferQuote,
+  type TransferQuoteJson,
+  type TransferRequest,
+} from '@/models/transfer'
 
 /** What can still be sent today (docs/api.md §13.5). */
 export async function getTransferLimit(): Promise<TransferLimit> {
   return useMocks() ? mockTransferLimit() : await apiGet<TransferLimit>('/api/transfers/limit')
 }
 
-/** Sends the money; the server checks balance and limit again (docs/api.md §13.4). */
+/**
+ * The server's figures of a payment in a foreign currency (docs/api.md §21.2): the euros
+ * it is worth, the commission, the charge and which account can pay it. It changes nothing.
+ */
+export async function getTransferQuote(currency: CurrencyCode, amount: number): Promise<TransferQuote> {
+  const query = new URLSearchParams({ currency, amount: String(amount) }).toString()
+  const json = useMocks()
+    ? mockTransferQuote({ currency, amount })
+    : await apiGet<TransferQuoteJson>(`/api/transfers/quote?${query}`)
+  return fromApiTransferQuote(json)
+}
+
+/** Sends the money; the server checks balance and limit again (docs/api.md §13.4, §21.3). */
 export async function sendTransfer(request: TransferRequest): Promise<Transfer> {
   const json = useMocks() ? mockSendTransfer({ ...request }) : await apiPost<TransferJson>('/api/transfers', request)
   return fromApiTransfer(json)

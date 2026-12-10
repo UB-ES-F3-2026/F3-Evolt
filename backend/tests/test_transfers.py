@@ -31,6 +31,7 @@ from app.repositories import (
     BudgetRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.services.errors import ApiError
@@ -77,6 +78,7 @@ def _service(seed: SeedData, sender_id: int, to: str, amount: int, now: datetime
         AccountRepository(seed),
         MovementRepository(seed),
         OutboxRepository(seed),
+        SubaccountRepository(seed),
         BudgetRepository(seed),
         now=now,
     )
@@ -557,11 +559,11 @@ def test_en35_limit_reached_and_reset_next_day() -> None:
     seed = build_seed(now=T0)
     _service(seed, DEMO_USER_ID, "usr-02", 2000, T0)
     _service(seed, DEMO_USER_ID, "usr-02", 98000, T0)
-    accounts, movements = AccountRepository(seed), MovementRepository(seed)
+    accounts, movements, subaccounts = AccountRepository(seed), MovementRepository(seed), SubaccountRepository(seed)
     midnight = datetime(2026, 11, 16, 0, 0, tzinfo=MADRID_TZ)
 
-    assert remaining_today(DEMO_USER_ID, accounts, movements, T0) == 0
-    assert remaining_today(DEMO_USER_ID, accounts, movements, midnight) == 100000
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == 0
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, midnight) == 100000
 
 
 # --- Sessió (EN-32 i EN-36) ----------------------------------------------------------------

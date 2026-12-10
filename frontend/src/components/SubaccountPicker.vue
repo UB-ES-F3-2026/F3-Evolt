@@ -19,14 +19,16 @@ const props = withDefaults(
     /** Option that must not be selectable: the other side of the exchange. */
     disabledCode?: string | null
     disabledTag?: string
+    /** Separator between the name and the balance in each option. */
+    balanceSeparator?: string
   }>(),
-  { disabledCode: null, disabledTag: "és l'origen" },
+  { disabledCode: null, disabledTag: "és l'origen", balanceSeparator: '—' },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 function optionText(option: SubaccountPickerOption): string {
-  const text = `${option.code} · ${option.name} — ${formatMinor(option.balanceMinor, option.code)}`
+  const text = `${option.code} · ${option.name} ${props.balanceSeparator} ${formatMinor(option.balanceMinor, option.code)}`
   return option.code === props.disabledCode ? `${text} · ${props.disabledTag}` : text
 }
 
