@@ -13,6 +13,7 @@ import { routes as authRoutes } from './routes/auth'
 import { routes as accountRoutes } from './routes/account'
 import { routes as analysisRoutes } from './routes/analysis'
 import { routes as gamificationRoutes } from './routes/gamification'
+import { routes as profileRoutes } from './routes/profile'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -29,6 +30,7 @@ const router = createRouter({
     ...accountRoutes,
     ...analysisRoutes,
     ...gamificationRoutes,
+    ...profileRoutes,
   ],
 })
 

@@ -54,6 +54,17 @@ export function mockUserIdByEmail(email: string | null): string | null {
   return SEED_USERS.find((user) => user.email === email)?.id ?? null
 }
 
+/** The profile data of a seed user (§22.1), or null for an account that is not in the seed. */
+export function mockSeedUserByEmail(email: string | null): UserSummaryJson | null {
+  const user = SEED_USERS.find((candidate) => candidate.email === email)
+  return user === undefined ? null : toSummary(user)
+}
+
+/** The emails and `+34` phones of the seed users other than `exceptId`: the ones nobody else can take (§22.3). */
+export function mockSeedIdentifiersExcept(exceptId: string | null): string[] {
+  return SEED_USERS.filter((user) => user.id !== exceptId).flatMap((user) => [user.email, `+34${user.phone}`])
+}
+
 function matches(user: SeedUser, text: string): boolean {
   const username = text.startsWith('@') ? text.slice(1) : text
   return (

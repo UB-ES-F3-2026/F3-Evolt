@@ -1,0 +1,18 @@
+import type { RouteRecordRaw } from 'vue-router'
+
+// US-36: «Editar el perfil» from «Perfil»; «Canviar» leads to the new email or phone and then to «Verifica'l».
+const routes: RouteRecordRaw[] = [
+  { path: '/profile/edit', name: 'edit-profile', component: () => import('@/views/profile/EditProfileView.vue') },
+  {
+    path: '/profile/edit/identifier',
+    name: 'change-identifier',
+    component: () => import('@/views/profile/ChangeIdentifierView.vue'),
+  },
+  {
+    path: '/profile/edit/identifier/verify',
+    name: 'verify-identifier',
+    component: () => import('@/views/profile/VerifyIdentifierView.vue'),
+  },
+]
+
+export { routes }
