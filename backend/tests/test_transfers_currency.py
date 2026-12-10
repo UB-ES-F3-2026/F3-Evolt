@@ -23,7 +23,8 @@ from httpx import Response
 
 from app.data.seed import DEMO_IDENTIFIER, DEMO_USER_ID, SeedData, build_seed
 from app.main import create_app
-from app.models import MADRID_TZ
+from app.models import CURRENCIES, MADRID_TZ, MAIN_CURRENCY, premium_commission, rate_bps
+from app.models.currency import to_euro_cents_rounded_up
 from app.repositories import (
     AccountRepository,
     MovementRepository,
@@ -57,8 +58,10 @@ def _pay(client: TestClient, **changes: object) -> Response:
     return client.post("/api/transfers", json={**CONCERT, **changes})
 
 
-def _quote(client: TestClient, currency: str, amount: object, headers: dict[str, str] | None = None) -> Response:
-    return client.get("/api/transfers/quote", params={"currency": currency, "amount": amount}, headers=headers)
+def _quote(
+    client: TestClient, currency: str, amount: object, headers: dict[str, str] | None = None, **params: object
+) -> Response:
+    return client.get("/api/transfers/quote", params={"currency": currency, "amount": amount, **params}, headers=headers)
 
 
 def _balances(client: TestClient, headers: dict[str, str] | None = None) -> dict[str, int]:
@@ -271,6 +274,13 @@ PD11_BAD_BODIES = [
     {"source": "main"},  # sense expectedCharge
     {"currency": 840},
     {"source": "main", "expectedCharge": "1875"},
+    # Una divisa buida passava el validador com a divisa estrangera i
+    # `payment_currency` la convertia en EUR: el POST movia 150,00 € ignorant
+    # `source` i `expectedCharge` en lloc de respondre 422.
+    {"currency": "", "source": "main", "expectedCharge": 13890},
+    # Un càrrec impossible és un error de format (422), no un QUOTE_CHANGED en bucle.
+    {"source": "main", "expectedCharge": 0},
+    {"source": "main", "expectedCharge": -1},
 ]
 
 
@@ -375,10 +385,12 @@ def test_pd14_two_payments_at_once_never_overdraw_the_subaccount(monkeypatch: py
     assert seed.subaccounts[0].balance == 4961
 
 
-@pytest.mark.parametrize("source", ["subaccount", "altre"])
-def test_quote_transfer_rejects_a_forced_source_other_than_main(source: str) -> None:
-    # Defensa del PM-11 (§21.3 pas 8): `source` només admet `None` o el compte
-    # principal; qualsevol altre valor és un error de programació, no una quote.
+@pytest.mark.parametrize("source", ["altre", "", "SUBACCOUNT", "Main"])
+def test_quote_transfer_rejects_a_forced_source_other_than_the_two_origins(source: str) -> None:
+    # Defensa del PM-11 (§21.3 pas 8): `source` només admet els dos orígens de
+    # §21.1, `None` (l'autoselecció del GET) i `SOURCE_MAIN`; des de P163 (§21.2)
+    # també `SOURCE_SUBACCOUNT`, perquè «Confirmar» pugui demanar el seu origen.
+    # Qualsevol altre valor és un error de programació, no una quote.
     seed = _seed_after_cv01()
 
     with pytest.raises(ValueError):
@@ -694,19 +706,21 @@ def test_pe07_over_the_daily_limit_counts_the_euro_amount(client: TestClient) ->
 
 
 def test_pe08_minimum_commission_from_the_euros_without_touching_the_subaccount(client: TestClient) -> None:
-    # US-42 criteri 2 (P149): 10,00 $ són 912 €; l'1,5 % serien 14, però el mínim és 50.
-    # El subcompte en tenia prou i no se'l consulta mai: l'origen triat són els euros.
+    # US-42 criteri 2 (P149): 10,00 $ són 913 cèntims d'euro (9,13 €) —P162: l'import
+    # en euros es redona cap amunt, abans `arrodonir` donava 912 i el càrrec, 962—;
+    # l'1,5 % serien 14, però el mínim és 50. El subcompte en tenia prou i no se'l
+    # consulta mai: l'origen triat són els euros.
     _cv01(client)
 
-    response = _pay_main(client, amount=1000, expectedCharge=962)
+    response = _pay_main(client, amount=1000, expectedCharge=963)
 
     assert response.status_code == 201
     body = response.json()
-    assert body["balance"] == 368409  # 369371 − 962 (després de CV-01 queden 369371)
+    assert body["balance"] == 368408  # 369371 − 963 (després de CV-01 queden 369371)
     assert body["movement"]["commission"] == 50
     assert body["movement"]["fx"] == {"currency": "USD", "amount": 1000, "rateBps": 9123}
     assert _balances(client)["USD"] == 10961
-    assert client.get("/api/transfers/limit").json()["remainingToday"] == 99088  # 100000 − 912
+    assert client.get("/api/transfers/limit").json()["remainingToday"] == 99087  # 100000 − 913
 
 
 def test_pe09_the_payment_carries_fx_and_the_old_movements_carry_none(client: TestClient) -> None:
@@ -824,3 +838,87 @@ def test_pe11_error_halfway_with_a_recipient_subaccount_changes_nothing(
     assert response.status_code == 500
     assert response.json()["code"] == "INTERNAL_ERROR"
     assert _main_state(_seed(client)) == before
+
+
+# --- El càrrec no pot pagar menys del que lliura ----------------------------------------------
+
+
+@pytest.mark.parametrize("code", sorted(CURRENCIES))  # §12.1: EUR, CHF, GBP, JPY, USD
+@pytest.mark.parametrize("amount", [1, 2, 3, 6, 7, 10, 17, 99, 100, 999, 1234, 9999, 123456, 999999])
+def test_the_euro_charge_is_never_below_the_value_delivered(code: str, amount: int) -> None:
+    # §21.1 (P162): l'import en euros d'un pagament es redona cap amunt, així el
+    # càrrec (`eurAmount + comissió`) mai no paga menys del valor exacte del que
+    # qui rep rep («charged ≥ delivered»). Amb l'arrodoniment mig cap amunt,
+    # 1 £ (1,168 ¢) es cobrava 1 ¢, 6 $ (5,4738 ¢), 5 ¢, i 2 ¥ (1,14 ¢), 1 ¢:
+    # es creaven diners dins del límit gratis del client premium.
+    eur_amount = to_euro_cents_rounded_up(amount, code)
+    assert eur_amount * 10000 >= amount * rate_bps(code)
+    # El càrrec és `eurAmount + comissió` amb l'origen a l'EUR (§21.1): la comissió
+    # mai no pot fer-lo més petit, i el segon assert lliga la xifra amb la fórmula.
+    fee, _ = premium_commission(False, eur_amount, MAIN_CURRENCY, 0)
+    assert eur_amount + fee >= eur_amount
+
+
+def test_the_quote_charges_at_least_the_value_delivered(client: TestClient) -> None:
+    # El mateix per les xifres que la pantalla confirma (§21.2): els imports que
+    # creaven diners amb l'arrodoniment mig cap amunt, pels quatre orígens reals.
+    _cv01(client)
+    for code in ("GBP", "CHF", "JPY"):
+        assert client.post("/api/subaccounts", json={"currency": code}).status_code == 201
+
+    for code, amount in [("GBP", 1), ("USD", 6), ("JPY", 2), ("CHF", 3)]:
+        quote = _quote(client, code, amount).json()
+
+        assert quote["eurAmount"] * 10000 >= amount * rate_bps(code)
+        assert quote["charge"] >= quote["eurAmount"]
+
+
+def test_the_quote_can_be_asked_for_a_fixed_origin(client: TestClient) -> None:
+    # §21.2 (P163): «Confirmar» demana l'origen que ha triat i la resposta porta les
+    # xifres d'aquell origen. Sense `source`, l'autoselecció no canvia: la pinen
+    # PE-01, PE-05 i PE-06. Aquí, 10,00 $ amb el subcompte a 109,61 $.
+    _cv01(client)
+
+    auto = _quote(client, "USD", 1000).json()
+    forced_main = _quote(client, "USD", 1000, source="main").json()
+    forced_subaccount = _quote(client, "USD", 1000, source="subaccount").json()
+
+    # L'autoselecció tria el subcompte, que en té prou: sense comissió...
+    assert (auto["source"], auto["commission"], auto["charge"]) == ("subaccount", 0, 913)
+    # ...però des dels euros la comissió és el mínim de 50 i el càrrec, 913 + 50
+    # (913 per P162: 912,3 ¢ → 913; amb l'arrodoniment mig era 912 i 962).
+    assert (forced_main["source"], forced_main["commission"], forced_main["charge"]) == ("main", 50, 963)
+    assert (forced_subaccount["source"], forced_subaccount["commission"], forced_subaccount["charge"]) == (
+        "subaccount",
+        0,
+        913,
+    )
+    assert forced_main["eurAmount"] == forced_subaccount["eurAmount"] == auto["eurAmount"] == 913
+
+
+# --- Un pagament des dels euros sense càrrec confirmat -----------------------------------------
+
+
+def test_sending_from_the_euros_without_a_confirmed_charge_is_a_validation_error() -> None:
+    # §21.3 pas 1: el router sempre passa `expectedCharge` i l'ús amb `source: "main"`.
+    # Arribar al servei sense ells és una petició malformada, i rep el
+    # VALIDATION_ERROR del contracte (422) en lloc d'un error de programació (500).
+    seed = _seed_after_cv01()
+
+    with pytest.raises(ApiError) as error:
+        send_money(
+            DEMO_USER_ID,
+            "usr-05",
+            15000,
+            "",
+            UserRepository(seed),
+            AccountRepository(seed),
+            MovementRepository(seed),
+            OutboxRepository(seed),
+            SubaccountRepository(seed),
+            now=T0,
+            currency="USD",
+            source="main",
+        )
+
+    assert error.value.code == "VALIDATION_ERROR"

@@ -62,11 +62,18 @@ class TransferRequest(BaseModel):
     concept: StrictStr | None = Field(default=None, max_length=MAX_CONCEPT_LENGTH)
     currency: StrictStr | None = None
     source: Literal["subaccount", "main"] | None = None
-    expected_charge: StrictInt | None = Field(default=None, alias="expectedCharge")
+    # `ge=1`: un càrrec impossible és un 422 de format, no un QUOTE_CHANGED en bucle
+    # (el càrrec d'un pagament en divisa sempre és ≥ 1: §21.1).
+    expected_charge: StrictInt | None = Field(default=None, alias="expectedCharge", ge=1)
 
     @model_validator(mode="after")
     def _currency_fields(self) -> "TransferRequest":
         """Les regles de format de §21.3 (pas 1). Un ValueError aquí és VALIDATION_ERROR."""
+        if self.currency is not None and not self.currency.strip():
+            # Una divisa buida passaria el validador com a divisa estrangera i
+            # `payment_currency` la convertiria en EUR, ignorant `source` i
+            # `expectedCharge`: un pagament en euros disfressat de pagament en divisa.
+            raise ValueError("currency no pot ser buida")
         in_euros = self.currency is None or self.currency == MAIN_CURRENCY
         if in_euros:
             if {"source", "expected_charge"} & self.model_fields_set:
@@ -80,7 +87,12 @@ class TransferRequest(BaseModel):
 
     @property
     def payment_currency(self) -> str:
-        return self.currency or MAIN_CURRENCY
+        """La divisa del pagament: EUR només quan no n'hi ha cap (`None`).
+
+        El `None` és l'única porta a EUR —el validador rebutja una divisa buida—,
+        així aquesta propietat no pot divergir d'`_currency_fields`.
+        """
+        return MAIN_CURRENCY if self.currency is None else self.currency
 
 
 class TransferResponse(BaseModel):
@@ -171,12 +183,15 @@ def get_transfer_quote(
     subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
     users: Annotated[UserRepository, Depends(user_repository)],
     usage: Annotated[PremiumUsageRepository, Depends(premium_usage_repository)],
+    source: Literal["subaccount", "main"] | None = None,
 ) -> TransferQuoteResponse:
     # Sense `currency` o `amount`, o amb un `amount` que no és enter, FastAPI ja respon
-    # VALIDATION_ERROR. L'EUR no té quote: és un enviament de §13.4 (§21.2).
+    # VALIDATION_ERROR. L'EUR no té quote: és un enviament de §13.4 (§21.2). `source`
+    # fixa l'origen de la cotització (§21.2, P163) i sense ell l'origen el tria el
+    # servidor com sempre: l'autoselecció no canvia.
     if currency == MAIN_CURRENCY:
         raise ApiError(VALIDATION_ERROR)
-    quote = quote_transfer(user_id, currency, amount, accounts, subaccounts, users=users, usage=usage)
+    quote = quote_transfer(user_id, currency, amount, accounts, subaccounts, users=users, usage=usage, source=source)
     # `model_validate` sobre el dict del servei: AQUEST mateix dict és el
     # `details.quote` de QUOTE_CHANGED (§21.3, pas 8), i així la resposta i l'error
     # no poden divergir (un test els compara).

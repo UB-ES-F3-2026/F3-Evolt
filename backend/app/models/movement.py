@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 from app.models.category import CATEGORIES, automatic_category
 from app.models.clock import MADRID_TZ
-from app.models.currency import CURRENCIES
+from app.models.currency import CURRENCIES, rate_bps
 from app.models.text import fold_text
 
 TYPE_INCOME = "income"
@@ -73,6 +73,15 @@ class Fx:
             raise TypeError("rate_bps ha de ser un enter")
         if self.rate_bps <= 0:
             raise ValueError("rate_bps ha de ser > 0")
+
+    @classmethod
+    def of(cls, currency: str, amount: int) -> "Fx":
+        """El `fx` d'un moviment en euros que ve d'aquesta divisa, amb el tipus fix (§12.1).
+
+        El tipus no s'escriu a mà enlloc: surt de la taula, com el `rateBps` del
+        compte (`SubaccountResponse`), i així el `fx` mai no pot portar un altre.
+        """
+        return cls(currency=currency, amount=amount, rate_bps=rate_bps(currency))
 
 
 @dataclass
@@ -175,6 +184,17 @@ class Movement:
     def signed_amount(self) -> int:
         """Import amb signe, per calcular saldos. No s'exposa a l'API."""
         return self.amount if self.type == TYPE_INCOME else -self.amount
+
+    @property
+    def limit_amount(self) -> int:
+        """El que compta per al límit diari d'enviament (§21.5, P155).
+
+        L'`eur_amount` d'un pagament carregat als euros, i l'`amount` de la resta
+        (una transferència normal en euros no en té). Format explícit, no `or`: un
+        valor falsi mai ha de caure a l'altre cas en silenci. És l'única definició
+        de la regla, que els dos repositoris de moviments fan servir.
+        """
+        return self.eur_amount if self.eur_amount is not None else self.amount
 
     def sort_key(self) -> tuple[datetime, int]:
         """Clau d'ordenació. Fes servir reverse=True: més recent primer."""

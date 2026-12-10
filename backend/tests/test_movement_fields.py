@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, SeedData, build_seed
 from app.models import (
     KIND_OTHER,
+    KIND_TRANSFER_OUT,
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
     MOVEMENT_STATUS_PENDING,
@@ -308,6 +309,16 @@ def test_fx_rejects_invalid_fields(overrides, error) -> None:
 def test_model_rejects_invalid_fx_and_eur_amount(overrides, error) -> None:
     with pytest.raises(error):
         Movement(**_movement_kwargs(**overrides))
+
+
+def test_limit_amount_is_the_euro_amount_or_the_amount() -> None:
+    # §21.5 (P155): el límit diari compta l'`eurAmount` dels pagaments carregats
+    # als euros i l'`amount` de la resta. La regla viu en una sola propietat,
+    # que fan servir els dos repositoris de moviments.
+    paid_from_euros = Movement(**_movement_kwargs(kind=KIND_TRANSFER_OUT, amount=963, eur_amount=913))
+    plain_euros = Movement(**_movement_kwargs(kind=KIND_TRANSFER_OUT, amount=2000))
+
+    assert (paid_from_euros.limit_amount, plain_euros.limit_amount) == (913, 2000)
 
 
 def _add_kwargs(**overrides):

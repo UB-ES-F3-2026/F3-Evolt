@@ -40,9 +40,7 @@ from app.models import (
     PremiumQuote,
     convert,
     euro_amount,
-    month_start,
     now_madrid,
-    premium_commission,
     rate_bps,
     reaches_one_unit,
 )
@@ -61,6 +59,7 @@ from app.services.errors import (
     SUBACCOUNT_NOT_FOUND,
     ApiError,
 )
+from app.services.premium import commission_for
 from app.services.subaccount_service import AccountInCurrency
 
 # Icona dels moviments del compte principal que fa un canvi (§12.8).
@@ -116,7 +115,7 @@ def exchange(
     """
     date = now or now_madrid()
     origin, destination = _validate(user_id, from_currency, to_currency, amount, accounts, subaccounts)
-    fee, premium = _commission(user_id, amount, from_currency, date, users, usage)
+    fee, premium = commission_for(users.get(user_id), amount, from_currency, date, usage)
     charge = amount + fee
     if charge > origin.balance:
         raise ApiError(INSUFFICIENT_BALANCE)
@@ -125,9 +124,9 @@ def exchange(
     # (§21.4): el moviment en euros d'un canvi es mostra amb les dues divisas.
     # Subcompte a subcompte cap costat és l'euro, i no n'hi ha enlloc.
     if MAIN_CURRENCY == from_currency:
-        fx: Fx | None = Fx(currency=to_currency, amount=received, rate_bps=rate_bps(to_currency))
+        fx: Fx | None = Fx.of(to_currency, received)
     elif MAIN_CURRENCY == to_currency:
-        fx = Fx(currency=from_currency, amount=amount, rate_bps=rate_bps(from_currency))
+        fx = Fx.of(from_currency, amount)
     else:
         fx = None
     # Totes les lectures abans de la primera escriptura: amb Firestore és una
@@ -190,7 +189,7 @@ def quote_exchange(
     Els errors són els de §12.7 fins al pas 5; el saldo no es comprova.
     """
     _validate(user_id, from_currency, to_currency, amount, accounts, subaccounts)
-    fee, premium = _commission(user_id, amount, from_currency, now or now_madrid(), users, usage)
+    fee, premium = commission_for(users.get(user_id), amount, from_currency, now or now_madrid(), usage)
     return ExchangeQuote(
         amount=amount,
         commission=fee,
@@ -218,26 +217,6 @@ def _validate(
     if not reaches_one_unit(amount, from_currency, to_currency):
         raise ApiError(AMOUNT_TOO_SMALL)
     return origin, destination
-
-
-def _commission(
-    user_id: int,
-    amount: int,
-    from_currency: str,
-    date: datetime,
-    users: UserRepository,
-    usage: PremiumUsageRepository,
-) -> tuple[int, PremiumQuote | None]:
-    """La comissió del canvi i l'objecte `premium` (`None` per a l'estàndard, §21.7).
-
-    La regla viu a `app.models.premium_commission`, propietari únic per al canvi
-    i per a la transferència; aquí només l'hi portem les dades que demana. Per a
-    l'estàndard no es llegeix l'ús del mes: no el necessita.
-    """
-    user = users.get(user_id)
-    is_premium = user is not None and user.is_premium
-    used = usage.total_since(user_id, month_start(date)) if is_premium else 0
-    return premium_commission(is_premium, amount, from_currency, used)
 
 
 def _account_in(

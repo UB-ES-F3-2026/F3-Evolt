@@ -172,11 +172,9 @@ class MovementRepository:
         l'escriu qui envia. Els diners rebuts (`transfer_in`) no hi compten (§13.5).
         """
         return sum(
-            # Un pagament carregat als euros compta el seu import en euros sense
-            # la comissió (§21.5); una transferència normal en euros no té
-            # `eur_amount` i compta l'`amount`. Format explícit, no `or`: un
-            # valor falsi mai ha de caure a l'altre cas en silenci.
-            movement.eur_amount if movement.eur_amount is not None else movement.amount
+            # Què compta per al límit ho decideix `Movement.limit_amount` (§21.5):
+            # un sol lloc per a la regla, igual que a Firestore.
+            movement.limit_amount
             for movement in self._by_account(account_id)
             if movement.kind == KIND_TRANSFER_OUT
             and movement.date.astimezone(MADRID_TZ).date() == day

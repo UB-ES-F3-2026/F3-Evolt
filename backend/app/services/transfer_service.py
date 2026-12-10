@@ -34,17 +34,16 @@ from app.models import (
     MAIN_SUBACCOUNT_ID,
     TYPE_EXPENSE,
     TYPE_INCOME,
+    Account,
     Fx,
     Movement,
     PremiumQuote,
     Subaccount,
     User,
-    month_start,
     now_madrid,
-    premium_commission,
     rate_bps,
 )
-from app.models.currency import to_euro_cents
+from app.models.currency import to_euro_cents_rounded_up
 from app.repositories import (
     AccountRepository,
     MovementRepository,
@@ -66,6 +65,7 @@ from app.services.errors import (
     ApiError,
 )
 from app.services.notifications import send_transfer_received, send_transfer_sent
+from app.services.premium import commission_for
 from app.services.subaccount_service import AccountInCurrency
 from app.services.user_search import UserSummary, find_active_user
 
@@ -146,6 +146,26 @@ def remaining_today(
     return max(0, MAX_DAILY_TRANSFER - sent)
 
 
+def _ensure_within_daily_limit(
+    figure: int,
+    user_id: int,
+    accounts: AccountRepository,
+    movements: MovementRepository,
+    subaccounts: SubaccountRepository,
+    date: datetime,
+) -> None:
+    """TRANSFER_LIMIT_EXCEEDED si `figure` (cèntims d'euro) passaria el límit d'avui (§13.5, §21.5).
+
+    `figure` és l'`amount` d'un enviament en euros i l'`eurAmount` d'un pagament en
+    divisa, sempre sense la comissió (P155): els tres camins criden AQUESTA funció,
+    així el missatge, el `details.remainingToday` i l'elecció de la xifra no es
+    poden desviar entre ells.
+    """
+    left_today = remaining_today(user_id, accounts, movements, subaccounts, date)
+    if figure > left_today:
+        raise ApiError(TRANSFER_LIMIT_EXCEEDED, details={"remainingToday": left_today})
+
+
 def quote_transfer(
     user_id: int,
     currency: str,
@@ -170,26 +190,36 @@ def quote_transfer(
     `source` fixa l'origen de la cotització en lloc de triar-lo automàticament
     (`None`, el comportament del GET). Amb `SOURCE_MAIN` les xifres són sempre les
     del pagament des dels euros: comissió i càrrec sense posar-los a zero pel
-    subcompte i `source = "main"` encara que el subcompte en cobreixi l'import. Existeix per al
-    pas 8 de §21.3: QUOTE_CHANGED ha de re-cotitzar el pagament que el client ha
-    confirmat des dels euros (PM-11), sense canviar d'origen (§21.1, P149) ni
-    retornar un `charge` igual a l'`expectedCharge` confirmat. Qualsevol altre
-    valor no admès és un error de programació.
+    subcompte i `source = "main"` encara que el subcompte en cobreixi l'import. Amb
+    `SOURCE_SUBACCOUNT`, les del subcompte (import exacte, sense comissió), encara
+    que n'hagi menys saldo que l'import. Existeix per al pas 8 de §21.3:
+    QUOTE_CHANGED ha de re-cotitzar el pagament que el client ha confirmat des
+    dels euros (PM-11), sense canviar d'origen (§21.1, P149) ni retornar un `charge`
+    igual a l'`expectedCharge` confirmat; i perquè «Confirmar» pugui demanar
+    l'origen que ha triat (§21.2, P163). Qualsevol altre valor no admès és un error
+    de programació.
     """
-    if source is not None and source != SOURCE_MAIN:
-        # Només cotitzem des dels euros o amb selecció automàtica (§21.1, §21.3).
-        raise ValueError("source només admet None o SOURCE_MAIN")
+    if source is not None and source not in (SOURCE_MAIN, SOURCE_SUBACCOUNT):
+        # Només cotitzem per a un origen de §21.1 o amb selecció automàtica (§21.1, §21.3).
+        raise ValueError("source només admet None, SOURCE_SUBACCOUNT o SOURCE_MAIN")
     subaccount = _subaccount_in(user_id, currency, subaccounts)
     if amount <= 0:
         raise ApiError(INVALID_AMOUNT)
     date = now or now_madrid()
-    eur_amount = to_euro_cents(amount, currency)
-    fee, premium = _main_commission(_user(user_id, users), eur_amount, date, usage)
+    # Arrodoniment cap amunt (§21.1, P162): el càrrec mai no paga menys del valor
+    # exacte del que qui rep rep. Aquesta és l'única xifra d'`eurAmount`, i la
+    # mateixa canvien la quote, el límit diari, l'ús premium i el càrrec.
+    eur_amount = to_euro_cents_rounded_up(amount, currency)
+    fee, premium = commission_for(_user(user_id, users), eur_amount, MAIN_CURRENCY, date, usage)
     charge = eur_amount + fee
     if source == SOURCE_MAIN:
         # Origen demanat: les xifres són les del pagament des dels euros, sense
         # autoselecció ni canvi d'origen (P149).
         quote_source = SOURCE_MAIN
+    elif source == SOURCE_SUBACCOUNT:
+        # Origen demanat: les xifres són les del subcompte (§21.1: import exacte,
+        # sense comissió), encara que n'hagi menys saldo que l'import.
+        quote_source, fee, charge = SOURCE_SUBACCOUNT, 0, eur_amount
     elif amount <= subaccount.balance:
         quote_source, fee, charge = SOURCE_SUBACCOUNT, 0, eur_amount
     elif charge <= _account_of(user_id, accounts).balance:
@@ -221,11 +251,7 @@ def quote_as_dict(quote: TransferQuote) -> dict[str, object]:
     """
     premium: dict[str, object] | None = None
     if quote.premium is not None:
-        premium = {
-            "monthlyLimit": quote.premium.monthly_limit,
-            "remainingThisMonth": quote.premium.remaining_this_month,
-            "overLimit": quote.premium.over_limit,
-        }
+        premium = quote.premium.as_wire_dict()
     return {
         "currency": quote.currency,
         "amount": quote.amount,
@@ -237,20 +263,6 @@ def quote_as_dict(quote: TransferQuote) -> dict[str, object]:
         "charge": quote.charge,
         "premium": premium,
     }
-
-
-def _main_commission(
-    user: User, eur_amount: int, date: datetime, usage: PremiumUsageRepository
-) -> tuple[int, PremiumQuote | None]:
-    """La comissió d'un pagament des dels euros i l'objecte `premium` (§21.7).
-
-    La regla viu a `app.models.premium_commission`, propietari únic per al canvi i
-    per a la transferència (com `exchange_service._commission`): per a l'estàndard
-    ni tan sols es llegeix l'ús del mes, no el necessita. Aquests pagaments sempre
-    venen de l'EUR, per això `code=MAIN_CURRENCY`.
-    """
-    used = usage.total_since(user.id, month_start(date)) if user.is_premium else 0
-    return premium_commission(user.is_premium, eur_amount, MAIN_CURRENCY, used)
 
 
 def send_money(
@@ -313,9 +325,7 @@ def send_money(
             raise ApiError(INSUFFICIENT_BALANCE)
 
         date = now or now_madrid()
-        left_today = remaining_today(sender_id, accounts, movements, subaccounts, date)
-        if amount > left_today:
-            raise ApiError(TRANSFER_LIMIT_EXCEEDED, details={"remainingToday": left_today})
+        _ensure_within_daily_limit(amount, sender_id, accounts, movements, subaccounts, date)
 
         sender_name = display_name(sender)
         recipient_name = display_name(recipient)
@@ -389,6 +399,9 @@ def _send_from_subaccount(
     Surt l'import exacte del subcompte, sense comissió. Qui rep el rep al seu subcompte
     d'aquella divisa si en té, i si no, al compte en euros al tipus de canvi (§21.4).
     El límit diari compta l'import en euros (§21.5). Es crida amb `_TRANSFER_LOCK`.
+    El costat de qui rep, els avisos i el desfer compartits són els de
+    `_resolve_destination`, `_credit_recipient` i `_notify_transfer`: amb
+    `_send_from_main`, l'única diferència real és d'on surten els diners.
     """
     origin = _subaccount_in(sender_id, currency, subaccounts)
     if amount <= 0:
@@ -400,23 +413,19 @@ def _send_from_subaccount(
             details={"currency": currency},
         )
 
-    eur_amount = to_euro_cents(amount, currency)
+    eur_amount = to_euro_cents_rounded_up(amount, currency)
     date = now or now_madrid()
-    left_today = remaining_today(sender_id, accounts, movements, subaccounts, date)
-    if eur_amount > left_today:
-        raise ApiError(TRANSFER_LIMIT_EXCEEDED, details={"remainingToday": left_today})
+    _ensure_within_daily_limit(eur_amount, sender_id, accounts, movements, subaccounts, date)
 
     # Totes les lectures abans de la primera escriptura: amb Firestore és una regla
     # de les transaccions.
     sender = _user(sender_id, users)
     sender_balance = _account_of(sender_id, accounts).balance
-    destination = next((sub for sub in subaccounts.list_by_user(recipient.id) if sub.currency == currency), None)
-    recipient_account = _account_of(recipient.id, accounts) if destination is None else None
+    destination = _resolve_destination(recipient, currency, accounts, subaccounts)
     sender_name = display_name(sender)
     recipient_name = display_name(recipient)
     # Saldos d'abans, copiats: en memòria, `set_balance` canvia l'objecte que tenim aquí.
     origin_balance = origin.balance
-    destination_balance = destination.balance if destination is not None else 0
     new_origin_balance = origin_balance - amount
 
     undo: list[Callable[[], None]] = []
@@ -433,44 +442,24 @@ def _send_from_subaccount(
             eur_amount=eur_amount,
         )
         undo.append(lambda: subaccounts.remove_movement(sent))
-        received_concept = clean_concept or TRANSFER_RECEIVED_CONCEPT
-        if destination is not None:
-            received_entry = subaccounts.add_movement(
-                subaccount_id=destination.id,
-                amount=amount,
-                concept=received_concept,
-                date=date,
-                type=TYPE_INCOME,
-                counterparty=sender_name,
-                kind=KIND_TRANSFER_IN,
-                user_id=recipient.id,
-            )
-            undo.append(lambda: subaccounts.remove_movement(received_entry))
-        else:
-            received = movements.add(
-                account_id=recipient_account.id,
-                amount=eur_amount,
-                concept=received_concept,
-                date=date,
-                type=TYPE_INCOME,
-                icon=TRANSFER_ICON,
-                kind=KIND_TRANSFER_IN,
-                counterparty=sender_name,
-            )
-            undo.append(lambda: movements.remove(received))
         subaccounts.set_balance(origin.id, new_origin_balance)
         undo.append(lambda: subaccounts.set_balance(origin.id, origin_balance))
-        if destination is not None:
-            subaccounts.set_balance(destination.id, destination_balance + amount)
-            undo.append(lambda: subaccounts.set_balance(destination.id, destination_balance))
-        else:
-            recipient_balance = recipient_account.balance
-            accounts.set_balance(recipient.id, recipient_balance + eur_amount)
-            undo.append(lambda: accounts.set_balance(recipient.id, recipient_balance))
-        notice = send_transfer_sent(sender, recipient_name, amount, date, outbox, currency=currency)
-        undo.append(lambda: outbox.remove(notice))
-        send_transfer_received(
-            recipient, sender_name, amount, clean_concept or None, date, outbox, currency=currency
+        _credit_recipient(
+            destination,
+            recipient=recipient,
+            sender_name=sender_name,
+            amount=amount,
+            eur_amount=eur_amount,
+            clean_concept=clean_concept,
+            date=date,
+            currency=currency,
+            movements=movements,
+            subaccounts=subaccounts,
+            accounts=accounts,
+            undo=undo,
+        )
+        _notify_transfer(
+            sender, recipient, sender_name, recipient_name, amount, clean_concept, date, currency, outbox, undo
         )
     except Exception:
         for undo_write in reversed(undo):
@@ -509,22 +498,22 @@ def _send_from_main(
     """
     if usage is None or expected_charge is None:
         # El router sempre els passa amb `source: "main"` (§21.3, pas 1): arribar
-        # aquí sense ells és un error de programació → INTERNAL_ERROR. Les peticions
-        # de diners (`money_request_service`) només transfereixen euros i mai arriben.
-        raise LookupError("source main necessita expected_charge i usage")
-
-    # Pas 4: qui envia ha de TENIR un subcompte en la divisa, però el seu saldo no
-    # es mira mai quan es paga des dels euros (§21.1, P149). Pas 5:
-    _subaccount_in(sender_id, currency, subaccounts)
-    if amount <= 0:
-        raise ApiError(INVALID_AMOUNT)
+        # aquí sense ells és una petició malformada que el servei rebutja amb
+        # l'error del contracte, no un 500. Les peticions de diners
+        # (`money_request_service`) només transfereixen euros i mai arriben.
+        raise ApiError(VALIDATION_ERROR)
 
     date = now or now_madrid()
+    # Pas 4 i 5, dins de `quote_transfer`: subcompte a la divisa i `amount > 0`.
+    # Tot el que en surt —`eur_amount`, comissió i càrrec— és la quote de §21.2
+    # amb `source: "main"`: els dos càlculs no es poden desviar (PM-11).
+    quote = quote_transfer(
+        sender_id, currency, amount, accounts, subaccounts, users=users, usage=usage, now=date, source=SOURCE_MAIN
+    )
+    eur_amount, fee, charge = quote.eur_amount, quote.commission, quote.charge
+
     sender = _user(sender_id, users)
     sender_account = _account_of(sender_id, accounts)
-    eur_amount = to_euro_cents(amount, currency)
-    fee, _ = _main_commission(sender, eur_amount, date, usage)
-    charge = eur_amount + fee
 
     # Pas 6: l'origen triat és el compte en euros; el subcompte no el comprovem (P149).
     if charge > sender_account.balance:
@@ -532,33 +521,24 @@ def _send_from_main(
 
     # Pas 7: pel límit diari compta l'import en euros SENSE la comissió (§21.5, P155),
     # per això `eur_amount` i no `charge`.
-    left_today = remaining_today(sender_id, accounts, movements, subaccounts, date)
-    if eur_amount > left_today:
-        raise ApiError(TRANSFER_LIMIT_EXCEEDED, details={"remainingToday": left_today})
+    _ensure_within_daily_limit(eur_amount, sender_id, accounts, movements, subaccounts, date)
 
     # Pas 8: la pantalla ha confirmat un càrrec; si ha canviat (un canvi entremig, el
     # límit premium que es mou), res no es mou i la repintem (US-42 criteri 7). La
-    # quote nova es cotitza per l'origen que el client ha confirmat, els euros
-    # (`source=SOURCE_MAIN`): §21.3 pas 8 / PM-11. Així la pantalla pot mostrar el
-    # nou càrrec («Se't descomptaran …») i l'usuari ho reconfirma; l'origen mai no
-    # es canvia pel seu compte (§21.1, P149).
+    # quote nova ja és la que hem cotitat per a l'origen que el client ha confirmat,
+    # els euros (`source=SOURCE_MAIN`): §21.3 pas 8 / PM-11. Així la pantalla pot
+    # mostrar el nou càrrec («Se't descomptaran …») i l'usuari ho reconfirma; l'origen
+    # mai no es canvia pel seu compte (§21.1, P149).
     if charge != expected_charge:
-        quote = quote_transfer(
-            sender_id, currency, amount, accounts, subaccounts, users=users, usage=usage, now=date,
-            source=SOURCE_MAIN,
-        )
         raise ApiError(QUOTE_CHANGED, details={"quote": quote_as_dict(quote)})
 
     # Totes les lectures abans de la primera escriptura: amb Firestore és una regla
     # de les transaccions.
-    destination = next((sub for sub in subaccounts.list_by_user(recipient.id) if sub.currency == currency), None)
-    recipient_account = _account_of(recipient.id, accounts) if destination is None else None
+    destination = _resolve_destination(recipient, currency, accounts, subaccounts)
     sender_name = display_name(sender)
     recipient_name = display_name(recipient)
     # Saldos d'abans, copiats: en memòria, `set_balance` canvia l'objecte que tenim aquí.
     sender_balance = sender_account.balance
-    destination_balance = destination.balance if destination is not None else 0
-    recipient_balance = recipient_account.balance if recipient_account is not None else 0
 
     # Cada escriptura feta deixa aquí com es desfà. Si una falla, es desfan les
     # anteriors, de l'última a la primera, abans de deixar sortir l'error (com
@@ -579,56 +559,32 @@ def _send_from_main(
             kind=KIND_TRANSFER_OUT,
             counterparty=recipient_name,
             commission=fee,
-            fx=Fx(currency=currency, amount=amount, rate_bps=rate_bps(currency)),
+            fx=Fx.of(currency, amount),
             eur_amount=eur_amount,
         )
         undo.append(lambda: movements.remove(sent))
-        received_concept = clean_concept or TRANSFER_RECEIVED_CONCEPT
-        if destination is not None:
-            received_entry = subaccounts.add_movement(
-                subaccount_id=destination.id,
-                amount=amount,
-                concept=received_concept,
-                date=date,
-                type=TYPE_INCOME,
-                counterparty=sender_name,
-                kind=KIND_TRANSFER_IN,
-                user_id=recipient.id,
-            )
-            undo.append(lambda: subaccounts.remove_movement(received_entry))
-        else:
-            # Exactament l'equivalent en euros al tipus fix (§21.4): `fx` present i
-            # sense `eur_amount` (el pagament no compta pel límit diari de qui rep).
-            received = movements.add(
-                account_id=recipient_account.id,
-                amount=eur_amount,
-                concept=received_concept,
-                date=date,
-                type=TYPE_INCOME,
-                icon=TRANSFER_ICON,
-                kind=KIND_TRANSFER_IN,
-                counterparty=sender_name,
-                fx=Fx(currency=currency, amount=amount, rate_bps=rate_bps(currency)),
-            )
-            undo.append(lambda: movements.remove(received))
         accounts.set_balance(sender_id, sender_balance - charge)
         undo.append(lambda: accounts.set_balance(sender_id, sender_balance))
-        if destination is not None:
-            subaccounts.set_balance(destination.id, destination_balance + amount)
-            undo.append(lambda: subaccounts.set_balance(destination.id, destination_balance))
-        else:
-            accounts.set_balance(recipient.id, recipient_balance + eur_amount)
-            undo.append(lambda: accounts.set_balance(recipient.id, recipient_balance))
+        _credit_recipient(
+            destination,
+            recipient=recipient,
+            sender_name=sender_name,
+            amount=amount,
+            eur_amount=eur_amount,
+            clean_concept=clean_concept,
+            date=date,
+            currency=currency,
+            movements=movements,
+            subaccounts=subaccounts,
+            accounts=accounts,
+            undo=undo,
+        )
         # L'import en euros, per al límit del mes (§21.7): es desa sempre, també per
         # a l'estàndard, com a `exchange_service.exchange`.
         used = usage.add(user_id=sender_id, eur_amount=eur_amount, date=date)
         undo.append(lambda: usage.remove(used))
-        # Els avisos porten l'import en la DIVISA del pagament (§21.6, P156), encara
-        # que qui rep el cobri en euros.
-        notice = send_transfer_sent(sender, recipient_name, amount, date, outbox, currency=currency)
-        undo.append(lambda: outbox.remove(notice))
-        send_transfer_received(
-            recipient, sender_name, amount, clean_concept or None, date, outbox, currency=currency
+        _notify_transfer(
+            sender, recipient, sender_name, recipient_name, amount, clean_concept, date, currency, outbox, undo
         )
     except Exception:
         for undo_write in reversed(undo):
@@ -642,6 +598,113 @@ def _send_from_main(
         recipient=UserSummary.from_user(recipient),
         from_account=_main_in_euros(new_balance),
     )
+
+
+@dataclass(frozen=True)
+class _Destination:
+    """El costat de qui rep, resolt abans de la primera escriptura (§21.4).
+
+    Qui té un subcompte en la divisa del pagament el rep allà (`subaccount`); qui
+    no, al compte en euros (`account`): un dels dos, mai cap ni tots dos. Els
+    saldos es copien aquí perquè el desfer tingui el valor d'abans: en memòria,
+    `set_balance` canvia l'objecte.
+    """
+
+    subaccount: Subaccount | None
+    account: Account | None
+    subaccount_balance: int
+    account_balance: int
+
+
+def _resolve_destination(
+    recipient: User, currency: str, accounts: AccountRepository, subaccounts: SubaccountRepository
+) -> _Destination:
+    """El destí del pagament (§21.4): el subcompte de qui rep en la divisa si en té, sinó els euros."""
+    destination = next((sub for sub in subaccounts.list_by_user(recipient.id) if sub.currency == currency), None)
+    account = _account_of(recipient.id, accounts) if destination is None else None
+    return _Destination(
+        subaccount=destination,
+        account=account,
+        subaccount_balance=destination.balance if destination is not None else 0,
+        account_balance=account.balance if account is not None else 0,
+    )
+
+
+def _credit_recipient(
+    destination: _Destination,
+    *,
+    recipient: User,
+    sender_name: str,
+    amount: int,
+    eur_amount: int,
+    clean_concept: str,
+    date: datetime,
+    currency: str,
+    movements: MovementRepository,
+    subaccounts: SubaccountRepository,
+    accounts: AccountRepository,
+    undo: list[Callable[[], None]],
+) -> None:
+    """El costat de qui rep i el seu saldo (§21.4), amb el desfer de cadascú.
+
+    Qui té subcompte rep l'import exacte a l'historial del subcompte; qui no, l'`eurAmount`
+    al compte en euros, amb el `fx` del pagament (la divisa i l'import d'on ve).
+    Els saldos són els que copia `_resolve_destination`, abans de qualsevol escriptura.
+    """
+    received_concept = clean_concept or TRANSFER_RECEIVED_CONCEPT
+    if destination.subaccount is not None:
+        entry = subaccounts.add_movement(
+            subaccount_id=destination.subaccount.id,
+            amount=amount,
+            concept=received_concept,
+            date=date,
+            type=TYPE_INCOME,
+            counterparty=sender_name,
+            kind=KIND_TRANSFER_IN,
+            user_id=recipient.id,
+        )
+        undo.append(lambda: subaccounts.remove_movement(entry))
+        subaccounts.set_balance(destination.subaccount.id, destination.subaccount_balance + amount)
+        undo.append(lambda: subaccounts.set_balance(destination.subaccount.id, destination.subaccount_balance))
+        return
+    # `destination.account` hi és: `_resolve_destination` en posa un dels dos.
+    received = movements.add(
+        account_id=destination.account.id,
+        amount=eur_amount,
+        concept=received_concept,
+        date=date,
+        type=TYPE_INCOME,
+        icon=TRANSFER_ICON,
+        kind=KIND_TRANSFER_IN,
+        counterparty=sender_name,
+        fx=Fx.of(currency, amount),
+    )
+    undo.append(lambda: movements.remove(received))
+    accounts.set_balance(recipient.id, destination.account_balance + eur_amount)
+    undo.append(lambda: accounts.set_balance(recipient.id, destination.account_balance))
+
+
+def _notify_transfer(
+    sender: User,
+    recipient: User,
+    sender_name: str,
+    recipient_name: str,
+    amount: int,
+    clean_concept: str,
+    date: datetime,
+    currency: str,
+    outbox: OutboxRepository,
+    undo: list[Callable[[], None]],
+) -> None:
+    """Els dos avisos de §21.6, amb l'import en la divisa del pagament (P156).
+
+    El de qui envia es desfà si després falla el de qui rep, com a la resta
+    d'enviaments; el de qui rep no cal desfer-lo: si falla, l'error ja desfà
+    tot el que s'havia escrit.
+    """
+    notice = send_transfer_sent(sender, recipient_name, amount, date, outbox, currency=currency)
+    undo.append(lambda: outbox.remove(notice))
+    send_transfer_received(recipient, sender_name, amount, clean_concept or None, date, outbox, currency=currency)
 
 
 def _subaccount_in(user_id: int, currency: str, subaccounts: SubaccountRepository) -> Subaccount:
