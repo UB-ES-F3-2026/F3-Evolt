@@ -68,6 +68,10 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   SPLIT_NOT_FOUND: 'No hem trobat aquesta despesa dividida.',
   PART_NOT_FOUND: 'Aquest usuari no forma part de la despesa.',
   PART_NOT_RESENDABLE: 'Només es pot tornar a enviar una part rebutjada o caducada.',
+  // Changing the password (US-37, docs/api.md §22.8).
+  WRONG_CURRENT_PASSWORD: 'La contrasenya actual no és correcta.',
+  SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+  TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {

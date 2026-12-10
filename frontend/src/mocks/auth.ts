@@ -7,6 +7,7 @@
 
 import type { ApiErrorCode } from '@/models/apiError'
 import type {
+  ChangePasswordRequest,
   LoginRequest,
   RegisterJson,
   RegisterRequest,
@@ -18,13 +19,14 @@ import type {
 import { messageForCode } from '@/models/errorMessages'
 import { isPasswordStrong } from '@/models/password'
 import { mockError } from './index'
-import { setMockCurrentUser } from './mockUser'
+import { mockCurrentUser, setMockCurrentUser } from './mockUser'
 
 const STORAGE_KEY = 'evolt.mock.auth'
 const MAX_PASSWORD_BYTES = 72
 const CODE_LIFETIME_MS = 10 * 60 * 1000
 const MAX_CODE_ATTEMPTS = 5
 const MAX_LOGIN_ERRORS = 5
+const MAX_PASSWORD_CHANGE_ERRORS = 5
 const LOCK_MS = 15 * 60 * 1000
 const LINK_LIFETIME_MS = 30 * 60 * 1000
 
@@ -33,6 +35,8 @@ interface MockUser {
   password: string
   status: 'pending' | 'active'
   failedLogins: number
+  /** Wrong current passwords in a row while changing it (docs/api.md §22.5); absent in an older saved state. */
+  failedPasswordChanges?: number
   lockedUntil: number | null
 }
 
@@ -51,7 +55,7 @@ interface MockResetLink {
 
 interface MockMessage {
   to: string
-  type: 'verification_code' | 'account_locked' | 'password_reset'
+  type: 'verification_code' | 'account_locked' | 'password_reset' | 'password_changed'
   code?: string
   link?: string
 }
@@ -190,6 +194,41 @@ export function mockResetPassword({ token, password }: ResetPasswordRequest): St
     user.lockedUntil = null
   }
   state.resetLinks = state.resetLinks.filter((one) => one !== current)
+  saveState(state)
+  return { status: 'ok' }
+}
+
+/**
+ * POST /api/profile/password — validations in the order of docs/api.md §22.5, for the person
+ * logged in to the mocks. The other sessions do not exist here, so there is nothing to close.
+ */
+export function mockChangePassword({ currentPassword, newPassword }: ChangePasswordRequest): StatusJson {
+  if (isTooLong(currentPassword) || isTooLong(newPassword)) throw failure('VALIDATION_ERROR')
+  if (!isPasswordStrong(newPassword)) throw failure('WEAK_PASSWORD')
+
+  const state = loadState()
+  const user = state.users.find((one) => one.identifier === mockCurrentUser())
+  if (user === undefined) throw failure('UNAUTHENTICATED')
+
+  if (currentPassword !== user.password) {
+    user.failedPasswordChanges = (user.failedPasswordChanges ?? 0) + 1
+    const isTooMany = user.failedPasswordChanges >= MAX_PASSWORD_CHANGE_ERRORS
+    // The backend closes this session on the 5th error; the password and the login lock stay as they were.
+    if (isTooMany) user.failedPasswordChanges = 0
+    saveState(state)
+    throw failure(isTooMany ? 'TOO_MANY_PASSWORD_ATTEMPTS' : 'WRONG_CURRENT_PASSWORD')
+  }
+
+  // The current one was right, so the count starts again.
+  user.failedPasswordChanges = 0
+  if (newPassword === currentPassword) {
+    saveState(state)
+    throw failure('SAME_PASSWORD')
+  }
+
+  user.password = newPassword
+  state.outbox.push({ to: user.identifier, type: 'password_changed' })
+  console.info(`[mock] Avís per a ${user.identifier}: la contrasenya d'Evolt s'ha canviat`)
   saveState(state)
   return { status: 'ok' }
 }

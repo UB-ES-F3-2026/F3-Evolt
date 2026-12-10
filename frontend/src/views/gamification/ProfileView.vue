@@ -4,17 +4,21 @@ import { ChevronRight } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
+import ToastNotice from '@/components/ToastNotice.vue'
 import XpAmount from '@/components/XpAmount.vue'
 import XpLevelBar from '@/components/XpLevelBar.vue'
 import XpProgressLine from '@/components/XpProgressLine.vue'
 import { useProfileViewModel } from '@/viewmodels/gamification/useProfileViewModel'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
 
-const { status, isLoading, error, load } = useProfileViewModel()
+const { status, isLoading, error, notice, showNavigationNotice, load } = useProfileViewModel()
 const { isHidden } = useBalanceVisibility()
 
 // Every visit reads the level again: an action on another screen can have raised it.
-onMounted(load)
+onMounted(() => {
+  showNavigationNotice()
+  void load()
+})
 </script>
 
 <template>
@@ -42,12 +46,18 @@ onMounted(load)
       </section>
 
       <section class="card">
-        <router-link :to="{ name: 'xp-history' }" class="history-row">
+        <router-link :to="{ name: 'change-password' }" class="row-link password-row">
+          <span>Canviar la contrasenya</span>
+          <ChevronRight :size="20" class="chevron" />
+        </router-link>
+        <router-link :to="{ name: 'xp-history' }" class="row-link history-row">
           <span>Historial d'XP</span>
           <ChevronRight :size="20" class="chevron" />
         </router-link>
       </section>
     </template>
+
+    <ToastNotice v-if="notice" :message="notice" />
   </AppShell>
 </template>
 
@@ -101,7 +111,7 @@ onMounted(load)
   color: var(--color-muted);
 }
 
-.history-row {
+.row-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -110,6 +120,11 @@ onMounted(load)
      its size (same hit area as the Inici level row). */
   padding: 0.5rem 0;
   margin: -0.5rem 0;
+}
+
+/* Two rows in a card: the margins cancel out, so their tap areas touch without overlapping. */
+.row-link + .row-link {
+  margin-top: 0.5rem;
 }
 
 .chevron {
