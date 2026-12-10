@@ -259,7 +259,7 @@ Proves de la T28.1 (issue #310), escrites a partir de `docs/us/US-28.md`, `US-42
 | **PE-05** | CV-01 fet | El pagament de PE-02 amb `expectedCharge: 13841` | `409 QUOTE_CHANGED`, «El tipus de canvi ha canviat. Revisa l'import.», amb `details.quote` igual a la resposta de PE-01. No canvia res. |
 | **PE-06** | CV-01 fet | El quote de `400000` (4.000,00 $), i el pagament des dels euros amb `expectedCharge: 370394` | El quote: `eurAmount: 364920`, `commission: 5474`, `charge: 370394` i `source: null`. El pagament: `422 INSUFFICIENT_BALANCE`, abans que el límit diari. |
 | **PE-07** | CV-01 fet | Pagament des dels euros de `110000` (1.100,00 $) amb `expectedCharge: 101858` | `422 TRANSFER_LIMIT_EXCEEDED`, `details: { remainingToday: 100000 }`: compten `100353`. |
-| **PE-08** | CV-01 fet | Pagament des dels euros de `1000` (10,00 $) amb `expectedCharge: 962` | `201`, `commission: 50`, el mínim (l'1,5 % de `912` serien `14`). El servidor no mira que el subcompte en tenia prou (P149). |
+| **PE-08** | CV-01 fet | Pagament des dels euros de `1000` (10,00 $) amb `expectedCharge: 963` | `201`, `commission: 50`, el mínim (l'1,5 % de `913` serien `14`). L'`eurAmount` és `913`, l'arrodoniment cap amunt de la P162 (abans `912`). El servidor no mira que el subcompte en tenia prou (P149). |
 | **PE-09** | PE-02 fet | `GET /api/movements` | `mov-32` amb `fx` i `commission: 205`. Els 30 moviments del seed tenen `fx: null` i `commission: null`. |
 | **PE-10** | PE-02 fet | `GET /api/dev/outbox` | «Has enviat 150,00 $ a Izan.» i «Usuari demo t'ha enviat 150,00 $.». |
 
