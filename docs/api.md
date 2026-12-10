@@ -5319,7 +5319,7 @@ La mateixa ruta de [13.4](#134-post-apitransfers), amb tres camps nous opcionals
    - `source: "subaccount"` i `amount` més gran que el saldo del subcompte → `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, «No tens prou saldo en USD.», US-28 criteri 4), amb `details.currency`.
    - `source: "main"` i el `charge` calculat ara més gran que el saldo en euros → `INSUFFICIENT_BALANCE` («No tens prou saldo.», US-42 criteri 2).
 7. Enviat avui + `eurAmount` supera el límit diari ([21.5](#215-límit-diari-en-euros)) → `TRANSFER_LIMIT_EXCEEDED`, com a 13.5.
-8. `source: "main"` i el `charge` calculat ara és diferent d'`expectedCharge` → `QUOTE_CHANGED` (`409`, «El tipus de canvi ha canviat. Revisa l'import.», US-42 criteri 7), amb `details.quote`: la resposta de [21.2](#212-get-apitransfersquote) amb les xifres noves. La pantalla les pinta i no s'envia res fins que es torna a confirmar.
+8. `source: "main"` i el `charge` calculat ara és diferent d'`expectedCharge` → `QUOTE_CHANGED` (`409`, «El tipus de canvi ha canviat. Revisa l'import.», US-42 criteri 7), amb `details.quote`: la resposta de [21.2](#212-get-apitransfersquote) amb les xifres noves, **re-cotitzada per a l'origen confirmat** (`source: "main"` quan el pagament era des dels euros), mai re-triada automàticament. La pantalla les pinta i no s'envia res fins que es torna a confirmar.
 
 Si qualsevol validació falla, no es mou res. (P152)
 
