@@ -5248,7 +5248,7 @@ Un pagament en divisa és un enviament de la US-14 amb una divisa triada (US-28)
 | `"subaccount"` | US-28 | El subcompte de la divisa, l'import exacte | Cap | No (US-29) |
 | `"main"` | US-42 | El compte en euros: l'import convertit més la comissió | La de la US-27, o la de [21.7](#217-límit-mensual-sense-comissió-del-client-premium) per al premium | Sí |
 
-- **Import en euros** (`eurAmount`) d'un import `amount` en la divisa `D`: `⌈amount × rateBps[D] / 10000⌉`, la conversió de [12.1](#121-divises-i-tipus-de-canvi) **arrodonida cap amunt**, perquè el càrrec en euros mai no pagui menys del valor exacte del que qui rep rep (el saldo dels comptes i els canvi continuen amb l'arrodoniment de [12.1](#121-divises-i-tipus-de-canvi)). 20,00 $ → `1825`; 150,00 $ → `13685`; 10,00 $ → `913`. **[PROPOSTA — pendent de validar]** (P148, P162)
+- **Import en euros** (`eurAmount`) d'un import `amount` en la divisa `D`: `⌈amount × rateBps[D] / 10000⌉`, la conversió de [12.1](#121-divises-i-tipus-de-canvi) **arrodonida cap amunt**, perquè el càrrec en euros mai no pagui menys del valor exacte del que qui rep rep (el saldo dels comptes i els canvi continuen amb l'arrodoniment de [12.1](#121-divises-i-tipus-de-canvi)). 20,00 $ → `1825`; 150,00 $ → `13685`; 10,00 $ → `913`. El sostre només val per al càrrec en euros; un pagament des del subcompte es queda amb l'arrodoniment de [12.1](#121-divises-i-tipus-de-canvi) (la meitat cap amunt). **[PROPOSTA — pendent de validar]** (P148, P162)
 - **Comissió** d'un pagament des dels euros, en cèntims d'euro: `max(arrodonir(eurAmount × 150 / 10000), 50)`, la regla de [12.7](#127-post-apiexchanges) amb l'EUR com a origen. 150,00 $ → `205` (2,05 €), i el càrrec és `13685 + 205 = 13890` («Se't descomptaran 138,90 €»).
 - La pantalla tria l'origen amb la resposta de [21.2](#212-get-apitransfersquote) i l'envia a [21.3](#213-post-apitransfers-amb-divisa). El servidor no canvia mai d'origen pel seu compte: si l'origen triat ja no en té prou, respon l'error i no envia res (US-28, criteri 9). **[PROPOSTA — pendent de validar]** (P149)
 - Amb `source: "main"`, el servidor no comprova si el subcompte en tenia prou: només que l'origen triat en té prou.
@@ -5394,7 +5394,7 @@ Els enviaments en euros de 13.4 també porten `from` (el `main`), perquè la res
 **Qui rep** (US-28, criteri 7; US-42, criteri 6):
 
 - Si té un subcompte en la divisa, el rep allà, l'import exacte («+20,00 $»).
-- Si no, el rep al compte en euros, l'`eurAmount` sense comissió: 20,00 $ → `1825` («+18,25 €»). L'`eurAmount` és l'arrodoniment cap amunt de [21.1](#211-origen-dun-pagament-en-divisa): qui rep rep mai menys del valor exacte del pagament. (P162)
+- Si no, el rep al compte en euros, l'`eurAmount` sense comissió: 20,00 $ → `1825` («+18,25 €»). Aquesta xifra és l'arrodoniment cap amunt de [21.1](#211-origen-dun-pagament-en-divisa) quan el pagament surt dels euros, i l'arrodoniment de [12.1](#121-divises-i-tipus-de-canvi) quan surt del subcompte (20,00 $ → `1825` igualment). (P162)
 - Mai no se li crea cap subcompte.
 
 **Moviments i entrades d'historial:**

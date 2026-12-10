@@ -23,8 +23,16 @@ from httpx import Response
 
 from app.data.seed import DEMO_IDENTIFIER, DEMO_USER_ID, SeedData, build_seed
 from app.main import create_app
-from app.models import CURRENCIES, MADRID_TZ, MAIN_CURRENCY, premium_commission, rate_bps
-from app.models.currency import to_euro_cents_rounded_up
+from app.models import (
+    CURRENCIES,
+    KIND_TRANSFER_OUT,
+    MADRID_TZ,
+    MAIN_CURRENCY,
+    commission,
+    premium_commission,
+    rate_bps,
+)
+from app.models.currency import to_euro_cents, to_euro_cents_rounded_up
 from app.repositories import (
     AccountRepository,
     MovementRepository,
@@ -36,7 +44,7 @@ from app.repositories import (
 from app.services.errors import ApiError
 from app.services.exchange_service import exchange
 from app.services.money_text import format_amount
-from app.services.transfer_service import quote_transfer, send_money
+from app.services.transfer_service import MAX_DAILY_TRANSFER, quote_transfer, remaining_today, send_money
 
 T0 = datetime(2026, 11, 28, 18, 0, tzinfo=MADRID_TZ)
 IZAN = {"X-User-Id": "5"}
@@ -853,10 +861,12 @@ def test_the_euro_charge_is_never_below_the_value_delivered(code: str, amount: i
     # es creaven diners dins del límit gratis del client premium.
     eur_amount = to_euro_cents_rounded_up(amount, code)
     assert eur_amount * 10000 >= amount * rate_bps(code)
-    # El càrrec és `eurAmount + comissió` amb l'origen a l'EUR (§21.1): la comissió
-    # mai no pot fer-lo més petit, i el segon assert lliga la xifra amb la fórmula.
+    # El càrrec real (§21.1) d'un client estàndard: `eurAmount + comissió` amb la
+    # fórmula de §12.7 (`commission`), lligant la xifra a la fórmula — no la broma
+    # `x + fee >= x`, que es compleix per a qualsevol `fee ≥ 0`.
     fee, _ = premium_commission(False, eur_amount, MAIN_CURRENCY, 0)
-    assert eur_amount + fee >= eur_amount
+    charge = eur_amount + fee
+    assert charge == eur_amount + commission(eur_amount, MAIN_CURRENCY)
 
 
 def test_the_quote_charges_at_least_the_value_delivered(client: TestClient) -> None:
@@ -899,13 +909,15 @@ def test_the_quote_can_be_asked_for_a_fixed_origin(client: TestClient) -> None:
 # --- Un pagament des dels euros sense càrrec confirmat -----------------------------------------
 
 
-def test_sending_from_the_euros_without_a_confirmed_charge_is_a_validation_error() -> None:
+def test_sending_from_the_euros_without_a_confirmed_charge_is_an_internal_error() -> None:
     # §21.3 pas 1: el router sempre passa `expectedCharge` i l'ús amb `source: "main"`.
-    # Arribar al servei sense ells és una petició malformada, i rep el
-    # VALIDATION_ERROR del contracte (422) en lloc d'un error de programació (500).
+    # Arribar al servei sense ells només pot ser un error de cablejat o de programació,
+    # així que acaba en INTERNAL_ERROR (500), com els altres LookupError del mòdul.
+    # Els clients segueixen rebent 422 VALIDATION_ERROR pels seus cossos mal formats,
+    # però això ho atura el validador del router (PD-11, sense canvis).
     seed = _seed_after_cv01()
 
-    with pytest.raises(ApiError) as error:
+    with pytest.raises(LookupError):
         send_money(
             DEMO_USER_ID,
             "usr-05",
@@ -921,4 +933,114 @@ def test_sending_from_the_euros_without_a_confirmed_charge_is_a_validation_error
             source="main",
         )
 
-    assert error.value.code == "VALIDATION_ERROR"
+
+# --- Els dos orígens a través del servei (§21.1) ----------------------------------------------
+
+
+def test_the_subaccount_payment_keeps_the_12_1_rounding_and_the_euros_pay_the_ceiling() -> None:
+    # §21.1/§21.4 (P162): el sostre protegeix el càrrec en euros —10,00 $ es cobra
+    # 913 + 50 = 963—; el pagament des del subcompte manté l'arrodoniment de §12.1
+    # —20,00 $ compten i lliuren 1825, la xifra congelada de PD-04 i PD-06.
+    seed = _seed_after_cv01()
+    accounts, movements, subaccounts = AccountRepository(seed), MovementRepository(seed), SubaccountRepository(seed)
+
+    _service(seed, 2000)  # des del subcompte
+
+    # Qui rep, sense subcompte en dòlars, rep 18,25 €, i el límit diari en compta 1825.
+    assert seed.accounts[5].balance == 1825
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == 98175
+
+    paid = send_money(
+        DEMO_USER_ID, "usr-05", 1000, "Entrades del concert", UserRepository(seed), accounts, movements,
+        OutboxRepository(seed), subaccounts, now=T0, currency="USD", source="main",
+        expected_charge=963, usage=PremiumUsageRepository(seed),
+    )
+
+    # Des dels euros: 10,00 $ → 913 (sostre; amb §12.1 seria 912) i càrrec 963.
+    assert paid.movement is not None
+    assert (paid.movement.eur_amount, paid.movement.amount) == (913, 963)
+    assert seed.accounts[5].balance == 1825 + 913
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == 100000 - 1825 - 913
+
+
+# --- Escombratge del servei: cap retrocés per divisa (§12.1, §21.1) ---------------------------
+
+SWEEP_AMOUNTS = [1, 6, 17, 99, 1000, 2000]
+
+
+def _sweep_seed(code: str) -> SeedData:
+    """Seed amb el subcompte en `code` finançat amb un canvi de 100,00 € (CV-01 per divisa).
+
+    L'EUR no té subcompte (és el compte principal): el seu pagament és l'enviament
+    pla de §13.4.
+    """
+    seed = build_seed(now=T0)
+    accounts, subaccounts, movements = AccountRepository(seed), SubaccountRepository(seed), MovementRepository(seed)
+    if code != MAIN_CURRENCY:
+        subaccounts.add(user_id=DEMO_USER_ID, currency=code)
+        exchange(DEMO_USER_ID, "EUR", code, 10000, accounts, subaccounts, movements,
+                 users=UserRepository(seed), usage=PremiumUsageRepository(seed), now=T0)
+    return seed
+
+
+def _pay_from_euros(seed: SeedData, code: str, amount: int):
+    """Un pagament real des dels euros (o l'enviament pla de l'EUR) amb el càrrec esperat."""
+    expected = to_euro_cents_rounded_up(amount, code)
+    fee = commission(expected, MAIN_CURRENCY) if code != MAIN_CURRENCY else 0
+    return send_money(
+        DEMO_USER_ID, "usr-05", amount, "Escombratge", UserRepository(seed), AccountRepository(seed),
+        MovementRepository(seed), OutboxRepository(seed), SubaccountRepository(seed),
+        now=T0, currency=code, source=None if code == MAIN_CURRENCY else "main",
+        expected_charge=expected + fee, usage=PremiumUsageRepository(seed),
+    )
+
+
+@pytest.mark.parametrize("code", sorted(CURRENCIES))  # §12.1: EUR, CHF, GBP, JPY, USD
+@pytest.mark.parametrize("amount", SWEEP_AMOUNTS)
+def test_a_real_payment_from_the_euros_counts_the_rounded_up_figure(code: str, amount: int) -> None:
+    # §21.1, P162: el camí del servei (no només l'helper de §12.1) ha de produir el sostre
+    # de §21.1/P162 per a TOTA divisa i import: un retrocés només de `_send_from_main`
+    # en una divisa concreta ha de fer fallar aquí.
+    seed = _sweep_seed(code)
+
+    paid = _pay_from_euros(seed, code, amount)
+
+    expected = to_euro_cents_rounded_up(amount, code)
+    movement = paid.movement
+    assert movement is not None
+    if code == MAIN_CURRENCY:
+        # L'EUR no es converteix: l'enviament pla no porta `eur_amount` (§13.4).
+        assert movement.eur_amount is None
+    else:
+        assert movement.eur_amount == expected
+    # Què compta pel límit diari (§21.5) és aquesta mateixa xifra...
+    assert movement.limit_amount == expected
+    # ...i el que surt dels euros mai no paga menys del valor exacte lliurat (P162).
+    assert movement.amount * 10000 >= amount * rate_bps(code)
+    accounts, movements, subaccounts = AccountRepository(seed), MovementRepository(seed), SubaccountRepository(seed)
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == MAX_DAILY_TRANSFER - expected
+
+
+@pytest.mark.parametrize("code", ["CHF", "GBP", "JPY", "USD"])  # §12.1 sense l'EUR: no té subcompte
+@pytest.mark.parametrize("amount", SWEEP_AMOUNTS)
+def test_a_real_subaccount_payment_counts_the_12_1_figure(code: str, amount: int) -> None:
+    # §21.1/§21.4, PD-04: el camí del servei del subcompte ha de comptar i lliurar l'arrodoniment
+    # de §12.1 (la meitat cap amunt), no el sostre de P162.
+    seed = _sweep_seed(code)
+    subaccounts = SubaccountRepository(seed)
+
+    send_money(
+        DEMO_USER_ID, "usr-05", amount, "Escombratge", UserRepository(seed), AccountRepository(seed),
+        MovementRepository(seed), OutboxRepository(seed), subaccounts,
+        now=T0, currency=code, source="subaccount",
+    )
+
+    expected = to_euro_cents(amount, code)
+    # Qui envia debita l'import exacte en divisa i registra la xifra de §12.1...
+    entries = [entry for entry in seed.subaccount_movements if entry.kind == KIND_TRANSFER_OUT]
+    assert [(entry.amount, entry.eur_amount) for entry in entries] == [(amount, expected)]
+    # ...qui rep (sense subcompte en la divisa) rep aquesta xifra en euros...
+    assert seed.accounts[5].balance == expected
+    # ...i el límit diari en compta la mateixa, mai 0 en silenci (§21.5).
+    accounts, movements = AccountRepository(seed), MovementRepository(seed)
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == MAX_DAILY_TRANSFER - expected

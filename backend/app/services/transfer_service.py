@@ -43,7 +43,7 @@ from app.models import (
     now_madrid,
     rate_bps,
 )
-from app.models.currency import to_euro_cents_rounded_up
+from app.models.currency import to_euro_cents, to_euro_cents_rounded_up
 from app.repositories import (
     AccountRepository,
     MovementRepository,
@@ -206,9 +206,10 @@ def quote_transfer(
     if amount <= 0:
         raise ApiError(INVALID_AMOUNT)
     date = now or now_madrid()
-    # Arrodoniment cap amunt (§21.1, P162): el càrrec mai no paga menys del valor
-    # exacte del que qui rep rep. Aquesta és l'única xifra d'`eurAmount`, i la
-    # mateixa canvien la quote, el límit diari, l'ús premium i el càrrec.
+    # Arrodoniment cap amunt (§21.1, P162): el càrrec en euros mai no paga menys del
+    # valor exacte del que qui rep rep. És la xifra d'`eurAmount` de la quote (sigui
+    # quin sigui l'origen), del càrrec i de l'ús premium. El pagament des del
+    # subcompte en compta una altra, la de §12.1: `_send_from_subaccount`.
     eur_amount = to_euro_cents_rounded_up(amount, currency)
     fee, premium = commission_for(_user(user_id, users), eur_amount, MAIN_CURRENCY, date, usage)
     charge = eur_amount + fee
@@ -398,7 +399,9 @@ def _send_from_subaccount(
 
     Surt l'import exacte del subcompte, sense comissió. Qui rep el rep al seu subcompte
     d'aquella divisa si en té, i si no, al compte en euros al tipus de canvi (§21.4).
-    El límit diari compta l'import en euros (§21.5). Es crida amb `_TRANSFER_LOCK`.
+    El límit diari compta l'import en euros (§21.5). L'import en euros és
+    l'arrodoniment de §12.1 (la meitat cap amunt), no el sostre de §21.1. Es crida
+    amb `_TRANSFER_LOCK`.
     El costat de qui rep, els avisos i el desfer compartits són els de
     `_resolve_destination`, `_credit_recipient` i `_notify_transfer`: amb
     `_send_from_main`, l'única diferència real és d'on surten els diners.
@@ -413,7 +416,11 @@ def _send_from_subaccount(
             details={"currency": currency},
         )
 
-    eur_amount = to_euro_cents_rounded_up(amount, currency)
+    # Arrodoniment de §12.1 (la meitat cap amunt), no el sostre de P162: aquí qui paga
+    # dona l'import exacte en la divisa i qui rep es queda aquesta xifra en euros, així
+    # que elevar-la faria que qui rep cobrés més valor del que s'ha pagat (CHF 1 →
+    # 1,0355 ¢ pagats i 2 ¢ lliurats). El sostre només val quan el càrrec és en euros.
+    eur_amount = to_euro_cents(amount, currency)
     date = now or now_madrid()
     _ensure_within_daily_limit(eur_amount, sender_id, accounts, movements, subaccounts, date)
 
@@ -497,11 +504,14 @@ def _send_from_main(
     (§21.5, P155). Es crida amb `_TRANSFER_LOCK`.
     """
     if usage is None or expected_charge is None:
-        # El router sempre els passa amb `source: "main"` (§21.3, pas 1): arribar
-        # aquí sense ells és una petició malformada que el servei rebutja amb
-        # l'error del contracte, no un 500. Les peticions de diners
-        # (`money_request_service`) només transfereixen euros i mai arriben.
-        raise ApiError(VALIDATION_ERROR)
+        # El router sempre els passa tots dos amb `source: "main"` (§21.3, pas 1): el
+        # validador del cos garanteix `expectedCharge` i la injecció, l'ús. Arribar
+        # aquí sense ells és un error de cablejat o de programació, i acaba en
+        # INTERNAL_ERROR (500), com la resta de `LookupError` del mòdul. Els clients
+        # només veuen 4xx pels seus cossos mal formats (el validador del router, PD-11).
+        # Les peticions de diners (`money_request_service`) només transfereixen euros
+        # i mai arriben.
+        raise LookupError("source main necessita expected_charge i usage")
 
     date = now or now_madrid()
     # Pas 4 i 5, dins de `quote_transfer`: subcompte a la divisa i `amount > 0`.
