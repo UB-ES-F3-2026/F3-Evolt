@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 34 routes):
+Full page map (all 35 routes):
 
 ## Home
 
@@ -93,6 +93,12 @@ Full page map (all 34 routes):
 | `/profile` | `profile` | `views/gamification/ProfileView.vue` | `viewmodels/gamification/useProfileViewModel.ts` |
 | `/profile/history` | `xp-history` | `views/gamification/XpHistoryView.vue` | `viewmodels/gamification/useXpHistoryViewModel.ts` |
 
+## Profile
+
+| Route path | Route name | View file | ViewModel file |
+|------------|-----------|-----------|----------------|
+| `/profile/notifications` | `notifications` | `views/profile/NotificationsView.vue` | `viewmodels/profile/useNotificationsViewModel.ts` |
+
 ## Auth
 
 | Route path | Route name | View file | ViewModel file |
@@ -122,6 +128,7 @@ root.
 | `splitExpensesService` | `services/requests/` | requests only (US-30, US-31) |
 | `analysisService` | `services/analysis/` | analysis only |
 | `xpService` | `services/gamification/` | gamification only |
+| `notificationPreferencesService` | `services/profile/` | profile only (US-38) |
 | `fileDownload`, `receiptPdf` | `services/movements/` | only consumer is the movement-detail ViewModel |
 | `apiClient` | `services/` root (shared) | used by every service |
 | `session` | `services/` root (shared) | used by the router guard and auth ViewModels |
@@ -139,8 +146,8 @@ domains:
   `homeService.ts`, `usersService.ts`, `subaccountsService.ts`,
   `movementsService.ts`.
 - **Composables at `viewmodels/` root:** `useBalanceVisibility`,
-  `useGoBack`, `usePasswordFields`, `useSessionMenuViewModel` (used across
-  domains or by shared `components/`).
+  `useGoBack`, `useFlashNotice`, `usePasswordFields`, `useSessionMenuViewModel`
+  (used across domains or by shared `components/`).
 - **`models/`, `components/` and `mocks/`** are layer-wide shared — not
   grouped by domain.
 
@@ -148,9 +155,9 @@ domains:
 
 1. **Page separation = router + domain subfolders inside the layers.** Each
    layer groups its files by domain: `views/<domain>/`,
-   `viewmodels/<domain>/` (12 domains: `home`, `movements`, `topup`,
+   `viewmodels/<domain>/` (13 domains: `home`, `movements`, `topup`,
    `exchange`, `pots`, `payments`, `requests`, `currencies`, `auth`,
-   `account`, `analysis`, `gamification`) and
+   `account`, `analysis`, `gamification`, `profile`) and
    `services/<domain>/` (only the domains that own a single-domain service;
    `home` and `currencies` have none). Co-located tests move with their
    source files.
@@ -161,7 +168,7 @@ domains:
 2. **One route module per domain:** `frontend/src/router/routes/<domain>.ts`
    (`home.ts`, `movements.ts`, `topup.ts`, `exchange.ts`, `pots.ts`,
    `payments.ts`, `requests.ts`, `currencies.ts`, `auth.ts`, `account.ts`,
-   `analysis.ts`, `gamification.ts`). A route module
+   `analysis.ts`, `gamification.ts`, `profile.ts`). A route module
    exports an array of `RouteRecordRaw` for its domain.
 3. **Service placement rule:** a service used by exactly one domain lives in
    `services/<domain>/`; a service used by 2+ domains or by shared infra
