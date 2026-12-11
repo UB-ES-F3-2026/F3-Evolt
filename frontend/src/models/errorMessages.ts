@@ -71,6 +71,10 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Editing the profile (US-36, docs/api.md §22.8).
   INVALID_NAME: 'El nom no pot estar buit.',
   SAME_IDENTIFIER: 'Aquest ja és el teu email o telèfon.',
+  // Changing the password (US-37, docs/api.md §22.8).
+  WRONG_CURRENT_PASSWORD: 'La contrasenya actual no és correcta.',
+  SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+  TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {

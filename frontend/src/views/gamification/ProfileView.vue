@@ -50,6 +50,10 @@ onMounted(() => {
           <span>Editar el perfil</span>
           <ChevronRight :size="20" class="chevron" />
         </router-link>
+        <router-link :to="{ name: 'change-password' }" class="row-link password-row">
+          <span>Canviar la contrasenya</span>
+          <ChevronRight :size="20" class="chevron" />
+        </router-link>
         <router-link :to="{ name: 'xp-history' }" class="row-link history-row">
           <span>Historial d'XP</span>
           <ChevronRight :size="20" class="chevron" />

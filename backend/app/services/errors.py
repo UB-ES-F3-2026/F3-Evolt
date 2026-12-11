@@ -68,6 +68,10 @@ PART_NOT_FOUND = "PART_NOT_FOUND"
 PART_NOT_RESENDABLE = "PART_NOT_RESENDABLE"
 # Aportació automàtica (docs/api.md §5 i §19.9).
 AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
+# Perfil (docs/api.md §22.8).
+WRONG_CURRENT_PASSWORD = "WRONG_CURRENT_PASSWORD"
+SAME_PASSWORD = "SAME_PASSWORD"
+TOO_MANY_PASSWORD_ATTEMPTS = "TOO_MANY_PASSWORD_ATTEMPTS"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -118,6 +122,9 @@ ERROR_STATUS: dict[str, int] = {
     PART_NOT_FOUND: 404,
     PART_NOT_RESENDABLE: 422,
     AUTO_CONTRIBUTION_EXISTS: 409,
+    WRONG_CURRENT_PASSWORD: 422,
+    SAME_PASSWORD: 422,
+    TOO_MANY_PASSWORD_ATTEMPTS: 401,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -182,6 +189,10 @@ ERROR_MESSAGES: dict[str, str] = {
     PART_NOT_FOUND: "Aquest usuari no forma part de la despesa.",
     PART_NOT_RESENDABLE: "Només es pot tornar a enviar una part rebutjada o caducada.",
     AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
+    # Textos de la US-37 (§22.8); el del 5è error, decisió del PO a la PR #382.
+    WRONG_CURRENT_PASSWORD: "La contrasenya actual no és correcta.",
+    SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+    TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 

@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 37 routes):
+Full page map (all 38 routes):
 
 ## Home
 
@@ -100,6 +100,7 @@ Full page map (all 37 routes):
 | `/profile/edit` | `edit-profile` | `views/profile/EditProfileView.vue` | `viewmodels/profile/useEditProfileViewModel.ts` |
 | `/profile/edit/identifier` | `change-identifier` | `views/profile/ChangeIdentifierView.vue` | `viewmodels/profile/useChangeIdentifierViewModel.ts` |
 | `/profile/edit/identifier/verify` | `verify-identifier` | `views/profile/VerifyIdentifierView.vue` | `viewmodels/profile/useVerifyIdentifierViewModel.ts` |
+| `/profile/password` | `change-password` | `views/profile/ChangePasswordView.vue` | `viewmodels/profile/useChangePasswordViewModel.ts` |
 
 ## Auth
 
@@ -131,6 +132,7 @@ root.
 | `analysisService` | `services/analysis/` | analysis only |
 | `xpService` | `services/gamification/` | gamification only |
 | `profileService` | `services/profile/` | profile only (US-36) |
+| `passwordService` | `services/profile/` | profile only (US-37) |
 | `fileDownload`, `receiptPdf` | `services/movements/` | only consumer is the movement-detail ViewModel |
 | `apiClient` | `services/` root (shared) | used by every service |
 | `session` | `services/` root (shared) | used by the router guard and auth ViewModels |

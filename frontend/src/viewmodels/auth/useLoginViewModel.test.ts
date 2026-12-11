@@ -5,6 +5,7 @@ import { useLoginViewModel, type LoginDependencies } from './useLoginViewModel'
 function fakeDependencies(overrides: Partial<LoginDependencies> = {}) {
   return {
     sessionExpired: false,
+    tooManyPasswordAttempts: false,
     login: vi.fn(() => Promise.resolve({ token: 'token-1' })),
     resendCode: vi.fn(() => Promise.resolve({ status: 'ok' as const })),
     saveToken: vi.fn(),
@@ -101,6 +102,12 @@ describe('useLoginViewModel', () => {
     const viewModel = useLoginViewModel(fakeDependencies({ sessionExpired: true }))
 
     expect(viewModel.notice.value).toBe("La sessió s'ha tancat per inactivitat.")
+  })
+
+  it('US-37, criterion 5: explains that the session closed after too many wrong current passwords', () => {
+    const viewModel = useLoginViewModel(fakeDependencies({ tooManyPasswordAttempts: true }))
+
+    expect(viewModel.notice.value).toBe("La sessió s'ha tancat per massa intents.")
   })
 
   it('says nothing about inactivity on a normal visit', () => {

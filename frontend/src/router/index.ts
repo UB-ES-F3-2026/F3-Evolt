@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { onSessionEnded, touchSession } from '@/services/session'
 import { accessGuard } from './accessGuard'
+import { loginQueryFor } from './sessionEnd'
 import { routes as homeRoutes } from './routes/home'
 import { routes as movementsRoutes } from './routes/movements'
 import { routes as topupRoutes } from './routes/topup'
@@ -40,7 +41,7 @@ router.beforeEach(accessGuard)
 router.afterEach(() => touchSession())
 
 onSessionEnded((reason) => {
-  void router.push({ name: 'login', query: reason === 'inactivity' ? { expired: '1' } : {} })
+  void router.push({ name: 'login', query: loginQueryFor(reason) })
 })
 
 export default router

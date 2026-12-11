@@ -76,6 +76,16 @@ describe('an answer saying the session is gone', () => {
     expect(hasSession()).toBe(false)
     expect(ended).toHaveBeenCalledWith('unauthenticated')
   })
+
+  it('US-37, criterion 5: TOO_MANY_PASSWORD_ATTEMPTS ends it for its own reason and still rejects', async () => {
+    saveToken('token-1')
+    answer(401, { code: 'TOO_MANY_PASSWORD_ATTEMPTS', message: 'x' })
+
+    await expect(apiPost('/api/profile/password', {})).rejects.toMatchObject({ code: 'TOO_MANY_PASSWORD_ATTEMPTS' })
+
+    expect(hasSession()).toBe(false)
+    expect(ended).toHaveBeenCalledWith('too-many-password-attempts')
+  })
 })
 
 describe('any other failure', () => {
