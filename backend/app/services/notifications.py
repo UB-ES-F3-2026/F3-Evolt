@@ -39,10 +39,18 @@ def _channel(user: User) -> str:
 
 
 def send_verification_code(user: User, code: str, now: datetime, outbox: OutboxRepository) -> None:
+    send_code_to(user.identifier, user.identifier_type, code, now, outbox)
+
+
+def send_code_to(identifier: str, identifier_type: str, code: str, now: datetime, outbox: OutboxRepository) -> None:
+    """El codi de 6 xifres a una dada concreta: la del registre o, en canviar-la, la nova (T36.2, §22.3).
+
+    El mateix text i el mateix tipus de missatge en tots dos casos (§8.12).
+    """
     outbox.add(
         OutboxMessage(
-            to=user.identifier,
-            channel=_channel(user),
+            to=identifier,
+            channel=CHANNEL_EMAIL if identifier_type == IDENTIFIER_EMAIL else CHANNEL_SMS,
             type=MESSAGE_VERIFICATION_CODE,
             text=f"El teu codi d'Evolt és {code}. Caduca en 10 minuts.",
             date=now,

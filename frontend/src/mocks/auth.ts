@@ -88,6 +88,20 @@ export function mockVerify({ identifier, code }: VerifyRequest): SessionJson {
   const current = state.codes.find((one) => one.identifier === normalized)
   if (user === undefined || current === undefined) throw failure('INVALID_CODE')
 
+  checkCode(state, current, code)
+
+  user.status = 'active'
+  state.codes = state.codes.filter((one) => one !== current)
+  saveState(state)
+  setMockCurrentUser(user.identifier)
+  return { token: newToken() }
+}
+
+/**
+ * The attempts, expiry and match rules of a code (docs/api.md §8.1 and §8.6, steps 3 to 5),
+ * shared with the change of identifier of the profile (§22.4).
+ */
+function checkCode(state: MockState, current: MockCode, code: string): void {
   if (current.failedAttempts >= MAX_CODE_ATTEMPTS) throw failure('TOO_MANY_ATTEMPTS')
   if (Date.now() - current.createdAt >= CODE_LIFETIME_MS) throw failure('CODE_EXPIRED')
   if (code !== current.code) {
@@ -95,12 +109,43 @@ export function mockVerify({ identifier, code }: VerifyRequest): SessionJson {
     saveState(state)
     throw failure(current.failedAttempts >= MAX_CODE_ATTEMPTS ? 'TOO_MANY_ATTEMPTS' : 'INVALID_CODE')
   }
+}
 
-  user.status = 'active'
+/** Whether an account of the access mock (pending or active) already has this normalized identifier. */
+export function mockHasAccount(identifier: string): boolean {
+  return loadState().users.some((user) => user.identifier === identifier)
+}
+
+/** Leaves a new code for `identifier` in the outbox (the profile's change of email or phone, §22.3). */
+export function mockSendCode(identifier: string): void {
+  const state = loadState()
+  sendNewCode(state, identifier)
+  saveState(state)
+}
+
+/**
+ * Checks the code left for `identifier` and spends it (§22.4, steps 2 to 5); `INVALID_CODE`
+ * when there is none. Throws like the real route and does not change anything on failure.
+ */
+export function mockConsumeCode(identifier: string, code: string): void {
+  const state = loadState()
+  const current = state.codes.find((one) => one.identifier === identifier)
+  if (current === undefined) throw failure('INVALID_CODE')
+  checkCode(state, current, code)
   state.codes = state.codes.filter((one) => one !== current)
   saveState(state)
-  setMockCurrentUser(user.identifier)
-  return { token: newToken() }
+}
+
+/**
+ * The account logs in with its new identifier from now on; the old one stops working (§22.4).
+ * The session in course stays open, as the contract says, so it is not touched.
+ */
+export function mockRenameAccount(from: string, to: string): void {
+  const state = loadState()
+  const user = state.users.find((one) => one.identifier === from)
+  if (user === undefined) return
+  user.identifier = to
+  saveState(state)
 }
 
 /** POST /api/auth/resend-code — same answer whether the account exists or not (§8.7). */
@@ -203,7 +248,7 @@ export function mockOutbox(to: string): MockMessage[] {
 }
 
 /** docs/api.md §8.3: lower-case email; phone without separators and with its prefix. */
-function normalizeIdentifier(raw: string): string | null {
+export function normalizeIdentifier(raw: string): string | null {
   const text = raw.trim()
   return text.includes('@') ? normalizeEmail(text) : normalizePhone(text)
 }

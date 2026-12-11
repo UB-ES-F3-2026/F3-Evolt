@@ -33,6 +33,7 @@ from app.routers import (
     money_requests,
     movements,
     pots,
+    profile,
     split_expenses,
     subaccounts,
     topups,
@@ -216,6 +217,7 @@ def create_app() -> FastAPI:
     app.include_router(exchanges.router, prefix="/api")
     app.include_router(transfers.router, prefix="/api")
     app.include_router(account.router, prefix="/api")
+    app.include_router(profile.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
     app.include_router(auto_contribution.router, prefix="/api")
     app.include_router(xp.router, prefix="/api")

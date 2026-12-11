@@ -44,6 +44,14 @@ describe('toUserMessage', () => {
     expect(messageForCode(code)).toBe(text)
   })
 
+  it.each<[ApiErrorCode, string]>([
+    ['INVALID_NAME', 'El nom no pot estar buit.'],
+    ['SAME_IDENTIFIER', 'Aquest ja és el teu email o telèfon.'],
+  ])('US-36: gives the profile code %s the text of docs/api.md §22.8', (code, text) => {
+    expect(toUserMessage({ code, message: 'x' })).toBe(text)
+    expect(isApiError({ code, message: 'x' })).toBe(true)
+  })
+
   it('gives INSUFFICIENT_BALANCE the one text of P85, for every screen', () => {
     expect(toUserMessage({ code: 'INSUFFICIENT_BALANCE', message: 'x' })).toBe('No tens prou saldo.')
   })
