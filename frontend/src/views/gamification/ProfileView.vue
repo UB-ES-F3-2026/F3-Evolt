@@ -46,6 +46,10 @@ onMounted(() => {
       </section>
 
       <section class="card">
+        <router-link :to="{ name: 'edit-profile' }" class="row-link edit-row">
+          <span>Editar el perfil</span>
+          <ChevronRight :size="20" class="chevron" />
+        </router-link>
         <router-link :to="{ name: 'notifications' }" class="row-link notifications-row">
           <span>Notificacions</span>
           <ChevronRight :size="20" class="chevron" />

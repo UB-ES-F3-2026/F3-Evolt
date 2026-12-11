@@ -63,6 +63,9 @@ const API_ERROR_CODES = [
   'SPLIT_NOT_FOUND',
   'PART_NOT_FOUND',
   'PART_NOT_RESENDABLE',
+  // Editing the profile (US-36, docs/api.md §22.8).
+  'INVALID_NAME',
+  'SAME_IDENTIFIER',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]

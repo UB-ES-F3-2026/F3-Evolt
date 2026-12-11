@@ -22,6 +22,7 @@ async function mountView(): Promise<VueWrapper> {
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
+      { path: '/profile/edit', name: 'edit-profile', component: { template: '<div />' } },
       { path: '/profile/notifications', name: 'notifications', component: { template: '<div />' } },
       { path: '/profile/history', name: 'xp-history', component: { template: '<div />' } },
     ],
@@ -73,12 +74,21 @@ describe('ProfileView', () => {
     expect(link.attributes('href')).toBe('/profile/history')
   })
 
+  it('US-36, criterion 1 and EPP-01: «Editar el perfil ›» sits above «Historial d\'XP» and opens its screen', async () => {
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+    const wrapper = await mountView()
+
+    const rows = wrapper.findAll('.card a.row-link')
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Notificacions', "Historial d'XP"])
+    expect(wrapper.find('a.edit-row').attributes('href')).toBe('/profile/edit')
+  })
+
   it("US-38, criterion 1 and NTP-01: «Notificacions ›» sits above «Historial d'XP» and opens its screen", async () => {
     vi.mocked(getXpStatus).mockResolvedValue(status)
     const wrapper = await mountView()
 
     const rows = wrapper.findAll('.card a.row-link')
-    expect(rows.map((row) => flat(row))).toEqual(['Notificacions', "Historial d'XP"])
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Notificacions', "Historial d'XP"])
     expect(wrapper.find('a.notifications-row').attributes('href')).toBe('/profile/notifications')
   })
 

@@ -42,6 +42,7 @@ from app.models import (
     XP_GAIN,
     Account,
     AutoContribution,
+    IdentifierChangeCode,
     MoneyRequest,
     Movement,
     MovementReport,
@@ -229,6 +230,9 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Canvi d'email o telèfon pendent de cada usuari, per user_id (T36.2, §22.10). El seed
+    # no en té cap: reiniciar les dades els esborra.
+    identifier_change_codes: dict[int, IdentifierChangeCode] = field(default_factory=dict)
     # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
     # té cap.
     auto_contributions: list[AutoContribution] = field(default_factory=list)

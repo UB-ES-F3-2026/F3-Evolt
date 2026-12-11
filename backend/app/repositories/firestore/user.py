@@ -19,6 +19,8 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.models import (
+    IDENTIFIER_PHONE,
+    IDENTIFIER_TYPES,
     NOTIFICATION_PREFERENCES,
     STATUS_ACTIVE,
     USER_STATUSES,
@@ -51,6 +53,10 @@ class FirestoreUserRepository:
         if not index.exists:
             return None
         return self.get(index.to_dict()["user_id"])
+
+    def find_by_phone(self, phone: str) -> User | None:
+        snapshots = _tx.query(self._users.where(filter=FieldFilter("phone", "==", phone)).limit(1))
+        return user_from_dict(snapshots[0].to_dict()) if snapshots else None
 
     def add(
         self,
@@ -115,6 +121,27 @@ class FirestoreUserRepository:
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
         _tx.update(self._users.document(str(user_id)), {"password_hash": password_hash})
+
+    def set_name(self, user_id: int, name: str) -> None:
+        _tx.update(self._users.document(str(user_id)), {"name": name})
+
+    def change_identifier(self, user_id: int, identifier: str, identifier_type: str) -> None:
+        """Canvia el document de `user_identifiers` i l'usuari (§22.10).
+
+        Llegeix l'usuari abans d'escriure res (regla de les transaccions). El
+        `create` del document nou falla en fer el commit si un altre compte s'ha
+        quedat la dada alhora: dos usuaris no poden acabar amb la mateixa.
+        """
+        if identifier_type not in IDENTIFIER_TYPES:
+            raise ValueError(f"identifier_type desconegut: {identifier_type!r}")
+        ref = self._users.document(str(user_id))
+        old_identifier = _tx.get(ref).to_dict()["identifier"]
+        _tx.delete(self._identifiers.document(identifier_key(old_identifier)))
+        _tx.create(self._identifiers.document(identifier_key(identifier)), {"user_id": user_id})
+        changes = {"identifier": identifier, "identifier_type": identifier_type}
+        if identifier_type == IDENTIFIER_PHONE:
+            changes["phone"] = identifier
+        _tx.update(ref, changes)
 
     def set_notification_preferences(self, user_id: int, preferences: dict[str, bool]) -> None:
         if set(preferences) != set(NOTIFICATION_PREFERENCES):

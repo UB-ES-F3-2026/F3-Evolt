@@ -8,7 +8,15 @@ duplicat és feina del servei.
 from datetime import datetime
 
 from app.data.seed import SeedData
-from app.models import NOTIFICATION_PREFERENCES, STATUS_ACTIVE, USER_STATUSES, User, xp_rules
+from app.models import (
+    IDENTIFIER_PHONE,
+    IDENTIFIER_TYPES,
+    NOTIFICATION_PREFERENCES,
+    STATUS_ACTIVE,
+    USER_STATUSES,
+    User,
+    xp_rules,
+)
 
 
 class UserRepository:
@@ -31,6 +39,10 @@ class UserRepository:
             (user for user in self._seed.users.values() if user.identifier == identifier),
             None,
         )
+
+    def find_by_phone(self, phone: str) -> User | None:
+        """Usuari amb aquest telèfon de la cerca (`phone`, **ja normalitzat**), o None (T36.2, §22.3)."""
+        return next((user for user in self._seed.users.values() if user.phone == phone), None)
 
     def add(
         self,
@@ -111,6 +123,26 @@ class UserRepository:
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
         self._seed.users[user_id].password_hash = password_hash
+
+    def set_name(self, user_id: int, name: str) -> None:
+        """Desa el nom visible (T36.2, §22.2). Que no sigui buit ho valida el servei."""
+        self._seed.users[user_id].name = name
+
+    def change_identifier(self, user_id: int, identifier: str, identifier_type: str) -> None:
+        """Canvia l'email o el telèfon amb què s'entra (T36.2, §22.4).
+
+        Si la dada nova és un telèfon, també passa a ser el `phone` de la cerca;
+        si és un email, el `phone` no canvia (§22.4, P168). Que la dada estigui
+        lliure ho comprova el servei abans, dins del mateix `atomic`.
+        L'usuari ha d'existir (KeyError).
+        """
+        if identifier_type not in IDENTIFIER_TYPES:
+            raise ValueError(f"identifier_type desconegut: {identifier_type!r}")
+        user = self._seed.users[user_id]
+        user.identifier = identifier
+        user.identifier_type = identifier_type
+        if identifier_type == IDENTIFIER_PHONE:
+            user.phone = identifier
 
     def set_notification_preferences(self, user_id: int, preferences: dict[str, bool]) -> None:
         """Desa les quatre preferències de la US-38 (T38.1, §22.6). L'usuari ha d'existir (KeyError).
