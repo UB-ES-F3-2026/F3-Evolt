@@ -64,6 +64,7 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreAccountRepository,
     FirestoreAutoContributionRepository,
     FirestoreBudgetRepository,
+    FirestoreIdentifierChangeCodeRepository,
     FirestoreMovementReportRepository,
     FirestoreMovementRepository,
     FirestoreOutboxRepository,
@@ -387,6 +388,46 @@ def test_sessions_of_one_user_close_together(db) -> None:
     assert sessions.get(other) is not None
 
 
+def test_sessions_of_one_user_close_except_the_kept_one(db) -> None:
+    # T37.1: la sessió es desa pel hash del token; `keep` és el token en clar.
+    sessions = FirestoreSessionRepository(db)
+    kept, closed = (sessions.create(DEMO_USER_ID, NOW).token for _ in range(2))
+
+    sessions.delete_for_user(DEMO_USER_ID, keep=kept)
+
+    assert sessions.get(kept) is not None
+    assert sessions.get(closed) is None
+
+
+def test_failed_password_changes_are_stored(db) -> None:
+    users = FirestoreUserRepository(db)
+    assert users.get(DEMO_USER_ID).failed_password_changes == 0
+
+    users.set_failed_password_changes(DEMO_USER_ID, 3)
+
+    assert users.get(DEMO_USER_ID).failed_password_changes == 3
+    assert users.get(DEMO_USER_ID).failed_logins == 0
+
+
+def test_notification_preferences_are_stored(db) -> None:
+    users = FirestoreUserRepository(db)
+    preferences = {"payments": False, "requests": True, "savings": True, "budgets": True}
+
+    users.set_notification_preferences(DEMO_USER_ID, preferences)
+
+    assert users.get(DEMO_USER_ID).notification_preferences == preferences
+    with pytest.raises(ValueError):
+        users.set_notification_preferences(DEMO_USER_ID, {"payments": False})
+
+
+def test_users_saved_before_t38_1_have_every_preference_on(db) -> None:
+    db.collection("users").document(str(EMPTY_USER_ID)).update({"notification_preferences": firestore.DELETE_FIELD})
+
+    preferences = FirestoreUserRepository(db).get(EMPTY_USER_ID).notification_preferences
+
+    assert preferences == {"payments": True, "requests": True, "savings": True, "budgets": True}
+
+
 def test_verification_failures_are_counted(db) -> None:
     codes = FirestoreVerificationCodeRepository(db)
     codes.replace(EMPTY_USER_ID, "012345", NOW)
@@ -664,6 +705,67 @@ def test_simultaneous_deletions_of_a_subaccount_only_one_wins(app_client) -> Non
 
     assert sorted(codes) == [200, 404, 404, 404]
     assert [item["id"] for item in app_client.get("/api/subaccounts", headers=headers).json()["items"]] == ["main"]
+
+
+# --- Perfil (T36.2, docs/api.md §22.10) -----------------------------------------------
+
+
+def test_identifier_change_codes_are_stored(db) -> None:
+    codes = FirestoreIdentifierChangeCodeRepository(db)
+    codes.replace(DEMO_USER_ID, "usuari.demo@evolt.test", "email", "012345", NOW)
+
+    assert [codes.record_failure(DEMO_USER_ID) for _ in range(2)] == [1, 2]
+    change = codes.get(DEMO_USER_ID)
+    assert (change.new_identifier, change.code, change.created_at) == ("usuari.demo@evolt.test", "012345", NOW)
+    codes.delete(DEMO_USER_ID)
+    assert codes.get(DEMO_USER_ID) is None
+
+
+def test_name_and_phone_match_memory(db, seed) -> None:
+    users, memory = FirestoreUserRepository(db), UserRepository(seed)
+    users.set_name(DEMO_USER_ID, "Huabin Fu")
+    memory.set_name(DEMO_USER_ID, "Huabin Fu")
+
+    assert users.get(DEMO_USER_ID) == memory.get(DEMO_USER_ID)
+    assert users.find_by_phone("+34611223302").id == memory.find_by_phone("+34611223302").id == 4
+    assert users.find_by_phone("+34600000000") is None
+
+
+def test_change_identifier_moves_the_index(db) -> None:
+    users = FirestoreUserRepository(db)
+
+    FirestoreAtomic(db).run(lambda: users.change_identifier(DEMO_USER_ID, "+34612345678", "phone"))
+
+    user = users.get(DEMO_USER_ID)
+    assert (user.identifier, user.identifier_type, user.phone) == ("+34612345678", "phone", "+34612345678")
+    assert users.find_by_identifier("+34612345678").id == DEMO_USER_ID
+    assert users.find_by_identifier(DEMO_IDENTIFIER) is None
+
+
+def test_change_identifier_fails_if_someone_took_it(db) -> None:
+    users = FirestoreUserRepository(db)
+
+    with pytest.raises(Exception):  # noqa: B017  (el `create` falla en fer el commit)
+        FirestoreAtomic(db).run(lambda: users.change_identifier(DEMO_USER_ID, "huabin@evolt.test", "email"))
+
+    assert users.get(DEMO_USER_ID).identifier == DEMO_IDENTIFIER
+    assert users.find_by_identifier(DEMO_IDENTIFIER).id == DEMO_USER_ID
+    assert users.find_by_identifier("huabin@evolt.test").id == 4
+
+
+def test_profile_change_of_email_with_the_api(app_client) -> None:
+    headers = _login(app_client)
+    asked = app_client.post("/api/profile/identifier/code", json={"identifier": "usuari.demo@evolt.test"}, headers=headers)
+    code = app_client.get("/api/dev/outbox", params={"to": "usuari.demo@evolt.test"}).json()["messages"][0]["code"]
+
+    changed = app_client.post(
+        "/api/profile/identifier", json={"identifier": "usuari.demo@evolt.test", "code": code}, headers=headers
+    )
+
+    assert asked.status_code == 200
+    assert changed.status_code == 200
+    login = app_client.post("/api/auth/login", json={"identifier": "usuari.demo@evolt.test", "password": SEED_PASSWORD})
+    assert login.status_code == 200
 
 
 # --- Pressupostos (T35.1, §18.12) -----------------------------------------------------

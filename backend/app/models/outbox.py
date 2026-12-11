@@ -22,6 +22,7 @@ MESSAGE_BUDGET_WARNING = "budget_warning"  # T35.1, §18.8
 MESSAGE_BUDGET_EXCEEDED = "budget_exceeded"  # T35.1, §18.8
 MESSAGE_AUTO_CONTRIBUTION_FAILED = "auto_contribution_failed"  # T21.2, §19.8
 MESSAGE_AUTO_CONTRIBUTION_PAUSED = "auto_contribution_paused"  # T21.2, §19.8
+MESSAGE_PASSWORD_CHANGED = "password_changed"  # T37.1, §22.5
 MESSAGE_TYPES = frozenset(
     {
         MESSAGE_VERIFICATION_CODE,
@@ -36,6 +37,7 @@ MESSAGE_TYPES = frozenset(
         MESSAGE_BUDGET_EXCEEDED,
         MESSAGE_AUTO_CONTRIBUTION_FAILED,
         MESSAGE_AUTO_CONTRIBUTION_PAUSED,
+        MESSAGE_PASSWORD_CHANGED,
     }
 )
 

@@ -224,7 +224,11 @@ def notice_for_expense(
 def deliver_notice(
     notice: BudgetNotice, user: User, now: datetime, budgets: BudgetRepository, outbox: OutboxRepository
 ) -> None:
-    """Desa l'avís a la bústia i el marca com a enviat aquell mes. Si falla, no en queda res."""
+    """Desa l'avís a la bústia i el marca com a enviat aquell mes. Si falla, no en queda res.
+
+    Si qui el rep té «Pressupostos» desactivat (US-38, §22.7), no es desa, però es marca
+    igualment: com la resta d'avisos, el que no ha arribat no arriba més tard (NT-08).
+    """
     message = send_budget_notice(user, notice.type, notice.category, notice.spent, notice.amount, now, outbox)
     try:
         budgets.set_notices_sent(notice.user_id, notice.month, notice.category, notice.sent)

@@ -388,6 +388,21 @@ def test_a_payment_from_a_subaccount_is_not_a_categorised_expense(client: TestCl
     assert _notices(client) == []
 
 
+def test_with_budgets_off_the_notice_is_not_stored_and_does_not_come_later(client: TestClient, seed: SeedData) -> None:
+    # US-38 (§22.7): «Pressupostos» desactivat. La despesa es fa i l'avís es dona per enviat,
+    # però no arriba a la bústia; en tornar-lo a activar, no arriba el que es va perdre.
+    assert client.post("/api/profile/notifications", json={"budgets": False}).status_code == 200
+    _set(client, "food", 3000)
+
+    assert _send(client, 100, "Sopar").status_code == 201
+    assert _notices(client) == []
+    assert seed.budget_notices[(DEMO_USER_ID, "2026-11", "food")] == frozenset({MESSAGE_BUDGET_WARNING})
+
+    assert client.post("/api/profile/notifications", json={"budgets": True}).status_code == 200
+    assert _send(client, 100, "Dinar").status_code == 201
+    assert _notices(client) == []
+
+
 def test_pr18_category_change_past_both_limits_sends_only_exceeded(client: TestClient, seed: SeedData) -> None:
     _set(client, "leisure", 900)
 
