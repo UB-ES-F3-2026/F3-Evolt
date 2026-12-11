@@ -18,7 +18,16 @@ from datetime import datetime
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from app.models import IDENTIFIER_PHONE, IDENTIFIER_TYPES, STATUS_ACTIVE, USER_STATUSES, User, xp_rules
+from app.models import (
+    IDENTIFIER_PHONE,
+    IDENTIFIER_TYPES,
+    NOTIFICATION_PREFERENCES,
+    STATUS_ACTIVE,
+    USER_STATUSES,
+    User,
+    default_notification_preferences,
+    xp_rules,
+)
 from app.repositories.firestore import _tx
 
 USERS = "users"
@@ -139,6 +148,11 @@ class FirestoreUserRepository:
             changes["phone"] = identifier
         _tx.update(ref, changes)
 
+    def set_notification_preferences(self, user_id: int, preferences: dict[str, bool]) -> None:
+        if set(preferences) != set(NOTIFICATION_PREFERENCES):
+            raise ValueError("calen les quatre preferències de la US-38")
+        _tx.update(self._users.document(str(user_id)), {"notification_preferences": dict(preferences)})
+
 
 def identifier_key(identifier: str) -> str:
     return hashlib.sha256(identifier.encode("utf-8")).hexdigest()
@@ -159,6 +173,7 @@ def user_to_dict(user: User) -> dict:
         "username": user.username,
         "phone": user.phone,
         "failed_password_changes": user.failed_password_changes,
+        "notification_preferences": dict(user.notification_preferences),
     }
 
 
@@ -180,4 +195,9 @@ def user_from_dict(data: dict) -> User:
         phone=data.get("phone"),
         # Els usuaris desats abans de la T37.1 no el tenen.
         failed_password_changes=data.get("failed_password_changes", 0),
+        # Els usuaris desats abans de la T38.1 no en tenen: els tenen tots activats.
+        notification_preferences={
+            **default_notification_preferences(),
+            **data.get("notification_preferences", {}),
+        },
     )

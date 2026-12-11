@@ -8,7 +8,15 @@ duplicat és feina del servei.
 from datetime import datetime
 
 from app.data.seed import SeedData
-from app.models import IDENTIFIER_PHONE, IDENTIFIER_TYPES, STATUS_ACTIVE, USER_STATUSES, User, xp_rules
+from app.models import (
+    IDENTIFIER_PHONE,
+    IDENTIFIER_TYPES,
+    NOTIFICATION_PREFERENCES,
+    STATUS_ACTIVE,
+    USER_STATUSES,
+    User,
+    xp_rules,
+)
 
 
 class UserRepository:
@@ -145,3 +153,12 @@ class UserRepository:
         user.identifier_type = identifier_type
         if identifier_type == IDENTIFIER_PHONE:
             user.phone = identifier
+
+    def set_notification_preferences(self, user_id: int, preferences: dict[str, bool]) -> None:
+        """Desa les quatre preferències de la US-38 (T38.1, §22.6). L'usuari ha d'existir (KeyError).
+
+        És un SET de les quatre: quines canvien ho decideix el servei.
+        """
+        if set(preferences) != set(NOTIFICATION_PREFERENCES):
+            raise ValueError("calen les quatre preferències de la US-38")
+        self._seed.users[user_id].notification_preferences = dict(preferences)
