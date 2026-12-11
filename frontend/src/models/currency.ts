@@ -104,6 +104,12 @@ export interface SubaccountMovement {
   concept: string
   date: string
   type: 'income' | 'expense'
+  /**
+   * The visible name of the other person, so a payment in a currency reads «−20,00 $»
+   * with who it went to (§21.4, P153). `null` on an exchange; absent on entries the
+   * mocks wrote before §21.
+   */
+  counterparty?: string | null
 }
 
 /** GET /api/subaccounts/{subaccountId}/movements (docs/api.md §12.6). */

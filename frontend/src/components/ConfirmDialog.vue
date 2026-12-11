@@ -11,7 +11,7 @@ const openDialogs: OpenDialog[] = []
 </script>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
 // Modal window over the screen (US-26: the two windows of «Eliminar subcompte").
 // It has two shapes: with `cancelLabel` it is a question, whose confirm button is red when
@@ -142,6 +142,19 @@ onUnmounted(() => {
   // to return to, and the screen that opened the window moves it itself (PotView, ux F1).
   if (opener.value !== null && document.contains(opener.value)) opener.value.focus()
 })
+
+// While busy the buttons are disabled, and a disabled button loses the focus. If the
+// window stays open after the answer (an error, US-40 criterion 6), the focus goes back
+// to it: otherwise Esc would not reach the window and could not close it.
+watch(
+  () => props.busy,
+  async (busy, wasBusy) => {
+    if (busy || !wasBusy) return
+    await nextTick()
+    if (dialog.value?.contains(document.activeElement)) return
+    confirmButton.value?.focus()
+  },
+)
 </script>
 
 <template>

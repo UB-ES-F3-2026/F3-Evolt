@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { xpNoticeText, type XpEntry } from '@/models/xp'
+import { onSessionClosed } from '@/services/session'
 
 /** How long each «+X XP» notice stays on screen (US-23). */
 export const XP_NOTICE_MS = 3000
@@ -31,11 +32,24 @@ export function useXpNotices() {
   return { current, dismiss }
 }
 
-/** Test-only: forgets the queue and the pending timer between tests. */
-export function resetXpNoticesForTests(): void {
+/**
+ * Forgets the queue and the pending timer. The single owner of clearing this
+ * module's state: a closed session (logout, US-03) must not leak the previous
+ * account's notices into the next one, and tests reuse the same reset.
+ */
+export function resetXpNotices(): void {
   stopTimer()
   queue.value = []
 }
+
+/** Test-only alias of `resetXpNotices`. */
+export function resetXpNoticesForTests(): void {
+  resetXpNotices()
+}
+
+// A closed session belongs to someone else: no queued notice of the previous
+// account may survive it (US-03/logout).
+onSessionClosed(resetXpNotices)
 
 function dismiss(): void {
   stopTimer()

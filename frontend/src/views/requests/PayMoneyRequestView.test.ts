@@ -2,6 +2,7 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReceivedMoneyRequest } from '@/models/moneyRequest'
+import { makeHome } from '@/mocks/fixtures'
 import { getHome } from '@/services/homeService'
 import { getTransferLimit } from '@/services/payments/transfersService'
 import { getReceivedMoneyRequests, payMoneyRequest } from '@/services/requests/moneyRequestsService'
@@ -25,7 +26,7 @@ const alicia: ReceivedMoneyRequest = {
 
 beforeEach(() => {
   vi.mocked(getReceivedMoneyRequests).mockResolvedValue([alicia])
-  vi.mocked(getHome).mockResolvedValue({ balance: 379521, totalSaved: 0, lastMovements: [] })
+  vi.mocked(getHome).mockResolvedValue(makeHome({ balance: 379521 }))
   vi.mocked(getTransferLimit).mockResolvedValue({ dailyLimit: 100000, remainingToday: 100000 })
 })
 
@@ -68,7 +69,7 @@ describe('PayMoneyRequestView', () => {
   })
 
   it('PGP-05: without enough money, «No tens prou saldo.» in red and «Afegir diners» instead', async () => {
-    vi.mocked(getHome).mockResolvedValue({ balance: 1240, totalSaved: 0, lastMovements: [] })
+    vi.mocked(getHome).mockResolvedValue(makeHome({ balance: 1240 }))
 
     const wrapper = await mountView()
 

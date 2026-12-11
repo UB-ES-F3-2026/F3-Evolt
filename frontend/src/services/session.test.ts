@@ -5,6 +5,7 @@ import {
   endSession,
   getToken,
   hasSession,
+  onSessionClosed,
   onSessionEnded,
   saveToken,
   touchSession,
@@ -39,6 +40,17 @@ describe('session token', () => {
     closeSession()
     expect(getToken()).toBeNull()
     expect(hasSession()).toBe(false)
+  })
+})
+
+describe('endSession', () => {
+  it('US-37, criterion 5: closes the session and tells the router why it ended', () => {
+    saveToken('token-1')
+
+    endSession('too-many-password-attempts')
+
+    expect(hasSession()).toBe(false)
+    expect(ended).toHaveBeenCalledWith('too-many-password-attempts')
   })
 })
 
@@ -91,5 +103,57 @@ describe('endSession', () => {
 
     expect(hasSession()).toBe(false)
     expect(ended).toHaveBeenCalledWith('unauthenticated')
+  })
+})
+
+describe('onSessionClosed', () => {
+  it('runs every listener registered for the close', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const stopFirst = onSessionClosed(first)
+    const stopSecond = onSessionClosed(second)
+
+    closeSession()
+
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledOnce()
+
+    stopFirst()
+    stopSecond()
+  })
+
+  it('a listener that throws does not stop the others nor the redirect of endSession', () => {
+    const broken = vi.fn(() => {
+      throw new Error('a listener blew up')
+    })
+    const healthy = vi.fn()
+    const stopBroken = onSessionClosed(broken)
+    const stopHealthy = onSessionClosed(healthy)
+    saveToken('token-1')
+
+    endSession('unauthenticated')
+
+    expect(broken).toHaveBeenCalledOnce()
+    expect(healthy).toHaveBeenCalledOnce()
+    expect(ended).toHaveBeenCalledWith('unauthenticated')
+
+    stopBroken()
+    stopHealthy()
+  })
+
+  it('the unsubscribe removes that listener and only that one', () => {
+    const leaving = vi.fn()
+    const staying = vi.fn()
+    const stopLeaving = onSessionClosed(leaving)
+    const stopStaying = onSessionClosed(staying)
+
+    closeSession()
+    stopLeaving()
+    closeSession()
+
+    expect(leaving).toHaveBeenCalledOnce()
+    expect(staying).toHaveBeenCalledTimes(2)
+
+    stopStaying()
   })
 })

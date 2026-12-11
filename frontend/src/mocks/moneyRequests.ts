@@ -18,7 +18,7 @@ import {
 import { mockError } from './index'
 import { madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
-import { mockSendTransfer } from './transfers'
+import { mockSendEuroTransfer } from './transfers'
 import { mockUser, mockUserIdByEmail } from './users'
 import { hasDemoData } from './seed'
 
@@ -106,6 +106,13 @@ export function mockReceivedMoneyRequests(now: Date = new Date()): ReceivedMoney
  * POST /api/money-requests — validations in the order of §14.2: body format → RECIPIENT_NOT_FOUND →
  * SELF_REQUEST → INVALID_AMOUNT → AMOUNT_OVER_LIMIT → INVALID_CONCEPT. Nothing is saved on an error.
  */
+/** A request as it reads now (its status can have expired, §14.5); for the parts of a split expense. */
+export function mockMoneyRequest(requestId: string, now: Date = new Date()): MoneyRequestJson {
+  const request = requests.find((candidate) => candidate.id === requestId)
+  if (request === undefined) throw mockError('REQUEST_NOT_FOUND', 'Aquesta sol·licitud no existeix.')
+  return toJson(request, now)
+}
+
 export function mockCreateMoneyRequest(
   body: { toUserId?: unknown; amount?: unknown; concept?: unknown },
   currentEmail: string | null = mockCurrentUser(),
@@ -211,7 +218,15 @@ export function mockPayMoneyRequest(requestId: string, now: Date = new Date()): 
   if (toReceivedJson(request, now).status !== 'pending') {
     throw mockError('REQUEST_NOT_PENDING', 'Aquesta sol·licitud ja no està pendent.')
   }
-  const { balance, movement } = mockSendTransfer({ toUserId: request.fromUserId, amount: request.amount, concept: request.concept })
+  // §15.3 all-or-nothing: paying is the euro send of §13.4, and that send validates everything
+  // (recipient, self, amount, balance, daily limit) before writing anything. The request status
+  // is written last, only after the send has gone through, so a refused send leaves balance,
+  // movements, `sent` and the status untouched.
+  const { balance, movement } = mockSendEuroTransfer({
+    toUserId: request.fromUserId,
+    amount: request.amount,
+    concept: request.concept,
+  })
   request.savedStatus = 'paid'
   return { balance, movement, request: toReceivedJson(request, now) }
 }
