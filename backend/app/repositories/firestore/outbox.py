@@ -34,13 +34,14 @@ class FirestoreOutboxRepository:
             },
         )
 
-    def remove(self, message: OutboxMessage) -> None:
+    def remove(self, message: OutboxMessage | None) -> None:
         """Desfà un missatge acabat de desar (T14.1), com `FirestoreMovementRepository.remove`.
 
         Dins d'una transacció no cal: si l'operació falla, Firestore no n'escriu res.
         Fora, esborra el missatge igual més recent d'aquest destinatari.
         """
-        if _tx.in_transaction():
+        if message is None or _tx.in_transaction():
+            # `None`: un avís que no es va desar perquè el tipus estava desactivat (US-38).
             return
         query = self._outbox.where(filter=FieldFilter("to", "==", message.to))
         for snapshot in sorted(_tx.query(query), key=lambda s: s.to_dict()["seq"], reverse=True):

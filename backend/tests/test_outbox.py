@@ -5,10 +5,15 @@ Proves G-11 a G-14 de docs/proves-acces.md.
 Executar des de backend/:  python -m pytest tests/test_outbox.py
 """
 
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.data.seed import build_seed
 from app.main import create_app
+from app.models import MADRID_TZ, OutboxMessage
+from app.repositories import ClosedOutboxRepository, OutboxRepository
 
 KEY = "clau-de-prova"
 
@@ -141,3 +146,23 @@ def test_closed_outbox_stores_nothing(make_client) -> None:
     client.post("/api/auth/forgot-password", json={"identifier": "demo@evolt.test"})
 
     assert client.app.state.seed.outbox == []
+
+
+def test_removing_a_notice_that_was_not_stored_does_nothing() -> None:
+    # Amb un tipus desactivat (US-38), l'avís no es desa i la funció que l'envia torna None.
+    # Si després l'operació falla i es desfà, treure aquest None no ha de tocar res (T38.1).
+    seed = build_seed()
+    message = OutboxMessage(
+        to="demo@evolt.test",
+        channel="email",
+        type="transfer_sent",
+        text="Has enviat 1,00 €.",
+        date=datetime(2026, 11, 3, 10, 0, tzinfo=MADRID_TZ),
+    )
+    outbox = OutboxRepository(seed)
+    outbox.add(message)
+
+    outbox.remove(None)
+    ClosedOutboxRepository().remove(None)
+
+    assert seed.outbox == [message]

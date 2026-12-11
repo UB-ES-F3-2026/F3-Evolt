@@ -32,6 +32,11 @@ export interface LoginRequest {
   password: string
 }
 
+export interface ChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
+}
+
 export interface ResetPasswordRequest {
   /** The one in the recovery link. */
   token: string
