@@ -232,6 +232,8 @@ def test_nt10_security_messages_always_arrive(client):
         ("money_request_rejected", "requests"),
         ("auto_contribution_failed", "savings"),
         ("auto_contribution_paused", "savings"),
+        ("pot_invitation", "savings"),
+        ("pot_invitation_rejected", "savings"),
     ],
 )
 def test_section_22_7_each_new_notice_follows_its_preference(message_type, preference):

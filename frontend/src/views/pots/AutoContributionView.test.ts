@@ -17,7 +17,17 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRouter: () => router,
 }))
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const scheduled: AutoContribution = {
   potId: 'pot-01',
   amount: 2500,
@@ -33,7 +43,7 @@ beforeEach(() => {
   vi.mocked(getPots).mockReset()
   vi.mocked(scheduleAutoContribution).mockReset()
   router.replace.mockClear()
-  vi.mocked(getPots).mockResolvedValue([vacances])
+  vi.mocked(getPots).mockResolvedValue({ items: [vacances], invitations: [] })
 })
 
 async function mountView(): Promise<VueWrapper> {

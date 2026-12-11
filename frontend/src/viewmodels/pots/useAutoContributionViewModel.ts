@@ -135,7 +135,7 @@ export function useAutoContributionViewModel(
 function defaultDependencies(potId: string): AutoContributionDependencies {
   const router = useRouter()
   return {
-    getPots,
+    getPots: () => getPots().then((page) => page.items),
     scheduleAutoContribution,
     // Replace: going back from the pot must not reopen a form that was already sent.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),

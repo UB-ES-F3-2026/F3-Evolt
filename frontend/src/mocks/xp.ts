@@ -146,6 +146,12 @@ export function xpForWithdrawal(pot: PotForXp, now: Date): XpChangesJson {
   return answer(changes)
 }
 
+/** The `xp` of an action that neither gives nor takes any (docs/api.md §20.3). */
+export function xpUnchanged(): XpChangesJson {
+  levelUp = false
+  return answer([])
+}
+
 /** GET /api/xp: the six keys of `XpStatus`, always (docs/api.md §20.2 and §20.6). */
 export function mockXpStatus(): XpStatusJson {
   const isMaxLevel = level >= MAX_LEVEL

@@ -133,7 +133,7 @@ def test_response_keeps_the_balance_of_this_withdrawal() -> None:
     first = withdraw(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     withdraw(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
 
-    assert first.pot.balance == 14900
+    assert first.pot.pot.balance == 14900
 
 
 def test_withdrawing_the_whole_pot_leaves_it_at_zero(client: TestClient) -> None:

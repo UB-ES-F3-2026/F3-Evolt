@@ -74,10 +74,12 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreVerificationCodeRepository,
     FirestoreXpRepository,
 )
+from app.repositories.firestore.pot import POT_MEMBERS, POT_MOVEMENTS, POTS  # noqa: E402
 from app.services import auto_contribution_service  # noqa: E402
 from app.services.analysis_service import analyse_month  # noqa: E402
 from app.services.auto_schedule import paused_for_goal  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
+from app.services.pot_shares import contributed_by  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
 NOW = datetime(2026, 11, 3, 10, 0, 0, tzinfo=MADRID_TZ)
@@ -647,6 +649,40 @@ def test_closed_outbox_writes_nothing_to_firestore(project, monkeypatch) -> None
         client.post("/api/auth/forgot-password", json={"identifier": DEMO_IDENTIFIER})
 
     assert list(firestore.Client(project=project).collection("outbox").list_documents()) == []
+
+
+# --- Guardioles compartides (T32.2, §23.12) ------------------------------------------
+
+
+def test_gc36_documents_from_before_shared_pots_are_read_with_defaults(db) -> None:
+    # GC-36: una guardiola sense `shared` és normal, i una entrada sense `user_id` és de qui la va crear.
+    db.collection(POTS).document("pot-01").update({"shared": firestore.DELETE_FIELD})
+    db.collection(POT_MOVEMENTS).document("pmov-01").update({"user_id": firestore.DELETE_FIELD})
+    pots = FirestorePotRepository(db)
+
+    pot = pots.get("pot-01")
+    entries = pots.list_movements("pot-01")
+
+    assert (pot.shared, [entry.user_id for entry in entries]) == (False, [None])
+    assert contributed_by(entries, pot, DEMO_USER_ID) == pot.balance
+
+
+def test_members_are_one_document_per_pot_and_user(project, app_client) -> None:
+    # §23.12: `pot_members/<potId>_<userId>`; acceptar reescriu el mateix document.
+    headers = _login(app_client)
+    created = app_client.post(
+        "/api/pots", json={"name": "Viatge", "shared": True, "inviteeIds": ["usr-05"]}, headers=headers
+    )
+    izan_token = app_client.post(
+        "/api/auth/login", json={"identifier": "izan@evolt.test", "password": SEED_PASSWORD}
+    ).json()["token"]
+    accepted = app_client.post("/api/pots/pot-04/accept", headers={"Authorization": f"Bearer {izan_token}"})
+
+    rows = firestore.Client(project=project).collection(POT_MEMBERS).stream()
+    members = {doc.id: doc.to_dict()["status"] for doc in rows}
+    assert (created.status_code, accepted.status_code) == (201, 200)
+    assert members == {"pot-04_1": "member", "pot-04_5": "member"}
+    assert [row["user"]["id"] for row in accepted.json()["pot"]["members"]] == ["usr-01", "usr-05"]
 
 
 # --- Historial i eliminació de subcomptes (T26.1, §12.5 i §12.6) ----------------------

@@ -1,22 +1,27 @@
-/** /api/pots — the user's pots (US-17, US-18, US-19, US-21). One function per endpoint. */
+/** /api/pots — the user's pots (US-17, US-18, US-19, US-21, US-32). One function per endpoint. */
 
 import { apiGet, apiPost } from '@/services/apiClient'
 import { useMocks } from '@/mocks'
 import {
+  mockAcceptInvitation,
   mockContribute,
   mockCreatePot,
   mockGetAutoContribution,
+  mockLeavePot,
   mockPotMovements,
   mockPots,
+  mockRejectInvitation,
   mockScheduleAutoContribution,
   mockWithdraw,
 } from '@/mocks/pots'
 import {
   fromApiAutoContribution,
   fromApiContribution,
+  fromApiLeave,
+  fromApiPot,
   fromApiPotCreated,
   fromApiPotMovements,
-  fromApiPots,
+  fromApiPotsPage,
   fromApiWithdrawal,
   type AutoContribution,
   type AutoContributionEnvelopeJson,
@@ -27,17 +32,22 @@ import {
   type Pot,
   type PotCreated,
   type PotCreatedJson,
+  type PotJson,
+  type PotLeave,
+  type PotLeaveJson,
   type PotMovement,
   type PotMovementsJson,
   type PotsJson,
+  type PotsPage,
   type ScheduleAutoContributionRequest,
   type Withdrawal,
   type WithdrawalJson,
 } from '@/models/pot'
 
-export async function getPots(): Promise<Pot[]> {
+/** GET /api/pots (docs/api.md §9.2, §23.4): the pots and the invitations still to answer. */
+export async function getPots(): Promise<PotsPage> {
   const json = useMocks() ? mockPots() : await apiGet<PotsJson>('/api/pots')
-  return fromApiPots(json.items)
+  return fromApiPotsPage(json)
 }
 
 export async function createPot(request: CreatePotRequest): Promise<PotCreated> {
@@ -87,4 +97,46 @@ export async function scheduleAutoContribution(
     ? mockScheduleAutoContribution(potId, request)
     : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution`, request)
   return fromApiAutoContribution(json)
+}
+
+/**
+ * POST /api/pots/{potId}/accept (docs/api.md §23.5): the pot as its new member sees it,
+ * so it can go straight to the list. No body.
+ */
+export async function acceptInvitation(potId: string): Promise<Pot> {
+  const json = useMocks()
+    ? mockAcceptInvitation(potId)
+    : await apiPost<AcceptAnswerJson>(`/api/pots/${encodeURIComponent(potId)}/accept`, undefined)
+  return fromApiPot(potOfAcceptAnswer(json))
+}
+
+/**
+ * POST /api/pots/{potId}/reject (docs/api.md §23.5): the invitation is gone, nothing to
+ * map. No body.
+ */
+export async function rejectInvitation(potId: string): Promise<void> {
+  if (useMocks()) {
+    mockRejectInvitation(potId)
+    return
+  }
+  await apiPost<{ status: string }>(`/api/pots/${encodeURIComponent(potId)}/reject`, undefined)
+}
+
+/**
+ * POST /api/pots/{potId}/leave (docs/api.md §23.7): the money contributed goes back to the
+ * main account, so the answer carries the new balance and, unless there was nothing, the
+ * movement. No body.
+ */
+export async function leavePot(potId: string): Promise<PotLeave> {
+  const json = useMocks()
+    ? mockLeavePot(potId)
+    : await apiPost<PotLeaveJson>(`/api/pots/${encodeURIComponent(potId)}/leave`, undefined)
+  return fromApiLeave(json)
+}
+
+/** The accept answer is `{ pot }` (§23.5); a bare pot is tolerated until US-23 wraps it. */
+type AcceptAnswerJson = { pot: PotJson } | PotJson
+
+function potOfAcceptAnswer(json: AcceptAnswerJson): PotJson {
+  return 'pot' in json ? json.pot : json
 }

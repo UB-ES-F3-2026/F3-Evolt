@@ -29,9 +29,12 @@ from app.repositories.firestore.outbox import OUTBOX, OUTBOX_COUNTER
 from app.repositories.firestore.password_reset import PASSWORD_RESET_TOKENS
 from app.repositories.firestore.pot import (
     POT_COUNTER,
+    POT_MEMBER_COUNTER,
+    POT_MEMBERS,
     POT_MOVEMENT_COUNTER,
     POT_MOVEMENTS,
     POTS,
+    member_to_dict,
     pot_movement_to_dict,
     pot_to_dict,
 )
@@ -63,6 +66,7 @@ COLLECTIONS = (
     ACCOUNTS,
     POTS,
     POT_MOVEMENTS,
+    POT_MEMBERS,
     MOVEMENTS,
     MOVEMENT_REPORTS,
     MONEY_REQUESTS,
@@ -117,6 +121,10 @@ def write_seed(client: firestore.Client, seed: SeedData) -> None:
         batch.set(client.collection(POTS).document(pot.id), pot_to_dict(pot, number))
     for entry in seed.pot_movements:
         batch.set(client.collection(POT_MOVEMENTS).document(entry.id), pot_movement_to_dict(entry))
+    for member in seed.pot_members:
+        batch.set(
+            client.collection(POT_MEMBERS).document(f"{member.pot_id}_{member.user_id}"), member_to_dict(member)
+        )
     for movement in seed.movements:
         batch.set(client.collection(MOVEMENTS).document(movement.id), movement_to_dict(movement))
     for money_request in seed.money_requests:
@@ -135,6 +143,7 @@ def write_seed(client: firestore.Client, seed: SeedData) -> None:
             SEQ_COUNTER: seed.next_movement_seq,
             POT_COUNTER: seed.next_pot_number,
             POT_MOVEMENT_COUNTER: seed.next_pot_movement_number,
+            POT_MEMBER_COUNTER: seed.next_pot_member_seq,
             OUTBOX_COUNTER: 1,
             REPORT_COUNTER: seed.next_report_number,
             MONEY_REQUEST_COUNTER: seed.next_money_request_number,

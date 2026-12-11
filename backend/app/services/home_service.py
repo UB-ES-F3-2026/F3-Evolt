@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from app.models import Movement
 from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository, XpRepository
+from app.services.pot_shares import saved_by
 from app.services.xp_service import XpResult, XpStatus, get_xp_status, take_pending_xp
 
 # US-07, criteri 3: la pantalla principal mostra els 5 últims moviments.
@@ -32,6 +33,8 @@ def get_home_summary(
 ) -> HomeSummary:
     """Saldo, total estalviat a les guardioles, últims moviments, nivell i XP pendents d'avisar.
 
+    De les compartides només compta el que hi ha aportat l'usuari (P184, §23.8): així
+    `balance + totalSaved` no canvia quan aporta, retira o abandona, ni quan aporta un altre.
     Els XP pendents (`pendingXp`) es donen una sola vegada: en llegir-los, queden avisats.
     Per això el router ho crida dins d'una operació atòmica, i les escriptures van al final.
     """
@@ -43,7 +46,10 @@ def get_home_summary(
 
     return HomeSummary(
         balance=account.balance,
-        total_saved=sum(pot.balance for pot in pots.list_by_user(user_id)),
+        total_saved=sum(
+            saved_by(pot, pots.list_movements(pot.id) if pot.shared else [], user_id)
+            for pot in pots.list_for_user(user_id)
+        ),
         last_movements=movements.list_by_account(
             account.id, offset=0, limit=LAST_MOVEMENTS_COUNT
         ),

@@ -1,15 +1,16 @@
-"""Endpoints de les guardioles (US-17 a US-19, docs/api.md §9.2 a §9.5 i §11.2).
+"""Endpoints de les guardioles (US-17 a US-19, docs/api.md §9.2 a §9.5 i §11.2) i de les
+compartides (US-32, §23).
 
 Des de la T23.2, crear, aportar i retirar porten també la clau `xp` (§20.3).
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
-from app.models import POT_COLORS, Pot, PotMovement
+from app.models import POT_COLORS, PotMovement
 from app.repositories import (
     AccountRepository,
     AutoContributionRepository,
@@ -32,26 +33,56 @@ from app.routers.dependencies import (
     xp_repository,
 )
 from app.routers.schemas import MovementResponse, XpResponse
+from app.routers.users import UserSummaryResponse
 from app.services.pot_progress import GoalStatus, pot_progress
 from app.services.pot_service import (
     ContributionResult,
+    LeaveResult,
+    MemberView,
     PotCreationResult,
+    PotInvitation,
+    PotView,
     WithdrawalResult,
+    accept_invitation,
     contribute,
     create_pot,
+    leave_pot,
     list_pot_movements,
     list_pots,
+    reject_invitation,
     withdraw,
 )
 
 router = APIRouter(tags=["pots"])
 
 
+class PotMemberResponse(BaseModel):
+    """Objecte `PotMember` (§23.2): d'un altre membre, només el nom i el que ha aportat."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    user: UserSummaryResponse
+    status: str
+    contributed: int
+    is_creator: bool
+    is_me: bool
+
+    @classmethod
+    def from_member(cls, member: MemberView) -> "PotMemberResponse":
+        return cls(
+            user=UserSummaryResponse.from_summary(member.user),
+            status=member.status,
+            contributed=member.contributed,
+            is_creator=member.is_creator,
+            is_me=member.is_me,
+        )
+
+
 class PotResponse(BaseModel):
-    """Objecte `Pot` del contracte (§9.1), sense el camp intern `user_id`.
+    """Objecte `Pot` del contracte (§9.1 i §23.1), sense el camp intern `user_id`.
 
     `percentage` i `goalStatus` (§11.1) no es desen: surten del saldo d'aquest moment.
-    Les dues claus hi són sempre, també quan valen `null`.
+    Totes les claus hi són sempre, també quan valen `null`.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -63,9 +94,14 @@ class PotResponse(BaseModel):
     color: str
     percentage: int | None
     goal_status: GoalStatus | None
+    shared: bool
+    is_creator: bool
+    my_contribution: int | None
+    members: list[PotMemberResponse] | None
 
     @classmethod
-    def from_pot(cls, pot: Pot) -> "PotResponse":
+    def from_view(cls, view: PotView) -> "PotResponse":
+        pot = view.pot
         progress = pot_progress(pot.balance, pot.target)
         return cls(
             id=pot.id,
@@ -75,26 +111,91 @@ class PotResponse(BaseModel):
             color=pot.color,
             percentage=progress.percentage,
             goal_status=progress.goal_status,
+            shared=pot.shared,
+            is_creator=view.is_creator,
+            my_contribution=view.my_contribution,
+            members=None if view.members is None else [PotMemberResponse.from_member(m) for m in view.members],
+        )
+
+
+class PotInvitationResponse(BaseModel):
+    """Objecte `PotInvitation` (§23.4): sense el saldo ni els membres."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    pot_id: str
+    name: str
+    target: int | None
+    color: str
+    sender: UserSummaryResponse = Field(alias="from")
+    date: str
+
+    @classmethod
+    def from_invitation(cls, invitation: PotInvitation) -> "PotInvitationResponse":
+        return cls(
+            pot_id=invitation.pot.id,
+            name=invitation.pot.name,
+            target=invitation.pot.target,
+            color=invitation.pot.color,
+            sender=UserSummaryResponse.from_summary(invitation.sender),
+            # isoformat() conserva el desplaçament de Madrid (+02:00 / +01:00) que demana §1.
+            date=invitation.date.isoformat(),
         )
 
 
 class PotListResponse(BaseModel):
-    """Cos de `GET /api/pots`: `{ items }`."""
+    """Cos de `GET /api/pots`: `{ items, invitations }` (§23.4)."""
 
     items: list[PotResponse]
+    invitations: list[PotInvitationResponse]
+
+
+class PotAcceptedResponse(BaseModel):
+    """Cos de `POST /api/pots/{potId}/accept`: `{ pot }` (§23.5)."""
+
+    pot: PotResponse
+
+
+class StatusResponse(BaseModel):
+    """Cos de `POST /api/pots/{potId}/reject`: `{ "status": "ok" }` (§23.5)."""
+
+    status: Literal["ok"] = "ok"
+
+
+class LeaveResponse(BaseModel):
+    """Cos de `POST /api/pots/{potId}/leave`: `{ balance, movement, xp }` (§23.7 i §20.3)."""
+
+    balance: int
+    # Sense valor per defecte: `movement: null` ha de sortir sempre al JSON.
+    movement: MovementResponse | None
+    xp: XpResponse
+
+    @classmethod
+    def from_result(cls, result: LeaveResult) -> "LeaveResponse":
+        movement = None if result.movement is None else MovementResponse.from_movement(result.movement)
+        return cls(balance=result.balance, movement=movement, xp=XpResponse.from_result(result.xp))
 
 
 class CreatePotRequest(BaseModel):
-    """Cos de la petició: `{ name, target?, color? }` (§9.3).
+    """Cos de la petició: `{ name, target?, color?, shared?, inviteeIds? }` (§9.3 i §23.3).
 
     Tipus estrictes, com el `amount` de la recàrrega (P5): `"300"`, `300.0` o
     `300.5` a `target`, o un número a `name`, són un `422 VALIDATION_ERROR`.
-    `target` i `color` poden faltar o valer `null`.
+    `target`, `color`, `shared` i `inviteeIds` poden faltar o valer `null`.
     """
 
     name: StrictStr
     target: StrictInt | None = None
     color: StrictStr | None = None
+    shared: StrictBool | None = None
+    invitee_ids: list[StrictStr] | None = Field(default=None, alias="inviteeIds")
+
+    @model_validator(mode="after")
+    def _invitees_only_when_shared(self) -> "CreatePotRequest":
+        # Convidats en una guardiola normal: error de format, no de negoci (§23.3, pas 1).
+        if not self.shared and self.invitee_ids:
+            raise ValueError("inviteeIds només amb shared: true")
+        return self
 
     @field_validator("color")
     @classmethod
@@ -117,7 +218,7 @@ class PotCreatedResponse(BaseModel):
 
     @classmethod
     def from_result(cls, result: PotCreationResult) -> "PotCreatedResponse":
-        return cls(pot=PotResponse.from_pot(result.pot), xp=XpResponse.from_result(result.xp))
+        return cls(pot=PotResponse.from_view(result.pot), xp=XpResponse.from_result(result.xp))
 
 
 class ContributionRequest(BaseModel):
@@ -141,7 +242,7 @@ class ContributionResponse(BaseModel):
     def from_result(cls, result: ContributionResult) -> "ContributionResponse":
         return cls(
             balance=result.balance,
-            pot=PotResponse.from_pot(result.pot),
+            pot=PotResponse.from_view(result.pot),
             movement=MovementResponse.from_movement(result.movement),
             xp=XpResponse.from_result(result.xp),
         )
@@ -165,7 +266,7 @@ class WithdrawalResponse(BaseModel):
     def from_result(cls, result: WithdrawalResult) -> "WithdrawalResponse":
         return cls(
             balance=result.balance,
-            pot=PotResponse.from_pot(result.pot),
+            pot=PotResponse.from_view(result.pot),
             movement=MovementResponse.from_movement(result.movement),
             xp=XpResponse.from_result(result.xp),
         )
@@ -202,22 +303,82 @@ class PotMovementListResponse(BaseModel):
 def get_pots(
     user_id: Annotated[int, Depends(current_user_id)],
     pots: Annotated[PotRepository, Depends(pot_repository)],
+    users: Annotated[UserRepository, Depends(user_repository)],
 ) -> PotListResponse:
-    return PotListResponse(items=[PotResponse.from_pot(pot) for pot in list_pots(user_id, pots)])
+    found = list_pots(user_id, pots, users)
+    return PotListResponse(
+        items=[PotResponse.from_view(view) for view in found.items],
+        invitations=[PotInvitationResponse.from_invitation(item) for item in found.invitations],
+    )
 
 
-@router.post("/pots", status_code=status.HTTP_201_CREATED)
+@router.post("/pots", status_code=status.HTTP_201_CREATED, response_model_by_alias=True)
 def post_pot(
     body: CreatePotRequest,
     user_id: Annotated[int, Depends(current_user_id)],
     pots: Annotated[PotRepository, Depends(pot_repository)],
     users: Annotated[UserRepository, Depends(user_repository)],
+    outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> PotCreatedResponse:
-    # Amb Firestore, els comptadors, la guardiola nova i els XP van junts (TR01.1, §20.4).
-    result = run.run(lambda: create_pot(user_id, body.name, body.target, body.color, pots, users, xp_entries))
+    # Amb Firestore, els comptadors, la guardiola, els convidats, els avisos i els XP van junts.
+    result = run.run(
+        lambda: create_pot(
+            user_id,
+            body.name,
+            body.target,
+            body.color,
+            pots,
+            users,
+            outbox,
+            xp_entries,
+            shared=bool(body.shared),
+            invitee_ids=body.invitee_ids,
+        )
+    )
     return PotCreatedResponse.from_result(result)
+
+
+@router.post("/pots/{pot_id}/accept")
+def post_accept(
+    pot_id: str,
+    user_id: Annotated[int, Depends(current_user_id)],
+    pots: Annotated[PotRepository, Depends(pot_repository)],
+    users: Annotated[UserRepository, Depends(user_repository)],
+    run: Annotated[Atomic, Depends(atomic)],
+) -> PotAcceptedResponse:
+    view = run.run(lambda: accept_invitation(user_id, pot_id, pots, users))
+    return PotAcceptedResponse(pot=PotResponse.from_view(view))
+
+
+@router.post("/pots/{pot_id}/reject")
+def post_reject(
+    pot_id: str,
+    user_id: Annotated[int, Depends(current_user_id)],
+    pots: Annotated[PotRepository, Depends(pot_repository)],
+    users: Annotated[UserRepository, Depends(user_repository)],
+    outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    run: Annotated[Atomic, Depends(atomic)],
+) -> StatusResponse:
+    run.run(lambda: reject_invitation(user_id, pot_id, pots, users, outbox))
+    return StatusResponse()
+
+
+@router.post("/pots/{pot_id}/leave")
+def post_leave(
+    pot_id: str,
+    user_id: Annotated[int, Depends(current_user_id)],
+    accounts: Annotated[AccountRepository, Depends(account_repository)],
+    pots: Annotated[PotRepository, Depends(pot_repository)],
+    movements: Annotated[MovementRepository, Depends(movement_repository)],
+    users: Annotated[UserRepository, Depends(user_repository)],
+    xp_entries: Annotated[XpRepository, Depends(xp_repository)],
+    run: Annotated[Atomic, Depends(atomic)],
+) -> LeaveResponse:
+    # El retorn, l'historial, la baixa del membre i els XP, tot o res (§23.7).
+    result = run.run(lambda: leave_pot(user_id, pot_id, accounts, pots, movements, users, xp_entries))
+    return LeaveResponse.from_result(result)
 
 
 @router.post("/pots/{pot_id}/contributions", status_code=status.HTTP_201_CREATED)

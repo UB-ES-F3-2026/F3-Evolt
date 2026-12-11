@@ -29,7 +29,21 @@ from app.services.errors import INSUFFICIENT_BALANCE, ApiError
 from app.services.pot_service import contribute
 
 EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
-POT_KEYS = {"id", "name", "balance", "target", "color", "percentage", "goalStatus"}
+POT_KEYS = {
+    "id",
+    "name",
+    "balance",
+    "target",
+    "color",
+    "percentage",
+    "goalStatus",
+    "shared",
+    "isCreator",
+    "myContribution",
+    "members",
+}
+# Una guardiola que no és compartida (§23.1, GC-14).
+NOT_SHARED = {"shared": False, "isCreator": True, "myContribution": None, "members": None}
 ENTRY_KEYS = {"id", "amount", "concept", "date", "type"}
 POT_NOT_FOUND_BODY = {"code": "POT_NOT_FOUND", "message": "No s'ha trobat la guardiola."}
 # T0 de docs/proves-estalvi.md.
@@ -93,6 +107,7 @@ def test_contribution_moves_money_from_the_account_to_the_pot(client: TestClient
         "color": "blue",
         "percentage": 18,
         "goalStatus": "in_progress",
+        **NOT_SHARED,
     }
     assert _balance(client) == before - 3000
     assert _pot_balance(client, "pot-01") == 18000
@@ -142,7 +157,7 @@ def test_response_keeps_the_balance_of_this_contribution() -> None:
     first = contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
 
-    assert first.pot.balance == 15100
+    assert first.pot.pot.balance == 15100
 
 
 @pytest.mark.memory_only

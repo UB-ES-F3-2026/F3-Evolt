@@ -72,6 +72,13 @@ AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
 WRONG_CURRENT_PASSWORD = "WRONG_CURRENT_PASSWORD"
 SAME_PASSWORD = "SAME_PASSWORD"
 TOO_MANY_PASSWORD_ATTEMPTS = "TOO_MANY_PASSWORD_ATTEMPTS"
+# Guardioles compartides (docs/api.md §5 i §23.10).
+TOO_MANY_MEMBERS = "TOO_MANY_MEMBERS"
+INVALID_INVITEES = "INVALID_INVITEES"
+INVITATION_NOT_FOUND = "INVITATION_NOT_FOUND"
+WITHDRAWAL_OVER_CONTRIBUTION = "WITHDRAWAL_OVER_CONTRIBUTION"
+CREATOR_CANNOT_LEAVE = "CREATOR_CANNOT_LEAVE"
+AUTO_CONTRIBUTION_NOT_ALLOWED = "AUTO_CONTRIBUTION_NOT_ALLOWED"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -125,6 +132,12 @@ ERROR_STATUS: dict[str, int] = {
     WRONG_CURRENT_PASSWORD: 422,
     SAME_PASSWORD: 422,
     TOO_MANY_PASSWORD_ATTEMPTS: 401,
+    TOO_MANY_MEMBERS: 422,
+    INVALID_INVITEES: 422,
+    INVITATION_NOT_FOUND: 404,
+    WITHDRAWAL_OVER_CONTRIBUTION: 422,
+    CREATOR_CANNOT_LEAVE: 422,
+    AUTO_CONTRIBUTION_NOT_ALLOWED: 422,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -193,6 +206,13 @@ ERROR_MESSAGES: dict[str, str] = {
     WRONG_CURRENT_PASSWORD: "La contrasenya actual no és correcta.",
     SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
     TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
+    # Textos de §23.6 i §23.10.
+    TOO_MANY_MEMBERS: "Una guardiola compartida pot tenir com a màxim 5 membres.",
+    INVALID_INVITEES: "Revisa els convidats.",
+    INVITATION_NOT_FOUND: "Aquesta invitació ja no existeix.",
+    WITHDRAWAL_OVER_CONTRIBUTION: "Només pots retirar el que has aportat.",
+    CREATOR_CANNOT_LEAVE: "Qui ha creat la guardiola no la pot abandonar.",
+    AUTO_CONTRIBUTION_NOT_ALLOWED: "Una guardiola compartida no pot tenir aportació automàtica.",
 }
 
 

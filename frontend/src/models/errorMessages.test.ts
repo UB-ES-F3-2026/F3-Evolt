@@ -72,6 +72,27 @@ describe('toUserMessage', () => {
     )
   })
 
+  it.each([
+    ['TOO_MANY_MEMBERS', 'Màxim 5 membres'],
+    ['INVALID_INVITEES', 'Revisa els convidats.'],
+    ['INVITATION_NOT_FOUND', 'Aquesta invitació ja no existeix.'],
+    ['WITHDRAWAL_OVER_CONTRIBUTION', 'Només pots retirar el que has aportat.'],
+    ['CREATOR_CANNOT_LEAVE', 'Qui ha creat la guardiola no la pot abandonar.'],
+    ['AUTO_CONTRIBUTION_NOT_ALLOWED', 'Una guardiola compartida no pot tenir aportació automàtica.'],
+  ])('gives the shared-pot code %s the text of docs/api.md §23.10', (code, text) => {
+    expect(toUserMessage({ code, message: 'x' })).toBe(text)
+  })
+
+  it('says how much can be withdrawn, from details (US-32, criterion 6)', () => {
+    const failure = { code: 'WITHDRAWAL_OVER_CONTRIBUTION', message: 'x', details: { contributed: 20000 } }
+
+    expect(toUserMessage(failure)).toBe('Només pots retirar el que has aportat (200,00\u00a0€).')
+  })
+
+  it('still explains the withdrawal limit when details are missing', () => {
+    expect(messageForCode('WITHDRAWAL_OVER_CONTRIBUTION')).toBe('Només pots retirar el que has aportat.')
+  })
+
   it('says how much can still be topped up today, from details', () => {
     const failure = { code: 'DAILY_LIMIT_EXCEEDED', message: 'x', details: { remainingToday: 10000 } }
     expect(toUserMessage(failure)).toMatch(/límit diari.*Avui encara pots recarregar 100,00\s€\./)

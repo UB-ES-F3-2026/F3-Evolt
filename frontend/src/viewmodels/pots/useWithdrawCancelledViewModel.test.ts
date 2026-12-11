@@ -4,7 +4,17 @@ import { makeHome } from '@/mocks/fixtures'
 import type { Pot } from '@/models/pot'
 import { useWithdrawCancelledViewModel, type WithdrawCancelledDependencies } from './useWithdrawCancelledViewModel'
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const home = makeHome({ balance: 379521, totalSaved: 30000 })
 
 function setUp(overrides: Partial<WithdrawCancelledDependencies> = {}) {

@@ -1,25 +1,34 @@
 /**
- * In-memory pots, shaped exactly like docs/api.md §9. The demo user starts with
- * the 3 pots of ./seed.ts and any other account with none, as with the backend.
+ * In-memory pots, shaped exactly like docs/api.md §9 and §23. The demo user starts with
+ * the 3 pots of ./seed.ts and one pending invitation, and any other account with none.
  *
  * US-20 (issue #150): like the backend, every pot that leaves the mocks carries
  * the goal progress fields `percentage` and `goalStatus` of §11.1.
  *
  * US-21 (issue #298): a pot can also have one automatic contribution, read and
  * scheduled through §19. Scheduling it moves no money: it is only a plan.
+ *
+ * US-32 (§23): pots, members and the history are stored as the backend stores them
+ * (§23.12), and every answer is computed as the person using the session sees it:
+ * `myContribution` and `contributed` are the signed sum of that person's entries,
+ * so nothing is written twice and no counter can drift.
  */
 
 import {
   DEFAULT_POT_COLOR,
   isPotColor,
+  MAX_POT_MEMBERS,
   type AutoContributionEnvelopeJson,
   type AutoContributionFrequency,
   type AutoContributionJson,
   type ContributionJson,
   type GoalStatus,
   type PotColor,
+  type PotInvitationJson,
   type PotCreatedJson,
   type PotJson,
+  type PotLeaveJson,
+  type PotMemberJson,
   type PotMovementJson,
   type PotMovementsJson,
   type PotsJson,
@@ -29,7 +38,8 @@ import { mockBalance, mockError, recordAccountMovement } from './index'
 import { madridDayKey, madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { DEMO_POTS, hasDemoData } from './seed'
-import { xpForContribution, xpForCreatedPot, xpForWithdrawal } from './xp'
+import { mockUser, mockUserIdByEmail } from './users'
+import { xpForContribution, xpForCreatedPot, xpForWithdrawal, xpUnchanged } from './xp'
 
 interface StoredPotMovement {
   potId: string
@@ -37,9 +47,46 @@ interface StoredPotMovement {
   /** Instant in ms and creation order, to sort newest first with the P4 tie-break. */
   at: number
   seq: number
+  /**
+   * Who made the entry (§23.12). `null` on the seed «Saldo inicial» ones, which the
+   * contract reads as the creator's: a seed pot has no shared members to attribute them to.
+   */
+  userId: string | null
 }
 
-let pots: PotJson[] = []
+/** One row of a shared pot: invited until the person answers, then a member (§23.2, §23.12). */
+interface StoredMember {
+  userId: string
+  status: 'member' | 'pending'
+  /** Acceptance order, for the rows after the creator; 0 while pending. */
+  seq: number
+  invitedAt: string
+}
+
+interface StoredPot {
+  id: string
+  name: string
+  balance: number
+  target: number | null
+  color: PotColor
+  /** Decided when it is created and never changed (§23.1). */
+  shared: boolean
+  /** Who created it: the only member that cannot leave (§23.7). */
+  creatorId: string
+  /** Empty in a normal pot; in a shared one the creator is a `member` row from the start. */
+  members: StoredMember[]
+}
+
+/** The seed account (docs/api.md §8.13), also used when nobody is logged in. */
+const DEMO_USER_ID = 'usr-01'
+
+/** Who creates the seed invitation: Huabin, another user, so the feature is reachable (§23.4). */
+const INVITER_USER_ID = 'usr-04'
+
+/** How many pot ids the seed spends: the three of §9.8 and the invitation of §23.4. */
+const SEEDED_POT_COUNT = DEMO_POTS.length + 1
+
+let pots: StoredPot[] = []
 let nextNumber = 0
 let history: StoredPotMovement[] = []
 let nextEntryNumber = 0
@@ -78,20 +125,19 @@ function withProgress(pot: PotJson): PotJsonWithProgress {
   return { ...pot, ...goalProgressOf(pot.balance, pot.target) }
 }
 
-/** The pots of whoever is logged in: the seed ones for the demo user, none for anyone else. */
+/**
+ * The pots and the invitations of whoever is logged in: the seed ones for the demo
+ * user, none for anyone else, and every answer computed as that person sees it.
+ */
 function startPots(): void {
-  pots = hasDemoData(mockCurrentUser())
-    ? DEMO_POTS.map(([name, balance, target, color], index) => ({
-        id: potId(index + 1),
-        name,
-        balance,
-        target,
-        color,
-      }))
-    : []
-  nextNumber = DEMO_POTS.length + 1
+  // The seed is the demo user's, whoever is looking when nobody is logged in: the id it
+  // writes is a constant on purpose, so this runs without asking the users mock.
+  pots = hasDemoData(mockCurrentUser()) ? demoPots() : []
+  // The ids are the backend's own sequence, so the seed pots keep theirs whoever looks.
+  nextNumber = SEEDED_POT_COUNT + 1
   // Each seed pot starts with one «Saldo inicial» entry for its balance, before today (P32).
-  history = pots.map((pot, index) =>
+  const seedPots = pots.slice(0, DEMO_POTS.length)
+  history = seedPots.map((pot, index) =>
     toStoredEntry(index + 1, pot.id, madridDaysAgoAt(new Date(), 30, '10:00'), 'Saldo inicial', pot.balance),
   )
   nextEntryNumber = history.length + 1
@@ -99,25 +145,196 @@ function startPots(): void {
   autoContributions.clear()
 }
 
-/** GET /api/pots — in creation order (P23). Copies, so callers cannot change the state. */
-export function mockPots(): PotsJson {
-  return { items: pots.map((pot) => withProgress(pot)) }
-}
-
-/** `totalSaved` of GET /api/home: the sum of every pot's balance (docs/api.md §4.1). */
-export function mockTotalSaved(): number {
-  return pots.reduce((sum, pot) => sum + pot.balance, 0)
+/** The three pots of the seed, owned by the demo user, plus the invitation of §23.4. */
+function demoPots(): StoredPot[] {
+  const seed = DEMO_POTS.map(([name, balance, target, color], index) => ({
+    id: potId(index + 1),
+    name,
+    balance,
+    target,
+    color,
+    shared: false,
+    creatorId: DEMO_USER_ID,
+    members: [],
+  }))
+  return [...seed, invitedPot()]
 }
 
 /**
- * POST /api/pots — same validations, order and errors as docs/api.md §9.3 (P26):
- * body format → INVALID_POT_NAME → INVALID_TARGET. An error creates nothing and
- * uses no id.
+ * A pot created by another user with the demo user still pending: without it the
+ * invitation card of «Guardioles» could only be reached by creating a pot first.
+ * Why the mock breaks P188's «no shared pot in the seed»: that rule protects the
+ * backend seed, whose ids and `totalSaved` the tests and the examples depend on;
+ * these mocks are frontend-only, and no test of the app expects pot-04 to be free.
  */
-export function mockCreatePot(body: { name?: unknown; target?: unknown; color?: unknown }): PotCreatedJson {
-  const { name, target = null, color = null } = body
+function invitedPot(): StoredPot {
+  const invitedAt = invitationDate()
+  return {
+    id: potId(DEMO_POTS.length + 1),
+    name: 'Viatge a Lisboa',
+    balance: 0,
+    target: 120000,
+    color: 'teal',
+    shared: true,
+    creatorId: INVITER_USER_ID,
+    members: [
+      { userId: INVITER_USER_ID, status: 'member', seq: 0, invitedAt },
+      { userId: DEMO_USER_ID, status: 'pending', seq: 0, invitedAt },
+    ],
+  }
+}
 
-  if (typeof name !== 'string' || !isTargetFormat(target) || !isColorFormat(color)) {
+/** A few days ago, so the invitation never says «today» whatever the clock. */
+function invitationDate(): string {
+  return toContractDate(madridDaysAgoAt(new Date(), 3, '09:30'))
+}
+
+/** The API id of whoever is logged in; nobody logged in is the demo user (docs/api.md §8.13). */
+function mockViewerId(): string {
+  return mockUserIdByEmail(mockCurrentUser()) ?? DEMO_USER_ID
+}
+
+/**
+ * GET /api/pots — in creation order (P23), plus the invitations to answer (P180).
+ * Copies, so callers cannot change the state. Pots where the person is only invited
+ * are not in `items`: the invitation card is all they see (§23.4).
+ */
+export function mockPots(): PotsJson {
+  const viewer = mockViewerId()
+  return {
+    items: potsOf(viewer).map((pot) => withProgress(potAsSeenBy(pot, viewer))),
+    invitations: invitationsOf(viewer),
+  }
+}
+
+/**
+ * `totalSaved` of GET /api/home (docs/api.md §4.1, P184): the balance of a normal pot,
+ * but only `myContribution` of a shared one: the total saved is this person's money,
+ * so another member contributing never changes it.
+ */
+export function mockTotalSaved(): number {
+  const viewer = mockViewerId()
+  return potsOf(viewer).reduce(
+    (sum, pot) => sum + (pot.shared ? contributedBy(pot, viewer) : pot.balance),
+    0,
+  )
+}
+
+/** The pots the person is in: created by them or accepted as a member (§23.4). */
+function potsOf(viewer: string): StoredPot[] {
+  return pots.filter(
+    (pot) =>
+      pot.creatorId === viewer ||
+      pot.members.some((member) => member.userId === viewer && member.status === 'member'),
+  )
+}
+
+/** The invitations still to answer, newest first (§23.4). */
+function invitationsOf(viewer: string): PotInvitationJson[] {
+  return pots
+    .flatMap((pot) => {
+      const row = pot.members.find((member) => member.userId === viewer && member.status === 'pending')
+      if (row === undefined) return []
+      return [
+        {
+          potId: pot.id,
+          name: pot.name,
+          target: pot.target,
+          color: pot.color,
+          from: mockUser(pot.creatorId),
+          date: row.invitedAt,
+        },
+      ]
+    })
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+}
+
+/**
+ * The pot as the person using the session sees it (§23.1): a normal pot keeps the
+ * four default values, a shared one carries their contribution and the rows in the
+ * contract's order (§23.2).
+ */
+function potAsSeenBy(pot: StoredPot, viewer: string): PotJson {
+  return {
+    id: pot.id,
+    name: pot.name,
+    balance: pot.balance,
+    target: pot.target,
+    color: pot.color,
+    shared: pot.shared,
+    isCreator: pot.creatorId === viewer,
+    myContribution: pot.shared ? contributedBy(pot, viewer) : null,
+    members: pot.shared ? membersOf(pot, viewer) : null,
+  }
+}
+
+/**
+ * The rows of «Aportacions» (§23.2): the creator, then the members in the order they
+ * accepted, then the invited ones in the order they were invited. A pending row has
+ * contributed nothing, whatever the history says.
+ */
+function membersOf(pot: StoredPot, viewer: string): PotMemberJson[] {
+  const creator = pot.members.filter((member) => member.userId === pot.creatorId)
+  const accepted = pot.members
+    .filter((member) => member.status === 'member' && member.userId !== pot.creatorId)
+    .sort((a, b) => a.seq - b.seq)
+  const pending = pot.members.filter((member) => member.status === 'pending')
+  return [...creator, ...accepted, ...pending].map((member) => ({
+    user: mockUser(member.userId),
+    status: member.status,
+    contributed: member.status === 'pending' ? 0 : contributedBy(pot, member.userId),
+    isCreator: member.userId === pot.creatorId,
+    isMe: member.userId === viewer,
+  }))
+}
+
+/**
+ * What one member has put into the pot (§23.12): the signed sum of their own entries,
+ * never negative. Computed from the history, so a withdrawal or a leave cannot leave
+ * a stale number behind.
+ */
+function contributedBy(pot: StoredPot, userId: string): number {
+  const total = history
+    .filter((entry) => entry.potId === pot.id && entry.userId === userId)
+    .reduce((sum, { json }) => sum + (json.type === 'expense' ? -json.amount : json.amount), 0)
+  return Math.max(0, total)
+}
+
+/** The pot of the session's person, or POT_NOT_FOUND: another user's pot is the same as none (§9.4). */
+function findPot(potId: string): StoredPot {
+  const pot = pots.find((candidate) => candidate.id === potId)
+  if (pot === undefined) throw mockError('POT_NOT_FOUND', "No s'ha trobat la guardiola.")
+  return pot
+}
+
+/**
+ * POST /api/pots — same validations, order and errors as docs/api.md §9.3 (P26) and
+ * §23.3: body format → INVALID_POT_NAME → INVALID_TARGET → TOO_MANY_MEMBERS →
+ * INVALID_INVITEES. An error creates nothing and uses no id.
+ */
+export function mockCreatePot(body: {
+  name?: unknown
+  target?: unknown
+  color?: unknown
+  shared?: unknown
+  inviteeIds?: unknown
+}): PotCreatedJson {
+  const { name, target = null, color = null, shared = null, inviteeIds = [] } = body
+  const viewer = mockViewerId()
+
+  if (
+    typeof name !== 'string' ||
+    !isTargetFormat(target) ||
+    !isColorFormat(color) ||
+    !isSharedFormat(shared) ||
+    !isInviteeIdsFormat(inviteeIds)
+  ) {
+    throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
+  }
+  // §23.3: absent or null reads as a normal pot, so everything below asks `isShared`.
+  const isShared = shared === true
+  // Invitations only make sense with a shared pot (§23.3): ids with `shared` false are a bad body.
+  if (!isShared && inviteeIds.length > 0) {
     throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
   }
   if (name.trim() === '') {
@@ -126,18 +343,58 @@ export function mockCreatePot(body: { name?: unknown; target?: unknown; color?: 
   if (target !== null && target <= 0) {
     throw mockError('INVALID_TARGET', "L'objectiu ha de ser més gran que 0.")
   }
+  if (isShared && inviteeIds.length > MAX_POT_MEMBERS - 1) {
+    throw mockError('TOO_MANY_MEMBERS', 'Una guardiola compartida pot tenir com a màxim 5 membres.')
+  }
+  if (isShared && !areValidInvitees(inviteeIds, viewer)) {
+    throw mockError('INVALID_INVITEES', 'Revisa els convidats.')
+  }
 
-  const pot: PotJson = {
+  const now = new Date()
+  const pot: StoredPot = {
     id: potId(nextNumber++),
     name: name.trim(),
     balance: 0,
     target,
     color: color ?? DEFAULT_POT_COLOR,
+    shared: isShared,
+    creatorId: viewer,
+    members: isShared ? invitedMembers(viewer, inviteeIds, now) : [],
   }
   const hadPots = pots.length > 0
   pots.push(pot)
   // Since T23.2 the backend answers `{ pot, xp }` (docs/api.md §20.8).
-  return { pot: withProgress(pot), xp: xpForCreatedPot(hadPots, new Date()) }
+  return { pot: withProgress(potAsSeenBy(pot, viewer)), xp: xpForCreatedPot(hadPots, now) }
+}
+
+/** The creator as a member from the start, then each invitee pending, in the order chosen. */
+function invitedMembers(creatorId: string, inviteeIds: string[], at: Date): StoredMember[] {
+  const invitedAt = toContractDate(at)
+  return [
+    { userId: creatorId, status: 'member', seq: 0, invitedAt },
+    ...inviteeIds.map((userId) => ({ userId, status: 'pending' as const, seq: 0, invitedAt })),
+  ]
+}
+
+/**
+ * The invitee list of §23.3: at least one person, no repeats, not the creator and
+ * every id a user the API knows.
+ */
+function areValidInvitees(inviteeIds: string[], viewer: string): boolean {
+  if (inviteeIds.length === 0) return false
+  if (new Set(inviteeIds).size !== inviteeIds.length) return false
+  if (inviteeIds.includes(viewer)) return false
+  return inviteeIds.every(isKnownUser)
+}
+
+/** `mockUser` answers RECIPIENT_NOT_FOUND for an id that is not a user (§13.3). */
+function isKnownUser(userId: string): boolean {
+  try {
+    mockUser(userId)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** A strict JSON integer, or nothing: `"300"` and `300.5` are format errors (P5). */
@@ -147,6 +404,15 @@ function isTargetFormat(value: unknown): value is number | null {
 
 function isColorFormat(value: unknown): value is PotColor | null {
   return value === null || (typeof value === 'string' && isPotColor(value))
+}
+
+/** `shared` is a boolean, absent, or null (§23.3: «Si no s'envia, o val null, és false»). */
+function isSharedFormat(value: unknown): value is boolean | null {
+  return value === null || typeof value === 'boolean'
+}
+
+function isInviteeIdsFormat(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === 'string')
 }
 
 /** GET /api/pots/{potId}/movements — newest first, created later first on equal dates (P31, P4). */
@@ -164,7 +430,8 @@ export function mockPotMovements(potId: string): PotMovementsJson {
  * POST /api/pots/{potId}/contributions — validations in the order of docs/api.md §9.4 (P28):
  * body format → POT_NOT_FOUND → INVALID_AMOUNT → INSUFFICIENT_BALANCE. All or nothing:
  * the four writes (account balance, pot balance, account movement, pot history) only
- * happen once everything is valid.
+ * happen once everything is valid. In a shared pot the entry belongs to whoever
+ * contributes (§23.6), so their `contributed` and `myContribution` follow from it.
  */
 export function mockContribute(potId: string, body: { amount?: unknown }): ContributionJson {
   const { amount } = body
@@ -172,6 +439,7 @@ export function mockContribute(potId: string, body: { amount?: unknown }): Contr
     throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
   }
   const pot = findPot(potId)
+  const viewer = mockViewerId()
   if (amount <= 0) {
     throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
   }
@@ -183,15 +451,17 @@ export function mockContribute(potId: string, body: { amount?: unknown }): Contr
   const { balance, movement } = recordAccountMovement(`Aportació a ${pot.name}`, 'expense', 'savings', amount, now)
   const balanceBefore = pot.balance
   pot.balance += amount
-  history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Aportació', amount))
+  history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Aportació', amount, 'income', viewer))
   const xp = xpForContribution(pot, balanceBefore, pot.balance, now)
   // US-20 (issue #150): the contribution answer carries the pot's fresh progress.
-  return { balance, pot: withProgress(pot), movement, xp }
+  return { balance, pot: withProgress(potAsSeenBy(pot, viewer)), movement, xp }
 }
 
 /**
  * POST /api/pots/{potId}/withdrawals — the inverse of a contribution, with the order of
- * docs/api.md §11.2: body format → POT_NOT_FOUND → INVALID_AMOUNT → INSUFFICIENT_POT_BALANCE.
+ * docs/api.md §11.2: body format → POT_NOT_FOUND → INVALID_AMOUNT → then the limit.
+ * That last step changes in a shared pot (§23.6, P182): nobody can take out more than
+ * their own contribution, so `INSUFFICIENT_POT_BALANCE` cannot happen there.
  * All or nothing, as in §9.4. The account gets «Retirada de <nom>» as income and the pot
  * history «Retirada» as expense.
  */
@@ -201,19 +471,26 @@ export function mockWithdraw(potId: string, body: { amount?: unknown }): Withdra
     throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
   }
   const pot = findPot(potId)
+  const viewer = mockViewerId()
   if (amount <= 0) {
     throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
   }
-  if (amount > pot.balance) {
+  if (pot.shared) {
+    const contributed = contributedBy(pot, viewer)
+    // Taking out exactly the whole contribution is allowed and leaves it at 0 (§23.6).
+    if (amount > contributed) {
+      throw mockError('WITHDRAWAL_OVER_CONTRIBUTION', 'Només pots retirar el que has aportat.', { contributed })
+    }
+  } else if (amount > pot.balance) {
     throw mockError('INSUFFICIENT_POT_BALANCE', 'La guardiola no té prou saldo per aquesta retirada.')
   }
 
   const now = new Date()
   const { balance, movement } = recordAccountMovement(`Retirada de ${pot.name}`, 'income', 'savings', amount, now)
   pot.balance -= amount
-  history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Retirada', amount, 'expense'))
+  history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Retirada', amount, 'expense', viewer))
   const xp = xpForWithdrawal(pot, now)
-  return { balance, pot: { ...pot }, movement, xp }
+  return { balance, pot: withProgress(potAsSeenBy(pot, viewer)), movement, xp }
 }
 
 /**
@@ -222,7 +499,8 @@ export function mockWithdraw(potId: string, body: { amount?: unknown }): Withdra
  * and the caller gets a copy so it cannot change the stored state.
  */
 export function mockGetAutoContribution(potId: string): AutoContributionEnvelopeJson {
-  findPot(potId)
+  // A shared pot never has one (P187).
+  if (findPot(potId).shared) return { autoContribution: null }
   const stored = autoContributions.get(potId)
   return { autoContribution: stored === undefined ? null : { ...stored } }
 }
@@ -241,6 +519,9 @@ export function mockScheduleAutoContribution(
   }
   const { amount, frequency, day } = body
   const pot = findPot(potId)
+  if (pot.shared) {
+    throw mockError('AUTO_CONTRIBUTION_NOT_ALLOWED', 'Una guardiola compartida no pot tenir aportació automàtica.')
+  }
   if (amount <= 0) {
     throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
   }
@@ -308,11 +589,88 @@ function madridCalendarFields(instant: Date): { weekday: number; dayOfMonth: num
   return { weekday, dayOfMonth }
 }
 
-/** A pot that does not exist gets the same answer as one of another user (§9.4). */
-function findPot(potId: string): PotJson {
+/**
+ * POST /api/pots/{potId}/accept (§23.5): the invited person becomes a member, last in
+ * the acceptance order. Without a pending invitation the answer is INVITATION_NOT_FOUND,
+ * the same as for a pot that does not exist.
+ */
+export function mockAcceptInvitation(potId: string): { pot: PotJson } {
+  const viewer = mockViewerId()
+  const pot = potOfInvitation(potId)
+  const row = pendingRowOf(pot, viewer)
+  row.status = 'member'
+  row.seq = nextMemberSeq(pot)
+  return { pot: withProgress(potAsSeenBy(pot, viewer)) }
+}
+
+/**
+ * POST /api/pots/{potId}/reject (§23.5): the invitation and the row go away, so the pot
+ * disappears from the invited person's list. It cannot be undone: there is no way to
+ * invite them again.
+ */
+export function mockRejectInvitation(potId: string): { status: 'ok' } {
+  const viewer = mockViewerId()
+  const pot = potOfInvitation(potId)
+  const row = pendingRowOf(pot, viewer)
+  pot.members = pot.members.filter((member) => member !== row)
+  return { status: 'ok' }
+}
+
+/**
+ * POST /api/pots/{potId}/leave (§23.7): what the person contributed goes back to the
+ * main account. The order is the contract's: not a member (a pending invitee included)
+ * → POT_NOT_FOUND, then the creator → CREATOR_CANNOT_LEAVE. With nothing contributed
+ * there is no movement to answer with.
+ */
+export function mockLeavePot(potId: string): PotLeaveJson {
+  const viewer = mockViewerId()
   const pot = pots.find((candidate) => candidate.id === potId)
-  if (pot === undefined) throw mockError('POT_NOT_FOUND', "No s'ha trobat la guardiola.")
+  const isMember =
+    pot !== undefined &&
+    (pot.creatorId === viewer ||
+      pot.members.some((member) => member.userId === viewer && member.status === 'member'))
+  if (pot === undefined || !isMember) {
+    throw mockError('POT_NOT_FOUND', "No s'ha trobat la guardiola.")
+  }
+  if (pot.creatorId === viewer) {
+    throw mockError('CREATOR_CANNOT_LEAVE', 'Qui ha creat la guardiola no la pot abandonar.')
+  }
+
+  const amount = contributedBy(pot, viewer)
+  let movement: PotLeaveJson['movement'] = null
+  if (amount > 0) {
+    const now = new Date()
+    const result = recordAccountMovement(`Retirada de ${pot.name}`, 'income', 'savings', amount, now)
+    movement = result.movement
+    pot.balance -= amount
+    history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Retirada', amount, 'expense', viewer))
+  }
+  pot.members = pot.members.filter((member) => member.userId !== viewer)
+  // Leaving counts as a withdrawal for XP; with nothing to give back, none is lost (P186).
+  const xp = amount > 0 ? xpForWithdrawal(pot, new Date()) : xpUnchanged()
+  return { balance: mockBalance(), movement, xp }
+}
+
+/**
+ * The pot of an invitation id. A pot that does not exist answers INVITATION_NOT_FOUND
+ * here and not POT_NOT_FOUND: accept and reject give the same body for both (§23.5).
+ */
+function potOfInvitation(potId: string): StoredPot {
+  const pot = pots.find((candidate) => candidate.id === potId)
+  if (pot === undefined) throw mockError('INVITATION_NOT_FOUND', 'Aquesta invitació ja no existeix.')
   return pot
+}
+
+/** The row of a pending invitation in that pot, or INVITATION_NOT_FOUND (§23.5). */
+function pendingRowOf(pot: StoredPot, viewer: string): StoredMember {
+  const row = pot.members.find((member) => member.userId === viewer && member.status === 'pending')
+  if (row === undefined) throw mockError('INVITATION_NOT_FOUND', 'Aquesta invitació ja no existeix.')
+  return row
+}
+
+/** The last place in the acceptance order of a shared pot (§23.2). */
+function nextMemberSeq(pot: StoredPot): number {
+  return pot.members.reduce((max, member) => Math.max(max, member.seq), 0) + 1
 }
 
 /** `type` is seen from the pot: money in is income, a withdrawal is expense (§9.5, §11.3). */
@@ -323,6 +681,8 @@ function toStoredEntry(
   concept: string,
   amount: number,
   type: PotMovementJson['type'] = 'income',
+  /** Who made the entry (§23.12); null only on the «Saldo inicial» of the seed. */
+  userId: string | null = null,
 ): StoredPotMovement {
   const date = toContractDate(at)
   return {
@@ -330,6 +690,7 @@ function toStoredEntry(
     json: { id: `pmov-${String(number).padStart(2, '0')}`, amount, concept, date, type },
     at: Date.parse(date),
     seq: number,
+    userId,
   }
 }
 

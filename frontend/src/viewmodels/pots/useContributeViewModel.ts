@@ -125,7 +125,8 @@ function defaultDependencies(potId: string): ContributeDependencies {
   const router = useRouter()
   return {
     getHome,
-    getPots,
+    // The screens of a pot only need the list: the invitations are for «Guardioles» (§23.4).
+    getPots: () => getPots().then((page) => page.items),
     contribute,
     // Replace: going back from the pot must not reopen a contribution that was already sent.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),
