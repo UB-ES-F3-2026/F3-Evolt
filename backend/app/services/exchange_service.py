@@ -18,8 +18,9 @@ El tipus de canvi i la comissió surten de `app.models.currency` (D2): aquí no 
 ha cap xifra.
 
 Client premium (US-29, §21.7): fins a 5.000 € al mes no paga comissió, i el canvi
-que passa el límit la paga només de la part que el passa. Cada canvi desa el seu
-import en euros (`PremiumUsageRepository`), i el límit suma els del mes de Madrid.
+que passa el límit la paga només de la part que el passa. Cada canvi **del client
+premium** desa el seu import en euros (`PremiumUsageRepository`), i el límit suma
+els del mes de Madrid.
 El resum de la pantalla (`GET /api/exchanges/quote`, §21.8) fa els passos 2 a 5 i
 el mateix càlcul, sense escriure res.
 """
@@ -142,10 +143,12 @@ def exchange(
         )
         _set_balance(user_id, origin, new_origin_balance, accounts, subaccounts, undo)
         _set_balance(user_id, destination, new_destination_balance, accounts, subaccounts, undo)
-        # L'import en euros, per al límit del mes (§21.7): es desa sempre, també per a
-        # l'estàndard, com el límit diari compta tots els enviaments.
-        used = usage.add(user_id=user_id, eur_amount=euro_amount(amount, from_currency), date=date)
-        undo.append(lambda: usage.remove(used))
+        # L'import en euros, per al límit del mes (§21.7): només el client premium en
+        # té, i el límit només suma els seus. L'estàndard no en pot treure cap profit
+        # (la seva comissió no depèn del mes), així que no se li desa cap fila.
+        if premium is not None:
+            used = usage.add(user_id=user_id, eur_amount=euro_amount(amount, from_currency), date=date)
+            undo.append(lambda: usage.remove(used))
     except Exception:
         for undo_write in reversed(undo):
             undo_write()

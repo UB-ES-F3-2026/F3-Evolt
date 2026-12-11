@@ -118,10 +118,10 @@ def commission(amount: int, code: str) -> int:
 def euro_amount(amount: int, code: str) -> int:
     """L'import en euros d'una operació que surt de `code`, per al límit premium (§21.7).
 
-    `amount` si l'origen és l'EUR; si no, `arrodonir(amount × rateBps[origen] / 10000)`.
+    És `to_euro_cents` amb el nom del domini: l'euro té `rate_bps` 10.000, així que
+    `amount` si l'origen és l'EUR i, si no, `arrodonir(amount × rateBps[origen] / 10000)`.
+    Una sola conversió, o el límit i el saldo podrien comptar euros diferents.
     """
-    if code == MAIN_CURRENCY:
-        return amount
     return to_euro_cents(amount, code)
 
 
@@ -148,11 +148,11 @@ class PremiumQuote:
 def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
     """La comissió del client premium que ja ha gastat `used_this_month` del límit (§21.7, P157).
 
-    Amb `E` l'import en euros i `R` el que queda sense comissió:
+    Amb `E` l'import en euros i `R` el que queda sense comissió, la decisió té dos casos:
     - `E ≤ R`: `0`.
-    - `R = 0`: la comissió normal.
     - Si no, l'1,5 % de la part que passa el límit amb el mínim de l'origen. La part és
-      `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` si no.
+      `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` si no. Quan `R` ja
+      és 0, la part és `E` i la base, `amount`: surt la comissió normal, sense cap cas a part.
 
     Exemple de la US-29: ha canviat 4.900 € i ara en canvia 300 € → `R = 10000`, la part
     que passa és `20000` i la comissió, `300`.
@@ -162,11 +162,9 @@ def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
     over = max(eur - remaining, 0)
     if over == 0:
         fee = 0
-    elif remaining == 0:
-        fee = commission(amount, code)
     else:
         base = over if code == MAIN_CURRENCY else round_half_up(amount * over, eur)
-        fee = max(round_half_up(base * COMMISSION_BPS, BASIS_POINTS), minimum_commission(code))
+        fee = commission(base, code)
     return PremiumQuote(
         commission=fee,
         monthly_limit=PREMIUM_MONTHLY_LIMIT,

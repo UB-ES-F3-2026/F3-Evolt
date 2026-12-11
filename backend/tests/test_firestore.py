@@ -26,6 +26,7 @@ if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
 
 from fastapi.testclient import TestClient  # noqa: E402
 from google.cloud import firestore  # noqa: E402
+from google.cloud.firestore_v1.base_query import FieldFilter  # noqa: E402
 
 from app.data.firestore_seed import is_seeded, write_seed  # noqa: E402
 from app.data.seed import (  # noqa: E402
@@ -697,6 +698,36 @@ def test_premium_usage_ids_and_monthly_sum(db) -> None:
     assert PremiumUsageRepository(build_seed(now=NOW)).total_since(PREMIUM_USER_ID, november) == 0
 
 
+def test_the_monthly_sum_queries_only_the_rows_of_the_month(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Q4/S2: la suma ha de demanar a Firestore només el mes de l'usuari. Sense el rang
+    # de data, cada canvi i cada resum llegirien tots els seus documents, mes a mes.
+    usage = FirestorePremiumUsageRepository(db)
+    november = datetime(2026, 11, 1, 0, 0, 0, tzinfo=MADRID_TZ)
+    filters: list[FieldFilter] = []
+
+    class RecordingQuery:
+        """The real query, recording each `where` so the test can read the filters."""
+
+        def __init__(self, target: firestore.Query) -> None:
+            self._target = target
+
+        def where(self, *args: object, **kwargs: object) -> "RecordingQuery":
+            filters.append(kwargs["filter"])  # type: ignore[arg-type]
+            return RecordingQuery(self._target.where(*args, **kwargs))
+
+        def get(self, *args: object, **kwargs: object):
+            return self._target.get(*args, **kwargs)
+
+    usage._usage = RecordingQuery(usage._usage)  # noqa: SLF001
+
+    usage.total_since(PREMIUM_USER_ID, november)
+
+    assert [(f.field_path, f.op_string, f.value) for f in filters] == [
+        ("user_id", "==", PREMIUM_USER_ID),
+        ("date", ">=", november),
+    ]
+
+
 def test_documents_from_before_the_premium_are_read_with_the_defaults(db) -> None:
     # §21.4 i §21.7: un usuari sense `plan` és estàndard, i un moviment o una entrada de
     # subcompte sense `commission` no en té.
@@ -725,6 +756,21 @@ def test_a_premium_exchange_counts_in_the_same_transaction(app_client) -> None:
     assert second.json()["premium"] == {"monthlyLimit": 500000, "remainingThisMonth": 0, "overLimit": 20000}
     assert [m["commission"] for m in movements] == [300, 0]
     assert [e["commission"] for e in history] == [None, None]
+
+
+def test_a_standard_exchange_writes_no_premium_usage_row(app_client) -> None:
+    # Q4: el límit mensual només es desa per al client premium, així que l'estàndard
+    # no deixa cap document a la col·lecció.
+    headers = _login(app_client)
+    assert app_client.post("/api/subaccounts", json={"currency": "USD"}, headers=headers).status_code == 201
+
+    response = app_client.post(
+        "/api/exchanges", json={"fromCurrency": "EUR", "toCurrency": "USD", "amount": 10000}, headers=headers
+    )
+    firestore_client = app_client.app.state.firestore
+
+    assert response.json()["premium"] is None
+    assert list(firestore_client.collection("premium_usage").list_documents()) == []
 
 
 # --- Aportació automàtica (T21.2, §19.11) ----------------------------------------------

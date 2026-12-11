@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  commissionLabel,
   commissionSrcMinor,
   convertMinor,
   estimateMinor,
   exchangePreview,
-  formatCommissionLabel,
   fromApiExchangeQuote,
   fromApiPremium,
   isCommissionFree,
@@ -197,10 +197,18 @@ describe('isCurrencyCode (US-27)', () => {
   })
 })
 
-describe('formatCommissionLabel (US-27)', () => {
-  it('says «Sense comissió» only when the commission is 0', () => {
-    expect(formatCommissionLabel(0, 'EUR')).toBe('Sense comissió')
-    expect(formatCommissionLabel(150, 'EUR')).toMatch(/^Comissió: 1,50\s€$/)
+describe('commissionLabel (US-27, US-29)', () => {
+  const premium = { monthlyLimit: 500000, remainingThisMonth: 10000, overLimit: 0 }
+
+  it('PMP-01: says «Sense comissió» for the premium client within the limit', () => {
+    expect(commissionLabel(0, premium, 'EUR')).toBe('Sense comissió')
+  })
+
+  it('PMP-04: prices any other commission, standard client included', () => {
+    expect(commissionLabel(150, null, 'EUR')).toMatch(/^Comissió: 1,50\s€$/)
+    expect(commissionLabel(300, { ...premium, remainingThisMonth: 0, overLimit: 20000 }, 'EUR')).toMatch(
+      /^Comissió: 3,00\s€$/,
+    )
   })
 })
 

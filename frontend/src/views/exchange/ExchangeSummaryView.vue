@@ -17,6 +17,8 @@ const {
   isCommissionFree,
   premiumNote,
   chargedCommissionText,
+  isChargedCommissionFree,
+  chargedPremiumNote,
   chargeNote,
   exactLine,
   insufficient,
@@ -39,7 +41,12 @@ onMounted(start)
     <section v-if="confirmed" class="card success" role="status">
       <CircleCheck class="success-icon" :size="40" />
       <p class="success-text">Canvi fet</p>
-      <p class="charged-commission">{{ chargedCommissionText }}</p>
+      <p class="charged-commission commission" :class="{ free: isChargedCommissionFree }">
+        {{ chargedCommissionText }}
+      </p>
+      <p v-if="chargedPremiumNote" class="premium-note charged-premium-note">
+        {{ chargedPremiumNote }}
+      </p>
       <p class="returning">Tornant a Inici…</p>
       <ul class="balances">
         <li v-for="row in newBalanceRows" :key="row.label" class="balance-row">
@@ -137,7 +144,7 @@ onMounted(start)
 }
 
 .commission.free {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .premium-note {
@@ -211,8 +218,11 @@ onMounted(start)
 
 .charged-commission {
   margin: 0;
-  color: var(--color-muted);
   font-size: 0.875rem;
+}
+
+.charged-premium-note {
+  text-align: center;
 }
 
 .returning {

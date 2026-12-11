@@ -292,9 +292,10 @@ python -m pytest
 Install the new dependency first (`pip install -r requirements.txt`) and keep the
 emulator running in another terminal.
 
-**Real project:** the queries only filter by one field, so no composite index is
-needed (`firestore.indexes.json` is empty on purpose). The service-account key goes
-in `GOOGLE_APPLICATION_CREDENTIALS`, outside the repo.
+**Real project:** the queries only filter by one field, except the premium monthly
+sum, which needs the composite index declared in `firestore.indexes.json`
+(`premium_usage`: `user_id` + `date`). The service-account key goes in
+`GOOGLE_APPLICATION_CREDENTIALS`, outside the repo.
 
 ### Deploy (TR06.1)
 

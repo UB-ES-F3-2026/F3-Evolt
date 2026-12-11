@@ -9,7 +9,7 @@ import {
 } from '@/models/currency'
 import { EXCHANGE_INSUFFICIENT_BALANCE_MESSAGE, toUserMessage } from '@/models/errorMessages'
 import {
-  formatCommissionLabel,
+  commissionLabel,
   isCommissionFree,
   premiumNoteText,
   rateLabelCount,
@@ -91,9 +91,7 @@ export function useExchangeSummaryViewModel(
 
   const commissionText = computed(() => {
     if (draft === null || quote.value === null) return ''
-    // Only the premium client's free exchange reads «Sense comissió» (US-29, PMP-04).
-    if (isCommissionFree(quote.value.commission, quote.value.premium)) return 'Sense comissió'
-    return formatCommissionLabel(quote.value.commission, draft.srcCurrency)
+    return commissionLabel(quote.value.commission, quote.value.premium, draft.srcCurrency)
   })
 
   const isCommissionFreeNow = computed(
@@ -129,9 +127,19 @@ export function useExchangeSummaryViewModel(
   const chargedCommissionText = computed(() => {
     if (draft === null || newBalances.value === null) return ''
     const { commission, premium } = newBalances.value
-    if (isCommissionFree(commission, premium)) return 'Sense comissió'
-    return formatCommissionLabel(commission, draft.srcCurrency)
+    return commissionLabel(commission, premium, draft.srcCurrency)
   })
+
+  /**
+   * Whether the charged commission was free, so the «Canvi fet» card paints it with
+   * the same classes as the summary row instead of a grey line (US-29, criterion 8).
+   */
+  const isChargedCommissionFree = computed(
+    () => newBalances.value !== null && isCommissionFree(newBalances.value.commission, newBalances.value.premium),
+  )
+
+  /** The premium note of the charged commission, under it on the «Canvi fet» card. */
+  const chargedPremiumNote = computed(() => premiumNoteText(newBalances.value?.premium ?? null))
 
   /** Both balances after the exchange, ready to print (US-27 «Canvi fet» mockup). */
   const newBalanceRows = computed(() => {
@@ -219,6 +227,8 @@ export function useExchangeSummaryViewModel(
     isCommissionFree: isCommissionFreeNow,
     premiumNote,
     chargedCommissionText,
+    isChargedCommissionFree,
+    chargedPremiumNote,
     chargeNote,
     exactLine,
     insufficient,
