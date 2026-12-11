@@ -22,6 +22,7 @@ async function mountView(): Promise<VueWrapper> {
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
+      { path: '/profile/edit', name: 'edit-profile', component: { template: '<div />' } },
       { path: '/profile/password', name: 'change-password', component: { template: '<div />' } },
       { path: '/profile/history', name: 'xp-history', component: { template: '<div />' } },
     ],
@@ -73,12 +74,31 @@ describe('ProfileView', () => {
     expect(link.attributes('href')).toBe('/profile/history')
   })
 
+  it('US-36, criterion 1 and EPP-01: «Editar el perfil ›» sits above «Historial d\'XP» and opens its screen', async () => {
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+    const wrapper = await mountView()
+
+    const rows = wrapper.findAll('.card a.row-link')
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', "Historial d'XP"])
+    expect(wrapper.find('a.edit-row').attributes('href')).toBe('/profile/edit')
+  })
+
+  it('US-36, criterion 3 and EPP-04: «Perfil actualitzat.» shows at the bottom when «Editar el perfil» brings it', async () => {
+    window.history.replaceState({ notice: 'Perfil actualitzat.' }, '')
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+
+    const wrapper = await mountView()
+
+    expect(wrapper.find('.notice').text()).toBe('Perfil actualitzat.')
+    expect(wrapper.find('.notice').attributes('role')).toBe('status')
+  })
+
   it('US-37, criterion 1 and CCP-01: «Canviar la contrasenya ›» sits above «Historial d\'XP» and opens its screen', async () => {
     vi.mocked(getXpStatus).mockResolvedValue(status)
     const wrapper = await mountView()
 
     const rows = wrapper.findAll('.card a.row-link')
-    expect(rows.map((row) => flat(row))).toEqual(['Canviar la contrasenya', "Historial d'XP"])
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', "Historial d'XP"])
     expect(wrapper.find('a.password-row').attributes('href')).toBe('/profile/password')
   })
 
@@ -92,7 +112,7 @@ describe('ProfileView', () => {
     expect(wrapper.find('.notice').attributes('role')).toBe('status')
   })
 
-  it('US-37: without a notice from the navigation nothing shows at the bottom', async () => {
+  it('US-36 and US-37: without a notice from the navigation nothing shows at the bottom', async () => {
     vi.mocked(getXpStatus).mockResolvedValue(status)
 
     const wrapper = await mountView()

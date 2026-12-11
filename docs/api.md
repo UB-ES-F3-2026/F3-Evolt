@@ -29,6 +29,7 @@ Contracte compartit entre el backend (FastAPI) i el frontend per a les històrie
 19. [Aportació automàtica (US-21 i US-41)](#19-aportació-automàtica-us-21-i-us-41)
 20. [XP, nivells i historial (US-23 i US-24)](#20-xp-nivells-i-historial-us-23-i-us-24)
 21. [Pagaments en divisa i client premium (US-28, US-42 i US-29)](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29)
+22. [Perfil, contrasenya i notificacions (US-36, US-37 i US-38)](#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38)
 
 ---
 
@@ -216,6 +217,13 @@ Exemple:
 | `GET /api/transfers/quote` | `200` | US-28 i US-42 · [21.2](#212-get-apitransfersquote) |
 | `POST /api/transfers` amb `currency` | `201` | US-28 i US-42 · [21.3](#213-post-apitransfers-amb-divisa) |
 | `GET /api/exchanges/quote` | `200` | US-29 · [21.8](#218-get-apiexchangesquote) |
+| `GET /api/profile` | `200` | US-36 · [22.1](#221-objecte-profile-i-get-apiprofile) |
+| `POST /api/profile` | `200` | US-36 · [22.2](#222-post-apiprofile) |
+| `POST /api/profile/identifier/code` | `200` | US-36 · [22.3](#223-post-apiprofileidentifiercode) |
+| `POST /api/profile/identifier` | `200` | US-36 · [22.4](#224-post-apiprofileidentifier) |
+| `POST /api/profile/password` | `200` | US-37 · [22.5](#225-post-apiprofilepassword) |
+| `GET /api/profile/notifications` | `200` | US-38 · [22.6](#get-apiprofilenotifications) |
+| `POST /api/profile/notifications` | `200` | US-38 · [22.6](#post-apiprofilenotifications) |
 
 A partir de la T03.1, `GET /api/home`, `GET /api/movements` i `POST /api/topups` són **rutes protegides**: necessiten una sessió ([apartat 8.2](#82-sessió)).
 
@@ -692,6 +700,18 @@ Codis dels pagaments en divisa (Sprint 3, [apartat 21](#21-pagaments-en-divisa-i
 
 `VALIDATION_ERROR`, `SUBACCOUNT_NOT_FOUND`, `INVALID_AMOUNT`, `INSUFFICIENT_BALANCE` i `TRANSFER_LIMIT_EXCEEDED` també surten als pagaments en divisa.
 
+Codis del perfil (Sprint 3, [apartat 22](#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38)). (P175)
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `INVALID_NAME` | 422 | El nom visible és buit o només té espais ([22.2](#222-post-apiprofile)) | — |
+| `SAME_IDENTIFIER` | 422 | L'email o el telèfon nou és el que ja té l'usuari ([22.3](#223-post-apiprofileidentifiercode)) | — |
+| `WRONG_CURRENT_PASSWORD` | 422 | La contrasenya actual no és correcta ([22.5](#225-post-apiprofilepassword)) | — |
+| `SAME_PASSWORD` | 422 | La contrasenya nova és igual que l'actual ([22.5](#225-post-apiprofilepassword)) | — |
+| `TOO_MANY_PASSWORD_ATTEMPTS` | 401 | 5è error seguit de la contrasenya actual; la sessió s'ha tancat ([22.5](#errors-seguits-de-la-contrasenya-actual)) | — |
+
+`ALREADY_REGISTERED`, `INVALID_CODE`, `CODE_EXPIRED` i `TOO_MANY_ATTEMPTS` també surten al canvi d'email o telèfon, i `WEAK_PASSWORD`, al canvi de contrasenya.
+
 ### Exemples
 
 `INVALID_AMOUNT`:
@@ -1002,6 +1022,26 @@ Propostes dels pagaments en divisa i el client premium (T28.1, US-28, US-42 i US
 | P159 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | Seed: usuari 9 «Client premium» (`premium@evolt.test`, `@premium`) amb 10.000,00 €; els usuaris 1 a 8 són estàndard. `User` guanya `plan`. |
 | P160 | [21.8](#218-get-apiexchangesquote) | `GET /api/exchanges/quote` dona el resum del canvi amb la comissió del premium; `POST /api/exchanges` aplica el que toca sense error i la resposta guanya `premium`. |
 | P161 | [21.9](#219-errors) | Codis nous `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, amb `details.currency`) i `QUOTE_CHANGED` (`409`, amb `details.quote`). |
+
+Propostes del perfil, la contrasenya i les notificacions (T36.1, US-36, US-37 i US-38, PR #382). Comencen a la P162, després de les del pagament en divisa (P147–P161, PR #381), segons el repartiment de numeració de l'equip del 28/11:
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P162 | [22.1](#221-objecte-profile-i-get-apiprofile) | `GET /api/profile` → `Profile` `{ id, name, username, identifier, identifierType }`, les dades de l'usuari de la sessió per a «Editar el perfil». |
+| P163 | [22.2](#222-post-apiprofile) | `POST /api/profile` amb `{ name }` (sense espais als extrems): buit → `INVALID_NAME`; més de 40 caràcters → `VALIDATION_ERROR`. Respon el `Profile`. |
+| P164 | [22.2](#222-post-apiprofile) | El nom nou surt a tot el que es llegeix des d'ara (cerca, destinatari, moviments i avisos nous); els moviments i missatges ja creats es queden amb el nom que tenien. |
+| P165 | [22.3](#223-post-apiprofileidentifiercode) | `POST /api/profile/identifier/code` amb `{ identifier }` envia un `verification_code` a la dada nova (regles de la US-02); tornar-la a cridar és «Envia'm un codi nou». Un sol canvi pendent per usuari. |
+| P166 | [22.3](#223-post-apiprofileidentifiercode) | La dada nova no pot ser el meu `identifier` (`SAME_IDENTIFIER`) ni l'`identifier` o el telèfon d'un altre usuari (`ALREADY_REGISTERED`). |
+| P167 | [22.4](#224-post-apiprofileidentifier) | `POST /api/profile/identifier` amb `{ identifier, code }`, amb l'ordre i els codis de 8.6; respon el `Profile`. |
+| P168 | [22.4](#224-post-apiprofileidentifier) | En verificar-la, la dada antiga ja no serveix per entrar, cap sessió es tanca i, si la nova és un telèfon, també passa a ser el `phone` de la cerca. |
+| P169 | [22.5](#225-post-apiprofilepassword) | `POST /api/profile/password` amb `{ currentPassword, newPassword }` → `{ status: "ok" }`. Ordre: format → `WEAK_PASSWORD` → `WRONG_CURRENT_PASSWORD` → `SAME_PASSWORD`. |
+| P170 | [22.5](#225-post-apiprofilepassword) | Canviar-la manté aquesta sessió, tanca les altres i deixa el missatge `password_changed` a la bústia amb el text de la US-37. |
+| P171 | [22.5](#errors-seguits-de-la-contrasenya-actual) | Comptador d'errors de la contrasenya actual separat del login; el 5è seguit tanca aquesta sessió i respon `401 TOO_MANY_PASSWORD_ATTEMPTS`. |
+| P172 | [22.6](#226-preferències-de-notificacions) | `NotificationPreferences` `{ payments, requests, savings, budgets }`, totes `true` per defecte; Seguretat no hi és. `GET /api/profile/notifications` les dona. |
+| P173 | [22.6](#post-apiprofilenotifications) | `POST /api/profile/notifications` amb una o més claus booleanes desa només aquestes i respon l'objecte sencer. |
+| P174 | [22.7](#227-quins-avisos-filtra-cada-preferència) | Cada `type` de la bústia té una preferència (taula de 22.7); amb la preferència desactivada el missatge no es desa. El filtre és a `services/notifications.py`. |
+| P175 | [22.8](#228-errors) | Codis nous `INVALID_NAME`, `SAME_IDENTIFIER`, `WRONG_CURRENT_PASSWORD`, `SAME_PASSWORD` (`422`) i `TOO_MANY_PASSWORD_ATTEMPTS` (`401`). |
+| P176 | [22.10](#2210-model-intern) | `User` guanya `failed_password_changes` i `notification_preferences`; model `IdentifierChangeCode` i col·lecció `identifier_change_codes`; canviar l'identificador i la contrasenya són transaccions. |
 
 ---
 
@@ -5500,3 +5540,345 @@ Textos de les pantalles, en vermell:
 | Error del servidor o de xarxa | Els de la US-28 i la US-42, criteri 10 i 8 (ja existeixen) |
 
 - `INSUFFICIENT_SUBACCOUNT_BALANCE` és un codi nou i no `INSUFFICIENT_BALANCE`, perquè la US-28 en demana un text diferent i el text únic de la P85 continua valent per a tota la resta. **[PROPOSTA — pendent de validar]** (P161)
+
+---
+
+## 22. Perfil, contrasenya i notificacions (US-36, US-37 i US-38)
+
+Editar el nom visible i canviar l'email o el telèfon amb un codi (US-36), canviar la contrasenya amb l'actual (US-37) i triar quins avisos arriben a la bústia (US-38). Tasca: T36.1 (issue #347). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-36.md`, `US-37.md` i `US-38.md`); les proves d'acceptació, a [`docs/proves-perfil.md`](proves-perfil.md).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T36.2 (backend, #348) | [22.1](#221-objecte-profile-i-get-apiprofile), [22.2](#222-post-apiprofile), [22.3](#223-post-apiprofileidentifiercode) i [22.4](#224-post-apiprofileidentifier) |
+| T37.1 (backend, #351) | [22.5](#225-post-apiprofilepassword) |
+| T38.1 (backend, #354) | [22.6](#226-preferències-de-notificacions) i [22.7](#227-quins-avisos-filtra-cada-preferència) |
+| T36.3, T37.2 i T38.2 (frontend, #349, #352 i #355) | «Editar el perfil», «Canviar la contrasenya» i «Notificacions», que criden aquestes rutes |
+
+Totes les rutes són **protegides** ([8.2](#82-sessió)): sense sessió, `401 UNAUTHENTICATED`. Com a la resta de l'API, només fan servir `GET` i `POST`, perquè el CORS i l'`apiClient` no n'admeten d'altres ([12.5](#125-post-apisubaccountssubaccountiddelete)).
+
+Els exemples són de l'usuari 1 del seed (`usr-01`, «Usuari demo», `demo@evolt.test`, contrasenya `Evolt2026`, [13.9](#139-model-intern)).
+
+### 22.1 Objecte `Profile` i `GET /api/profile`
+
+Les dades que mostren «Editar el perfil» i l'avatar d'inicials (US-36, criteri 1). Fins ara cap ruta donava les dades de l'usuari de la sessió. (P162)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `id` | string | El mateix `usr-01` de l'`UserSummary` ([13.1](#131-objecte-usersummary)). |
+| `name` | string \| `null` | Nom visible. `null` si no en té (els que es registren a la US-01): llavors l'avatar fa servir les inicials de l'`@usuari` (US-36, casos especials). |
+| `username` | string | L'`@usuari`, sense l'`@`. No es pot editar. |
+| `identifier` | string | L'email o el telèfon amb què s'entra, normalitzat ([8.3](#83-identificador-email-o-telèfon)). |
+| `identifierType` | `"email"` \| `"phone"` | Diu a la pantalla si ha d'escriure «Email actualitzat.» o «Telèfon actualitzat.» (US-36, criteri 6). |
+
+**Resposta `200`:** el `Profile`.
+
+```http
+GET /api/profile HTTP/1.1
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "id": "usr-01",
+  "name": "Usuari demo",
+  "username": "demo",
+  "identifier": "demo@evolt.test",
+  "identifierType": "email"
+}
+```
+
+- Mai hi surten la contrasenya, el hash ni cap codi.
+- `GET /api/profile` no canvia res. Només pot respondre `401` i `500 INTERNAL_ERROR`.
+
+### 22.2 `POST /api/profile`
+
+Desa el nom visible («Desar», US-36, criteris 2 i 3). (P163)
+
+**Cos de la petició:** `{ name }`
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `name` | string | El nom nou. Es treuen els espais del principi i del final abans de validar-lo i de desar-lo. |
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format: falta `name`, no és un string o, sense els espais dels extrems, passa de **40 caràcters** → `422 VALIDATION_ERROR`. La pantalla no deixa escriure més de 40 caràcters a «Nom visible» (`maxlength`) i no mostra cap missatge (decisió del PO a la PR #382).
+2. Buit o només espais → `422 INVALID_NAME`, «El nom no pot estar buit.».
+
+**Resposta `200`:** el `Profile` amb el nom nou. Desar el mateix nom que ja hi havia respon `200` i no canvia res (la pantalla ja desactiva «Desar», criteri 2).
+
+```http
+POST /api/profile HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "  Huabin Fu "
+}
+```
+
+```json
+{
+  "id": "usr-01",
+  "name": "Huabin Fu",
+  "username": "demo",
+  "identifier": "demo@evolt.test",
+  "identifierType": "email"
+}
+```
+
+**On surt el nom nou** (US-36, criteri 3). (P164)
+
+- Des d'ara, a tot el que es llegeix en el moment: el `Profile`, l'`UserSummary` de la cerca i del destinatari ([13.1](#131-objecte-usersummary)), els moviments i les sol·licituds noves i els avisos nous de la bústia. A l'exemple, la cerca de la US-13 dels altres usuaris troba «Huabin Fu» i l'avatar passa de «UD» a «HF».
+- Els moviments i els missatges **que ja existien** es queden amb el nom que tenien, perquè el backend desa el nom de l'altra persona quan crea el moviment (`counterparty`, [13.4](#134-post-apitransfers)) i un moviment no canvia després de fet, com en un extracte bancari. El criteri 3 vol dir tot el que es llegeix en el moment (Inici, la cerca de la US-13) i el que es crea a partir d'ara (decisió del PO a la PR #382).
+- Canviar el nom no tanca cap sessió.
+
+### 22.3 `POST /api/profile/identifier/code`
+
+Demana el codi per canviar l'email o el telèfon («Enviar codi» i «Envia'm un codi nou», US-36, criteris 4 i 5). (P165)
+
+**Cos de la petició:** `{ identifier }`, la dada nova (email o telèfon, [8.3](#83-identificador-email-o-telèfon)).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format: falta el camp o l'`identifier` no és vàlid → `422 VALIDATION_ERROR`.
+2. Un cop normalitzat, és el meu `identifier` → `422 SAME_IDENTIFIER`, «Aquest ja és el teu email o telèfon.».
+3. És l'`identifier` d'un altre compte, pendent o actiu, o el telèfon (`phone`) d'un altre usuari ([13.9](#139-model-intern)) → `409 ALREADY_REGISTERED`, «Aquest email o telèfon ja té un compte.». Amb el telèfon, perquè dos usuaris no puguin tenir el mateix telèfon a la cerca de la US-13. (P166)
+
+**Resposta `200`:** `{ identifier }`, la dada nova normalitzada, que «Verifica'l» mostra.
+
+**Efectes:**
+
+- Es genera un codi de 6 xifres per a aquesta dada nova i es deixa a la bústia simulada **a la dada nova**, mai a l'antiga: un missatge `verification_code`, amb el mateix text i el mateix `code` de [8.12](#812-get-apidevoutbox), pel canal de la dada nova (`email` o `sms`).
+- Les regles són les de la US-02 ([8.1](#81-límits-de-temps-i-dintents)): caduca als 10 minuts i el 5è codi incorrecte el bloqueja.
+- Cada usuari té com a màxim **un canvi pendent**. Tornar a cridar la ruta («Envia'm un codi nou», o una altra dada) substitueix el codi anterior: l'anterior deixa de servir, el comptador d'intents torna a zero i els 10 minuts tornen a començar.
+- Encara no canvia res del compte: fins que no es verifica el codi, s'entra amb la dada antiga (criteri 7).
+
+```http
+POST /api/profile/identifier/code HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "identifier": "Usuari.Demo@Evolt.test"
+}
+```
+
+```json
+{
+  "identifier": "usuari.demo@evolt.test"
+}
+```
+
+### 22.4 `POST /api/profile/identifier`
+
+Comprova el codi i canvia l'email o el telèfon («Verifica'l», US-36, criteris 5 a 7). (P167)
+
+**Cos de la petició:** `{ identifier, code }`, la mateixa dada nova de [22.3](#223-post-apiprofileidentifiercode) i el codi de 6 xifres (string, com a [8.6](#86-post-apiauthverify)).
+
+**Ordre de les validacions.** S'aturen al primer error. És el mateix ordre que [8.6](#86-post-apiauthverify):
+
+1. Format: falta un camp, l'`identifier` no és vàlid o `code` no són exactament 6 xifres → `422 VALIDATION_ERROR`. No compta com a intent.
+2. No hi ha cap canvi pendent de l'usuari cap a aquest `identifier` (normalitzat) → `422 INVALID_CODE`. No compta com a intent.
+3. El codi ja ha rebut 5 codis incorrectes → `429 TOO_MANY_ATTEMPTS`, encara que ara sigui correcte.
+4. El codi ha caducat → `422 CODE_EXPIRED`. No compta com a intent.
+5. El codi no és correcte → suma un intent. Si és el 5è → `429 TOO_MANY_ATTEMPTS`; si no → `422 INVALID_CODE`.
+6. Mentrestant, un altre compte s'ha quedat aquesta dada → `409 ALREADY_REGISTERED`. El codi deixa de servir.
+
+`INVALID_CODE` i `CODE_EXPIRED` porten el text de la US-02, «El codi no és correcte o ha caducat.», i `TOO_MANY_ATTEMPTS`, «Has fet massa intents. Demana un codi nou.» ([8.14](#814-textos-dels-errors-daccés)).
+
+**Resposta `200`:** el `Profile` amb la dada nova. Amb `identifierType` la pantalla escriu «Email actualitzat.» o «Telèfon actualitzat.».
+
+```json
+{
+  "id": "usr-01",
+  "name": "Usuari demo",
+  "username": "demo",
+  "identifier": "usuari.demo@evolt.test",
+  "identifierType": "email"
+}
+```
+
+**Efectes** (criteri 6 i casos especials). (P168)
+
+- `identifier` i `identifier_type` canvien, i el codi deixa de servir. Des d'ara s'entra amb la dada nova; amb l'antiga, el login respon `401 INVALID_CREDENTIALS` com amb qualsevol dada que no existeix ([8.8](#88-post-apiauthlogin)).
+- **Cap sessió es tanca**, tampoc la dels altres dispositius.
+- Si la dada nova és un telèfon, també passa a ser el `phone` de l'usuari (el de la cerca de la US-13). Si és un email, el `phone` no canvia.
+- La contrasenya, el comptador d'errors de login i el bloqueig no canvien.
+- Amb 5 codis incorrectes, la dada antiga continua funcionant (criteri 7): només cal demanar un codi nou.
+
+### 22.5 `POST /api/profile/password`
+
+Canvia la contrasenya amb l'actual («Canviar la contrasenya», US-37). (P169)
+
+**Cos de la petició:** `{ currentPassword, newPassword }`
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `currentPassword` | string | La contrasenya actual. |
+| `newPassword` | string | La nova ([8.4](#84-política-de-contrasenya)). |
+
+«Repeteix la contrasenya nova» només existeix a la pantalla: el frontend comprova que coincideixen («Les contrasenyes no coincideixen», sense punt final) i **no** l'envia, com al registre ([8.5](#85-post-apiauthregister)).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format: falta un camp, un tipus no és correcte o alguna de les dues passa de 72 bytes → `422 VALIDATION_ERROR`. No compta com a intent.
+2. La nova no compleix la política → `422 WEAK_PASSWORD`, «La contrasenya ha de tenir 8 caràcters, una majúscula i un número.». No compta com a intent: la mateixa comprovació també es fa a la pantalla (US-37, casos especials).
+3. L'actual no és correcta → suma un error ([més avall](#errors-seguits-de-la-contrasenya-actual)) i respon `422 WRONG_CURRENT_PASSWORD`, «La contrasenya actual no és correcta.». La pantalla buida la casella «Contrasenya actual» (criteri 4).
+4. La nova és igual que l'actual → `422 SAME_PASSWORD`, «La contrasenya nova ha de ser diferent de l'actual.». L'actual era correcta, així que el comptador d'errors torna a zero.
+
+La comprovació de «igual que l'actual» va després de l'actual perquè només té sentit si l'actual és correcta.
+
+**Resposta `200`:** `{ status }`, amb `status` sempre `"ok"`.
+
+**Efectes** (criteris 6 i 7). (P170)
+
+- La contrasenya canvia (es desa el hash nou amb bcrypt) i el comptador d'errors de la contrasenya actual torna a zero.
+- **Aquesta sessió continua oberta i es tanquen totes les altres** de l'usuari. És la diferència amb la recuperació de la US-04 ([8.11](#811-post-apiauthreset-password)), que les tanca totes.
+- Es deixa a la bústia simulada un missatge `password_changed` a l'`identifier` de l'usuari, amb el text del criteri 7: «La contrasenya d'Evolt s'ha canviat. Si no has estat tu, recupera-la amb «He oblidat la contrasenya».». Sense `code` ni `link`.
+- El comptador d'errors de login i el bloqueig del login ([8.8](#88-post-apiauthlogin)) no canvien.
+
+```http
+POST /api/profile/password HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "currentPassword": "Evolt2026",
+  "newPassword": "Platja2026"
+}
+```
+
+```json
+{
+  "status": "ok"
+}
+```
+
+#### Errors seguits de la contrasenya actual
+
+US-37, criteri 5 i casos especials. (P171)
+
+- Cada `WRONG_CURRENT_PASSWORD` suma 1 a un comptador de l'usuari, **diferent** del dels errors de login: equivocar-se aquí no bloqueja el login, i al revés.
+- El comptador torna a zero quan l'actual és correcta (també amb `SAME_PASSWORD`) i quan la contrasenya canvia per qualsevol via (aquí o amb l'enllaç de la US-04).
+- El **5è error seguit** tanca la sessió d'aquest token, posa el comptador a zero i respon `401 TOO_MANY_PASSWORD_ATTEMPTS`, «La sessió s'ha tancat per massa intents.». La pantalla torna a «Inicia sessió», com amb qualsevol `401`. Les altres sessions i la contrasenya no canvien, i no es bloqueja el compte.
+- A «Inicia sessió» surt aquest text, «La sessió s'ha tancat per massa intents.», com ja surt «La sessió s'ha tancat per inactivitat.» amb `SESSION_EXPIRED` (decisió del PO a la PR #382).
+
+### 22.6 Preferències de notificacions
+
+Un interruptor per tipus d'avís, desat al servidor (US-38, criteris 1 a 8). (P172)
+
+**Objecte `NotificationPreferences`:**
+
+| Camp | Tipus | Interruptor de la US-38 |
+|---|---|---|
+| `payments` | boolean | «Pagaments» |
+| `requests` | boolean | «Sol·licituds» |
+| `savings` | boolean | «Estalvi» |
+| `budgets` | boolean | «Pressupostos» |
+
+- «Seguretat» no hi és: sempre està activada i no té interruptor (criteri 3).
+- Un usuari nou, i tots els del seed, els tenen **tots a `true`** (criteri 4).
+- Les quatre claus hi són sempre.
+
+#### `GET /api/profile/notifications`
+
+**Resposta `200`:** les `NotificationPreferences`. No canvia res.
+
+```json
+{
+  "payments": true,
+  "requests": true,
+  "savings": true,
+  "budgets": true
+}
+```
+
+#### `POST /api/profile/notifications`
+
+Desa un o més interruptors (criteri 5: cada toc es desa sol, sense botó «Desar»). (P173)
+
+**Cos de la petició:** un objecte amb **una o més** de les quatre claus, cadascuna amb un boolean. Les que no hi són no canvien.
+
+- Cos buit (`{}`), una clau que no és cap de les quatre (també `security`) o un valor que no és boolean → `422 VALIDATION_ERROR`, i no canvia res.
+- **Resposta `200`:** les `NotificationPreferences` senceres, ja desades.
+- La pantalla mostra «Preferències desades.» en rebre el `200`; amb qualsevol error, l'interruptor torna on era i surt «No s'han pogut desar les preferències. Torna-ho a provar.» (criteri 8).
+- Les preferències són de l'usuari, no de la sessió: no canvien en tancar la sessió ni des d'un altre dispositiu (criteri 7).
+
+```http
+POST /api/profile/notifications HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "requests": false
+}
+```
+
+```json
+{
+  "payments": true,
+  "requests": false,
+  "savings": true,
+  "budgets": true
+}
+```
+
+### 22.7 Quins avisos filtra cada preferència
+
+Cada missatge de la bústia simulada ([8.12](#812-get-apidevoutbox)) és d'un tipus de la US-38. Si el tipus està desactivat per a qui l'ha de rebre, el missatge **no es desa** a la bústia; els que ja hi eren es queden (criteri 6). (P174)
+
+| Preferència | `type` dels missatges | On es defineixen |
+|---|---|---|
+| `payments` | `transfer_sent`, `transfer_received`, `incoming_transfer` | [13.7](#137-avisos-a-la-bústia-simulada); `incoming_transfer`, a la US-12 (apartat 16, a la seva branca) |
+| `requests` | `money_request`, `money_request_rejected` | [14.6](#146-avís-a-la-bústia-simulada); `money_request_rejected`, a la US-40 (apartat 15) |
+| `savings` | `auto_contribution_failed`, `auto_contribution_paused` i les invitacions a guardioles compartides | US-21 (apartat 19, PR #379); les invitacions encara no tenen contracte |
+| `budgets` | `budget_warning`, `budget_exceeded` | US-35 (apartat 18, PR #377) |
+| Seguretat (sempre) | `verification_code`, `account_locked`, `password_reset`, `password_changed` | [8.12](#812-get-apidevoutbox) i [22.5](#225-post-apiprofilepassword) |
+
+- **Desactivar un tipus només canvia la bústia** (casos especials): la sol·licitud surt igual a «Sol·licituds rebudes» de la US-16, el moviment es fa igual, i els avisos +XP de la US-23, que són dins de l'app, no en depenen. Exemple de la US-38: amb `requests: false`, si l'Izan em demana 12,00 €, la sol·licitud existeix però no arriba «Izan et demana 12,00 €: …».
+- El codi de canvi d'email o telèfon de [22.3](#223-post-apiprofileidentifiercode) és un `verification_code`: sempre arriba.
+- El backend ho decideix **en un sol lloc**, `services/notifications.py`, que ja és l'únic que escriu a la bústia: cada tipus té la seva preferència i, abans de desar un missatge, es mira la de qui el rep.
+- Un tipus de missatge nou ha de dir a quina preferència va, al seu apartat i en aquesta taula. Sense preferència, és de seguretat.
+
+### 22.8 Errors
+
+Codis nous (P175):
+
+| `code` | HTTP | Quan | `message` |
+|---|---|---|---|
+| `INVALID_NAME` | 422 | El nom visible és buit o només té espais ([22.2](#222-post-apiprofile)) | «El nom no pot estar buit.» |
+| `SAME_IDENTIFIER` | 422 | La dada nova és el meu email o telèfon ([22.3](#223-post-apiprofileidentifiercode)) | «Aquest ja és el teu email o telèfon.» |
+| `WRONG_CURRENT_PASSWORD` | 422 | La contrasenya actual no és correcta ([22.5](#225-post-apiprofilepassword)) | «La contrasenya actual no és correcta.» |
+| `SAME_PASSWORD` | 422 | La contrasenya nova és igual que l'actual | «La contrasenya nova ha de ser diferent de l'actual.» |
+| `TOO_MANY_PASSWORD_ATTEMPTS` | 401 | 5è error seguit de la contrasenya actual: la sessió s'ha tancat ([22.5](#errors-seguits-de-la-contrasenya-actual)) | «La sessió s'ha tancat per massa intents.» |
+
+Cap porta `details`. També surten, amb el significat i el text de sempre: `VALIDATION_ERROR`, `ALREADY_REGISTERED`, `INVALID_CODE`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS` i `WEAK_PASSWORD` ([8.14](#814-textos-dels-errors-daccés)), `UNAUTHENTICATED` i `SESSION_EXPIRED` sense sessió, i `500 INTERNAL_ERROR`. Els errors de servidor i de xarxa surten sota el botó amb els textos de sempre (US-36 i US-37, criteri 9).
+
+```json
+{
+  "code": "WRONG_CURRENT_PASSWORD",
+  "message": "La contrasenya actual no és correcta."
+}
+```
+
+### 22.9 Fora de l'abast
+
+- Foto, adreça, nom legal i data de naixement: l'app no els desa (decisió del PO, 26/11). L'avatar sempre són les inicials.
+- Editar l'`@usuari` ([13.9](#139-model-intern)).
+- Un límit de reenviaments del codi de canvi d'email o telèfon: com a la US-02, no n'hi ha.
+
+### 22.10 Model intern
+
+Aquest apartat és per al backend. El frontend no en depèn. (P176)
+
+| Model | Camps nous | Notes |
+|---|---|---|
+| `User` | `failed_password_changes` (int, `0`), `notification_preferences` (les quatre claus de [22.6](#226-preferències-de-notificacions), totes `True`) | Un usuari nou els rep amb aquests valors en registrar-se. |
+| `IdentifierChangeCode` | `user_id`, `new_identifier`, `new_identifier_type`, `code`, `created_at`, `failed_attempts` | Com a màxim un per usuari ([22.3](#223-post-apiprofileidentifiercode)). El codi es genera amb `secrets`, com el de [8.13](#813-model-intern-de-laccés). |
+
+- Cada repositori nou o ampliat té la versió en memòria i la de Firestore, amb els mateixos mètodes.
+- **Amb Firestore:** col·lecció `identifier_change_codes`, un document per usuari. Els camps nous de `User` van al document de `users`.
+- **Canviar l'identificador** és una **transacció** (en memòria, el mateix pany): es comprova que la dada nova continua lliure, s'esborra el document antic de `user_identifiers`, es crea el nou, es canvia l'usuari i s'esborra el codi. Així dos usuaris no es poden quedar la mateixa dada encara que verifiquin alhora.
+- **Canviar la contrasenya** també és una transacció: el hash nou, el comptador a zero, tancar les altres sessions i el missatge de la bústia.
+- `POST /api/dev/reset` torna tot al seed: preferències totes a `true`, comptadors a zero i cap canvi d'identificador pendent.
