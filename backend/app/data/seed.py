@@ -238,6 +238,8 @@ class SeedData:
     budgets: dict[tuple[int, str], dict[str, int | None]] = field(default_factory=dict)
     # Avisos de pressupost ja enviats, per (user_id, mes, categoria) (§18.8).
     budget_notices: dict[tuple[int, str, str], frozenset[str]] = field(default_factory=dict)
+    # Mesos acabats que ja s'han mirat per a l'XP del mes complert, per (user_id, mes) (§18.9).
+    budget_xp_months: set[tuple[int, str]] = field(default_factory=set)
     # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
     # té cap.
     auto_contributions: list[AutoContribution] = field(default_factory=list)

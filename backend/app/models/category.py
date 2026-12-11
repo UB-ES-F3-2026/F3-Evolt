@@ -37,6 +37,16 @@ CATEGORY_NAMES: dict[str, str] = {
     CATEGORY_OTHER: "Altres",
 }
 
+# El nom amb «de» o «d'», per als avisos de pressupost (columna «Als avisos» de §18.1).
+CATEGORY_NAMES_WITH_OF: dict[str, str] = {
+    CATEGORY_FOOD: "de Menjar",
+    CATEGORY_TRANSPORT: "de Transport",
+    CATEGORY_SHOPPING: "de Compres",
+    CATEGORY_HOME: "de Casa",
+    CATEGORY_LEISURE: "d'Oci",
+    CATEGORY_OTHER: "d'Altres",
+}
+
 # Paraules clau de la US-33 (criteri 2). `other` no en té.
 CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     CATEGORY_FOOD: ("restaurant", "sopar", "dinar", "esmorzar", "menú", "cafeteria", "cafè", "fruiteria"),

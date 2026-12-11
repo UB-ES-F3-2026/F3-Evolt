@@ -83,3 +83,11 @@ class XpRepository:
                 entry.notified = notified
                 return
         raise KeyError(entry_id)
+
+    def set_level_up(self, entry_id: str, level_up: bool) -> None:
+        """Marca una entrada `budget_month` que, en donar-la, va fer pujar de nivell (T35.1, §20.13)."""
+        for entry in self._seed.xp_entries:
+            if entry.id == entry_id:
+                entry.level_up = level_up
+                return
+        raise KeyError(entry_id)

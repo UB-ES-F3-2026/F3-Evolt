@@ -14,7 +14,7 @@ de desar un missatge, `_deliver` comprova si qui el rep té activat el seu tipus
 from datetime import datetime
 
 from app.models import (
-    CATEGORY_NAMES,
+    CATEGORY_NAMES_WITH_OF,
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     IDENTIFIER_EMAIL,
@@ -266,12 +266,6 @@ def send_incoming_transfer(
     return _deliver(recipient, message, outbox)
 
 
-def _of_category(category: str) -> str:
-    """«de Menjar», «d'Oci» (§18.1). La llista és tancada: només «Oci» i «Altres» comencen per vocal."""
-    name = CATEGORY_NAMES[category]
-    return f"d'{name}" if name[0] in "AEIOU" else f"de {name}"
-
-
 def send_budget_notice(
     user: User, type: str, category: str, spent: int, amount: int, now: datetime, outbox: OutboxRepository
 ) -> OutboxMessage | None:
@@ -284,7 +278,7 @@ def send_budget_notice(
     pressupost. Torna el missatge perquè l'operació el pugui treure si després falla, o None
     si qui el rep té «Pressupostos» desactivat (US-38, §22.7).
     """
-    of_category = _of_category(category)
+    of_category = CATEGORY_NAMES_WITH_OF[category]
     if type == MESSAGE_BUDGET_EXCEEDED:
         text = f"Has superat el pressupost {of_category}: "
     elif type == MESSAGE_BUDGET_WARNING:

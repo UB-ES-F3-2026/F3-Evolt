@@ -20,6 +20,8 @@ FIRST_POT_CONCEPT = "Primera guardiola"
 CONTRIBUTION_CONCEPT = "Aportació a {name}"
 AUTOMATIC_CONTRIBUTION_CONCEPT = "Aportació automàtica a {name}"
 GOAL_ACHIEVED_CONCEPT = "Objectiu assolit · {name}"
+# `<mes>` en minúscula: «Pressupostos complerts a novembre» (§18.9).
+BUDGET_MONTH_CONCEPT = "Pressupostos complerts a {month}"
 WITHDRAWAL_CONCEPT = "Retirada de {name}"
 
 
