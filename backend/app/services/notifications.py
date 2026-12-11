@@ -7,6 +7,9 @@ sol·licituds (T15.2, §14.6, i T40.1, §15.6), el de les transferències d'un
 altre banc (T12.2, §16.4), els de les guardioles compartides (T32.2, §23.9),
 els de l'aportació automàtica (T21.2, §19.8) i l'avís de contrasenya canviada
 (T37.1, §22.5).
+
+També és l'únic lloc que mira les preferències de la US-38 (T38.1, §22.7): abans
+de desar un missatge, `_deliver` comprova si qui el rep té activat el seu tipus.
 """
 
 from datetime import datetime
@@ -28,6 +31,9 @@ from app.models import (
     MESSAGE_TRANSFER_RECEIVED,
     MESSAGE_TRANSFER_SENT,
     MESSAGE_VERIFICATION_CODE,
+    PREFERENCE_PAYMENTS,
+    PREFERENCE_REQUESTS,
+    PREFERENCE_SAVINGS,
     OutboxMessage,
     User,
 )
@@ -36,6 +42,21 @@ from app.repositories import OutboxRepository
 from app.services.errors import VALIDATION_ERROR, ApiError
 from app.services.identifier import InvalidIdentifier, normalize_identifier
 from app.services.money_text import format_amount, format_euros
+
+# Preferència de la US-38 que filtra cada tipus de missatge (§22.7). Un tipus que no hi
+# és és de Seguretat i arriba sempre: `verification_code`, `account_locked` i
+# `password_reset`. Un tipus nou s'afegeix aquí amb la seva preferència.
+PREFERENCE_OF_TYPE = {
+    MESSAGE_TRANSFER_SENT: PREFERENCE_PAYMENTS,
+    MESSAGE_TRANSFER_RECEIVED: PREFERENCE_PAYMENTS,
+    MESSAGE_INCOMING_TRANSFER: PREFERENCE_PAYMENTS,
+    MESSAGE_MONEY_REQUEST: PREFERENCE_REQUESTS,
+    MESSAGE_MONEY_REQUEST_REJECTED: PREFERENCE_REQUESTS,
+    MESSAGE_AUTO_CONTRIBUTION_FAILED: PREFERENCE_SAVINGS,
+    MESSAGE_AUTO_CONTRIBUTION_PAUSED: PREFERENCE_SAVINGS,
+    MESSAGE_POT_INVITATION: PREFERENCE_SAVINGS,
+    MESSAGE_POT_INVITATION_REJECTED: PREFERENCE_SAVINGS,
+}
 
 
 def _channel(user: User) -> str:
@@ -48,6 +69,24 @@ def _visible_name(user: User) -> str:
     return user.name or f"@{user.visible_username}"
 
 
+def wants(user: User, message_type: str) -> bool:
+    """Si `user` vol rebre aquest tipus de missatge. Els de Seguretat, sempre (US-38, criteri 3)."""
+    preference = PREFERENCE_OF_TYPE.get(message_type)
+    return preference is None or user.notification_preferences[preference]
+
+
+def _deliver(user: User, message: OutboxMessage, outbox: OutboxRepository) -> OutboxMessage | None:
+    """Desa el missatge si `user` en té el tipus activat i el torna; si no, no desa res i torna None.
+
+    Desactivar un tipus només canvia la bústia: l'operació que el crida es fa igual
+    (US-38, casos especials), i els missatges que ja hi eren es queden (criteri 6).
+    """
+    if not wants(user, message.type):
+        return None
+    outbox.add(message)
+    return message
+
+
 def send_verification_code(user: User, code: str, now: datetime, outbox: OutboxRepository) -> None:
     send_code_to(user.identifier, user.identifier_type, code, now, outbox)
 
@@ -55,7 +94,8 @@ def send_verification_code(user: User, code: str, now: datetime, outbox: OutboxR
 def send_code_to(identifier: str, identifier_type: str, code: str, now: datetime, outbox: OutboxRepository) -> None:
     """El codi de 6 xifres a una dada concreta: la del registre o, en canviar-la, la nova (T36.2, §22.3).
 
-    El mateix text i el mateix tipus de missatge en tots dos casos (§8.12).
+    El mateix text i el mateix tipus de missatge en tots dos casos (§8.12). És de seguretat:
+    sempre arriba, sense mirar les preferències (US-38, §22.7).
     """
     outbox.add(
         OutboxMessage(
@@ -71,7 +111,8 @@ def send_code_to(identifier: str, identifier_type: str, code: str, now: datetime
 
 def send_account_locked(user: User, now: datetime, outbox: OutboxRepository) -> None:
     """Avís de bloqueig després de 5 errors de login seguits (US-03, T03.2)."""
-    outbox.add(
+    _deliver(
+        user,
         OutboxMessage(
             to=user.identifier,
             channel=_channel(user),
@@ -81,13 +122,15 @@ def send_account_locked(user: User, now: datetime, outbox: OutboxRepository) -> 
                 "fallits. Si no has estat tu, canvia la contrasenya."
             ),
             date=now,
-        )
+        ),
+        outbox,
     )
 
 
 def send_password_reset(user: User, link: str, now: datetime, outbox: OutboxRepository) -> None:
     """Enllaç «He oblidat la contrasenya» (US-04, T04.1). Caduca en 30 minuts."""
-    outbox.add(
+    _deliver(
+        user,
         OutboxMessage(
             to=user.identifier,
             channel=_channel(user),
@@ -95,7 +138,8 @@ def send_password_reset(user: User, link: str, now: datetime, outbox: OutboxRepo
             text=f"Per canviar la contrasenya d'Evolt, obre aquest enllaç. Caduca en 30 minuts: {link}",
             date=now,
             link=link,
-        )
+        ),
+        outbox,
     )
 
 
@@ -128,12 +172,13 @@ def send_transfer_sent(
     now: datetime,
     outbox: OutboxRepository,
     currency: str = MAIN_CURRENCY,
-) -> OutboxMessage:
+) -> OutboxMessage | None:
     """Avís a qui envia: «Has enviat 20,00 € a Usuari nou.»
 
     En un pagament en divisa, l'import va en la seva divisa: «Has enviat 20,00 $ a Izan.» (§21.6).
 
-    Torna el missatge perquè l'enviament el pugui treure si després falla l'avís a qui rep.
+    Torna el missatge perquè l'enviament el pugui treure si després falla l'avís a qui rep,
+    o None si qui envia té «Pagaments» desactivat i no s'ha desat (T38.1).
     """
     message = OutboxMessage(
         to=sender.identifier,
@@ -142,8 +187,7 @@ def send_transfer_sent(
         text=f"Has enviat {_money(amount, currency)} a {recipient_name}.",
         date=now,
     )
-    outbox.add(message)
-    return message
+    return _deliver(sender, message, outbox)
 
 
 def send_transfer_received(
@@ -163,23 +207,26 @@ def send_transfer_received(
     """
     text = f"{sender_name} t'ha enviat {_money(amount, currency)}"
     text += f": {concept}." if concept else "."
-    outbox.add(
+    _deliver(
+        recipient,
         OutboxMessage(
             to=recipient.identifier,
             channel=_channel(recipient),
             type=MESSAGE_TRANSFER_RECEIVED,
             text=text,
             date=now,
-        )
+        ),
+        outbox,
     )
 
 
 def send_money_request(
     requester: User, recipient: User, amount: int, concept: str, now: datetime, outbox: OutboxRepository
-) -> OutboxMessage:
+) -> OutboxMessage | None:
     """Avís a qui ha de pagar una sol·licitud (US-15, T15.2, docs/api.md §14.6).
 
-    Retorna el missatge perquè una despesa dividida el pugui treure si falla (§17.2).
+    Retorna el missatge perquè una despesa dividida el pugui treure si falla (§17.2), o None
+    si qui rep té «Sol·licituds» desactivat i no s'ha desat (T38.1).
     """
     requester_name = _visible_name(requester)
     message = OutboxMessage(
@@ -189,28 +236,32 @@ def send_money_request(
         text=f"{requester_name} et demana {format_euros(amount)}: {concept}.",
         date=now,
     )
-    outbox.add(message)
-    return message
+    return _deliver(recipient, message, outbox)
 
 
 def send_money_request_rejected(rejecter: User, requester: User, now: datetime, outbox: OutboxRepository) -> None:
     """Avís a qui va fer la sol·licitud quan l'altre la rebutja (US-40, T40.1, docs/api.md §15.6)."""
     rejecter_name = rejecter.name or f"@{rejecter.visible_username}"
-    outbox.add(
+    _deliver(
+        requester,
         OutboxMessage(
             to=requester.identifier,
             channel=_channel(requester),
             type=MESSAGE_MONEY_REQUEST_REJECTED,
             text=f"{rejecter_name} ha rebutjat la teva sol·licitud.",
             date=now,
-        )
+        ),
+        outbox,
     )
 
 
 def send_incoming_transfer(
     recipient: User, payer: str, amount: int, now: datetime, outbox: OutboxRepository
-) -> OutboxMessage:
-    """Avís a qui rep una transferència d'un altre banc (US-12, T12.2, docs/api.md §16.4)."""
+) -> OutboxMessage | None:
+    """Avís a qui rep una transferència d'un altre banc (US-12, T12.2, docs/api.md §16.4).
+
+    None si qui rep té «Pagaments» desactivat i no s'ha desat (T38.1).
+    """
     message = OutboxMessage(
         to=recipient.identifier,
         channel=_channel(recipient),
@@ -218,16 +269,16 @@ def send_incoming_transfer(
         text=f"Has rebut {format_euros(amount)} de {payer}.",
         date=now,
     )
-    outbox.add(message)
-    return message
+    return _deliver(recipient, message, outbox)
 
 
 def send_pot_invitation(
     creator: User, invitee: User, pot_name: str, now: datetime, outbox: OutboxRepository
-) -> OutboxMessage:
+) -> OutboxMessage | None:
     """Avís a cada convidat en crear una compartida (US-32, criteri 2, §23.9).
 
-    Torna el missatge perquè la creació el pugui treure si després falla.
+    Torna el missatge desat, o None si no en vol (US-38), perquè la creació el pugui
+    treure si després falla.
     """
     message = OutboxMessage(
         to=invitee.identifier,
@@ -236,13 +287,12 @@ def send_pot_invitation(
         text=f"{_visible_name(creator)} et convida a la guardiola «{pot_name}».",
         date=now,
     )
-    outbox.add(message)
-    return message
+    return _deliver(invitee, message, outbox)
 
 
 def send_pot_invitation_rejected(
     creator: User, invitee: User, pot_name: str, now: datetime, outbox: OutboxRepository
-) -> OutboxMessage:
+) -> OutboxMessage | None:
     """Avís a qui ha creat la guardiola quan un convidat rebutja (US-32, criteri 3, §23.9)."""
     message = OutboxMessage(
         to=creator.identifier,
@@ -251,8 +301,7 @@ def send_pot_invitation_rejected(
         text=f"{_visible_name(invitee)} no s'ha afegit a «{pot_name}».",
         date=now,
     )
-    outbox.add(message)
-    return message
+    return _deliver(creator, message, outbox)
 
 
 def send_auto_contribution_failed(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:
@@ -260,27 +309,31 @@ def send_auto_contribution_failed(user: User, pot_name: str, now: datetime, outb
 
     El text és el de la història, paraula per paraula. La `date` és el moment de la petició.
     """
-    outbox.add(
+    _deliver(
+        user,
         OutboxMessage(
             to=user.identifier,
             channel=_channel(user),
             type=MESSAGE_AUTO_CONTRIBUTION_FAILED,
             text=f"No s'ha pogut fer l'aportació automàtica a {pot_name}: saldo insuficient",
             date=now,
-        )
+        ),
+        outbox,
     )
 
 
 def send_auto_contribution_paused(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:
     """L'aportació automàtica s'ha pausat perquè la guardiola ha arribat a l'objectiu (criteri 8)."""
-    outbox.add(
+    _deliver(
+        user,
         OutboxMessage(
             to=user.identifier,
             channel=_channel(user),
             type=MESSAGE_AUTO_CONTRIBUTION_PAUSED,
             text=f"{pot_name} ha arribat a l'objectiu: s'ha pausat l'aportació automàtica",
             date=now,
-        )
+        ),
+        outbox,
     )
 
 

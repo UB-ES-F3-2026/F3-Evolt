@@ -288,7 +288,8 @@ def create_pot(
                     members.append(_add_member(pots, undo, pot.id, invitee.id, MEMBER_PENDING, date))
                 for invitee in invitees:
                     message = send_pot_invitation(creator, invitee, pot.name, date, outbox)
-                    undo.append(lambda message=message: outbox.remove(message))
+                    if message is not None:  # None: l'invitat té «Estalvi» desactivat (US-38)
+                        undo.append(lambda message=message: outbox.remove(message))
             xp = apply(xp_plan, date, users, pots, xp_entries, undo, pot_id=pot.id)
         except Exception:
             _undo_all(undo)

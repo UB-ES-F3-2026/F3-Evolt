@@ -372,6 +372,7 @@ Els usuaris 3 a 8 entren amb la contrasenya del seed, com l'usuari 1.
 | **GC-35** | GC-01 fet | `POST /api/pots/pot-04/auto-contribution` com a usuari 1, i `GET` a la mateixa ruta | `422 AUTO_CONTRIBUTION_NOT_ALLOWED`; el `GET` respon `{ "autoContribution": null }`. |
 | **GC-36** | Test de Firestore (`tests/test_firestore.py`) | Llegir una entrada de `pot_movements` sense `user_id` i una guardiola sense `shared` | L'entrada és de qui va crear la guardiola, i la guardiola té `shared: false`. |
 | **GC-37** | Escenari Lisboa. Izan recarrega `1000`, hi aporta `1000` (+10) i retira `16000`, tot el que ha aportat (−10 de l'última aportació) | `leave` com a Izan | `200` `{ balance: 16000, movement: null, xp: { changes: [], total: 10, level: 1, levelUp: false } }`: amb `myContribution` a `0` no se li resta res més, tampoc l'aportació del pas 4 (P186, decisió del PO del 5/12). |
+| **GC-38** | L'usuari 1 i Martí desactiven «Estalvi» (`POST /api/profile/notifications` amb `{ "savings": false }`) | GC-01, i després `POST /api/pots/pot-04/reject` com a Martí | Ni `pot_invitation` a la bústia de Martí ni `pot_invitation_rejected` a la de l'usuari 1. La invitació hi és fins que la rebutja, i el rebuig es fa igual (US-38, [`api.md` 22.7](api.md#227-quins-avisos-filtra-cada-preferència)). |
 
 ### Pantalla (T32.3)
 
@@ -458,4 +459,4 @@ Proves que no surten d'un criteri, sinó del contracte: P-12 i P-13 (format del 
 
 De la US-21 i la US-41, surten del contracte: AU-09 i AU-10 (guardioles inexistents o d'altres usuaris), AU-24 (dues peticions alhora), AU-25 (tot o res), AU-26 (peticions d'un altre usuari), AU-29 (reinici de dades), GA-15 i GA-16 (sense aportació o guardioles d'altres).
 
-Proves de la US-32 que no surten d'un criteri, sinó del contracte: GC-09 i GC-25 (convidats pendents, P181), GC-14 (guardioles normals, P177), GC-31 (reinici de dades), GC-35 (aportació automàtica, P187), GC-36 (documents de Firestore d'abans) i GC-37 (abandonar sense res aportat, P186).
+Proves de la US-32 que no surten d'un criteri, sinó del contracte: GC-09 i GC-25 (convidats pendents, P181), GC-14 (guardioles normals, P177), GC-31 (reinici de dades), GC-35 (aportació automàtica, P187), GC-36 (documents de Firestore d'abans), GC-37 (abandonar sense res aportat, P186) i GC-38 (preferència «Estalvi», US-38).

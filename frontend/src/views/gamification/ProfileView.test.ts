@@ -24,6 +24,7 @@ async function mountView(): Promise<VueWrapper> {
       { path: '/profile', name: 'profile', component: { template: '<div />' } },
       { path: '/profile/edit', name: 'edit-profile', component: { template: '<div />' } },
       { path: '/profile/password', name: 'change-password', component: { template: '<div />' } },
+      { path: '/profile/notifications', name: 'notifications', component: { template: '<div />' } },
       { path: '/profile/history', name: 'xp-history', component: { template: '<div />' } },
     ],
   })
@@ -79,7 +80,7 @@ describe('ProfileView', () => {
     const wrapper = await mountView()
 
     const rows = wrapper.findAll('.card a.row-link')
-    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', "Historial d'XP"])
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', 'Notificacions', "Historial d'XP"])
     expect(wrapper.find('a.edit-row').attributes('href')).toBe('/profile/edit')
   })
 
@@ -98,7 +99,7 @@ describe('ProfileView', () => {
     const wrapper = await mountView()
 
     const rows = wrapper.findAll('.card a.row-link')
-    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', "Historial d'XP"])
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', 'Notificacions', "Historial d'XP"])
     expect(wrapper.find('a.password-row').attributes('href')).toBe('/profile/password')
   })
 
@@ -112,7 +113,16 @@ describe('ProfileView', () => {
     expect(wrapper.find('.notice').attributes('role')).toBe('status')
   })
 
-  it('US-36 and US-37: without a notice from the navigation nothing shows at the bottom', async () => {
+  it("US-38, criterion 1 and NTP-01: «Notificacions ›» sits above «Historial d'XP» and opens its screen", async () => {
+    vi.mocked(getXpStatus).mockResolvedValue(status)
+    const wrapper = await mountView()
+
+    const rows = wrapper.findAll('.card a.row-link')
+    expect(rows.map((row) => flat(row))).toEqual(['Editar el perfil', 'Canviar la contrasenya', 'Notificacions', "Historial d'XP"])
+    expect(wrapper.find('a.notifications-row').attributes('href')).toBe('/profile/notifications')
+  })
+
+  it('US-36, US-37 and US-38: without a notice from the navigation nothing shows at the bottom', async () => {
     vi.mocked(getXpStatus).mockResolvedValue(status)
 
     const wrapper = await mountView()

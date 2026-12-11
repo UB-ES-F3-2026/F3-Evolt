@@ -5866,7 +5866,7 @@ Cada missatge de la bústia simulada ([8.12](#812-get-apidevoutbox)) és d'un ti
 |---|---|---|
 | `payments` | `transfer_sent`, `transfer_received`, `incoming_transfer` | [13.7](#137-avisos-a-la-bústia-simulada); `incoming_transfer`, a la US-12 (apartat 16, a la seva branca) |
 | `requests` | `money_request`, `money_request_rejected` | [14.6](#146-avís-a-la-bústia-simulada); `money_request_rejected`, a la US-40 (apartat 15) |
-| `savings` | `auto_contribution_failed`, `auto_contribution_paused` i les invitacions a guardioles compartides | US-21 (apartat 19, PR #379); les invitacions encara no tenen contracte |
+| `savings` | `auto_contribution_failed`, `auto_contribution_paused`, `pot_invitation`, `pot_invitation_rejected` | US-21 (apartat 19, PR #379); les invitacions, a la US-32 ([23.9](#239-avisos-a-la-bústia-simulada)) |
 | `budgets` | `budget_warning`, `budget_exceeded` | US-35 (apartat 18, PR #377) |
 | Seguretat (sempre) | `verification_code`, `account_locked`, `password_reset`, `password_changed` | [8.12](#812-get-apidevoutbox) i [22.5](#225-post-apiprofilepassword) |
 
@@ -6229,6 +6229,8 @@ Com a [13.7](#137-avisos-a-la-bústia-simulada): van a la bústia simulada ([8.1
 |---|---|---|---|
 | `pot_invitation` | Cada convidat | En crear la guardiola (criteri 2) | «Usuari demo et convida a la guardiola «Viatge a Lisboa».» |
 | `pot_invitation_rejected` | Qui l'ha creada | En rebutjar una invitació (criteri 3) | «Martí no s'ha afegit a «Viatge a Lisboa».» |
+
+Tots dos són de la preferència «Estalvi» de la US-38 ([22.7](#227-quins-avisos-filtra-cada-preferència)): si qui el rep la té desactivada, el missatge no es desa, però la invitació i el rebuig es fan igual.
 
 Acceptar i abandonar no envien cap avís.
 

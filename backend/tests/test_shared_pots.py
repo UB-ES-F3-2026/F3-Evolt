@@ -1,6 +1,6 @@
 """Tests de T32.2: guardioles compartides (docs/api.md §23).
 
-Proves GC-01 a GC-37 de docs/proves-estalvi.md, més les regles de `pot_shares` i el model
+Proves GC-01 a GC-38 de docs/proves-estalvi.md, més les regles de `pot_shares` i el model
 `PotMember`. GC-32 a GC-34 són els XP (US-23, P186); GC-35, l'aportació automàtica (US-21,
 P187); GC-36 és a `test_firestore.py`.
 
@@ -341,6 +341,20 @@ def test_gc07_rejecting_removes_the_invitee_and_tells_the_creator(client: TestCl
     [notice] = _outbox(client, DEMO_IDENTIFIER)
     assert (notice["type"], notice["text"]) == ("pot_invitation_rejected", "Martí no s'ha afegit a «Viatge a Lisboa».")
     assert "usr-08" not in [row[0] for row in _rows(_lisbon_pot(client, DEMO))]
+    assert _pots(client, MARTI)["invitations"] == []
+
+
+def test_gc38_with_savings_off_the_invitation_arrives_without_its_notices(client: TestClient) -> None:
+    # GC-38 (US-38, §22.7): desactivar «Estalvi» només canvia la bústia.
+    for user_id in (DEMO, MARTI):
+        client.post("/api/profile/notifications", json={"savings": False}, headers=_as(user_id))
+
+    assert _create(client, LISBON).status_code == 201
+    assert _outbox(client, "marti@evolt.test") == []
+    assert [row["potId"] for row in _pots(client, MARTI)["invitations"]] == ["pot-04"]
+
+    assert _reject(client, MARTI).status_code == 200
+    assert _outbox(client, DEMO_IDENTIFIER) == []
     assert _pots(client, MARTI)["invitations"] == []
 
 
