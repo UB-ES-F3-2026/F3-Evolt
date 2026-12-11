@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
+import { formatCents } from './money'
 import {
   DEFAULT_POT_COLOR,
+  autoContributionBadge,
+  autoContributionDeleteMessage,
+  autoContributionFrequencyLabel,
   autoContributionSubtitle,
   fromApiAutoContribution,
   fromApiPot,
@@ -191,15 +195,58 @@ describe('autoContributionSubtitle', () => {
     expect(autoContributionSubtitle(ac)).toBe('El dia 8 · propera: 8 de des.')
   })
 
-  it('says nothing while the plan is paused by the person (that state is US-41 T41.2)', () => {
+  it('shows only the day line, without «propera», while the person has paused the plan (US-41, AC-2)', () => {
     const ac = autoContribution({ status: 'paused', pausedReason: 'user', nextDate: null })
 
-    expect(autoContributionSubtitle(ac)).toBe('')
+    const subtitle = autoContributionSubtitle(ac)
+
+    expect(subtitle).toBe('El dia 1')
+    expect(subtitle).not.toContain('propera')
   })
 
   it('says the goal was reached when the goal paused it (US-21 AC8 / AUP-08)', () => {
     const ac = autoContribution({ status: 'paused', pausedReason: 'goal_achieved', nextDate: null })
 
     expect(autoContributionSubtitle(ac)).toBe('Objectiu assolit')
+  })
+})
+
+describe('autoContributionFrequencyLabel', () => {
+  it('names each cadence of the contract once, for the card and the form (Q8)', () => {
+    expect(autoContributionFrequencyLabel('weekly')).toBe('Cada setmana')
+    expect(autoContributionFrequencyLabel('monthly')).toBe('Cada mes')
+  })
+})
+
+describe('autoContributionBadge', () => {
+  it('labels an active plan «Activa» (US-41 AC-1)', () => {
+    expect(autoContributionBadge(autoContribution())).toEqual({ label: 'Activa', state: 'active' })
+  })
+
+  it('labels a plan the person paused «Pausada» (US-41, AC-2)', () => {
+    const ac = autoContribution({ status: 'paused', pausedReason: 'user', nextDate: null })
+
+    expect(autoContributionBadge(ac)).toEqual({ label: 'Pausada', state: 'paused' })
+  })
+
+  it('labels a plan the goal paused «Pausada» too: both pause reasons read the same (US-41, AC-3; §19.1)', () => {
+    const ac = autoContribution({ status: 'paused', pausedReason: 'goal_achieved', nextDate: null })
+
+    expect(autoContributionBadge(ac)).toEqual({ label: 'Pausada', state: 'paused' })
+  })
+
+  it('gives no badge when there is no scheduled plan (US-41)', () => {
+    expect(autoContributionBadge(null)).toBeNull()
+  })
+})
+
+describe('autoContributionDeleteMessage', () => {
+  it('warns the plan stops and the contributions already made stay (US-41, AC-5)', () => {
+    const ac = autoContribution({ amount: 4000 })
+
+    const message = autoContributionDeleteMessage(ac, 'Vacances')
+
+    expect(message).toBe(`Ja no es faran més aportacions de ${formatCents(4000)} a Vacances. Les que ja s'han fet es queden.`)
+    expect(message).toContain('40,00')
   })
 })

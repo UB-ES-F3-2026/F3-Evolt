@@ -7,6 +7,9 @@
  *
  * US-21 (issue #298): a pot can also have one automatic contribution, read and
  * scheduled through §19. Scheduling it moves no money: it is only a plan.
+ *
+ * US-41 (issue #301): that plan can be paused, resumed, edited and deleted (§19.4,
+ * §19.5). None of the four moves money either.
  */
 
 import {
@@ -23,6 +26,7 @@ import {
   type PotMovementJson,
   type PotMovementsJson,
   type PotsJson,
+  type ScheduleAutoContributionRequest,
   type WithdrawalJson,
 } from '@/models/pot'
 import { mockBalance, mockError, recordAccountMovement } from './index'
@@ -236,20 +240,13 @@ export function mockScheduleAutoContribution(
   potId: string,
   body: { amount?: unknown; frequency?: unknown; day?: unknown },
 ): AutoContributionJson {
-  if (!isScheduleFormat(body)) {
-    throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
-  }
-  const { amount, frequency, day } = body
-  const pot = findPot(potId)
-  if (amount <= 0) {
-    throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
-  }
+  const { amount, frequency, day } = validateScheduleRequest(body, potId)
   if (autoContributions.has(potId)) {
     throw mockError('AUTO_CONTRIBUTION_EXISTS', "S'ha produït un error inesperat. Torna-ho a provar més tard.")
   }
 
   const created: AutoContributionJson = {
-    potId: pot.id,
+    potId,
     amount,
     frequency,
     day,
@@ -259,6 +256,81 @@ export function mockScheduleAutoContribution(
   }
   autoContributions.set(potId, created)
   return { ...created }
+}
+
+/**
+ * POST /api/pots/{potId}/auto-contribution/pause — validations in the order of docs/api.md §19.4:
+ * POT_NOT_FOUND → AUTO_CONTRIBUTION_NOT_FOUND. A plan that is already paused is answered as it is,
+ * also when the goal paused it: pausing again changes nothing. The plan itself (amount, frequency,
+ * day) is kept; only its state stops it.
+ */
+export function mockPauseAutoContribution(potId: string): AutoContributionJson {
+  findPot(potId)
+  const stored = findAutoContribution(potId)
+  if (stored.status === 'paused') return { ...stored }
+
+  const paused: AutoContributionJson = { ...stored, status: 'paused', pausedReason: 'user', nextDate: null }
+  autoContributions.set(potId, paused)
+  return { ...paused }
+}
+
+/**
+ * POST /api/pots/{potId}/auto-contribution/resume — same validations as pause (§19.4). A plan that
+ * is already active is answered as it is, not even its next date changes. Days missed while paused
+ * are never replayed (US-41, criteri 2): the next date is the first scheduled day from tomorrow.
+ */
+export function mockResumeAutoContribution(potId: string): AutoContributionJson {
+  findPot(potId)
+  const stored = findAutoContribution(potId)
+  if (stored.status === 'active') return { ...stored }
+
+  // The map holds raw JSON, whose `frequency` is a string; the mock only ever stores a valid one,
+  // so the fallback just narrows the type.
+  const frequency: AutoContributionFrequency = stored.frequency === 'weekly' ? 'weekly' : 'monthly'
+  const resumed: AutoContributionJson = {
+    ...stored,
+    status: 'active',
+    pausedReason: null,
+    nextDate: firstNextDate(frequency, stored.day),
+  }
+  autoContributions.set(potId, resumed)
+  return { ...resumed }
+}
+
+/**
+ * POST /api/pots/{potId}/auto-contribution/edit — steps 1 to 3 of docs/api.md §19.3 and then the
+ * missing plan (§19.5): body format → POT_NOT_FOUND → INVALID_AMOUNT → AUTO_CONTRIBUTION_NOT_FOUND.
+ * An active plan recalculates its next date with the «primer dia» rule even if only the amount
+ * changed; a paused plan stays paused with its reason and no next date: editing never resumes.
+ */
+export function mockEditAutoContribution(
+  potId: string,
+  body: { amount?: unknown; frequency?: unknown; day?: unknown },
+): AutoContributionJson {
+  const { amount, frequency, day } = validateScheduleRequest(body, potId)
+  const stored = findAutoContribution(potId)
+
+  const edited: AutoContributionJson = { ...stored, amount, frequency, day }
+  if (stored.status === 'active') {
+    edited.pausedReason = null
+    edited.nextDate = firstNextDate(frequency, day)
+  } else {
+    edited.nextDate = null
+  }
+  autoContributions.set(potId, edited)
+  return { ...edited }
+}
+
+/**
+ * POST /api/pots/{potId}/auto-contribution/delete — POT_NOT_FOUND → AUTO_CONTRIBUTION_NOT_FOUND,
+ * as pause and resume (§19.5). Only the plan goes: the contributions already made keep their
+ * account movements, pot history entries and balances (US-41). Afterwards the pot can schedule a
+ * new one (§19.3), because the one-per-pot rule no longer finds a plan.
+ */
+export function mockDeleteAutoContribution(potId: string): void {
+  findPot(potId)
+  findAutoContribution(potId)
+  autoContributions.delete(potId)
 }
 
 /**
@@ -277,6 +349,25 @@ function isScheduleFormat(body: {
   if (frequency === 'weekly') return day >= 1 && day <= 7
   if (frequency === 'monthly') return day >= 1 && day <= 28
   return false
+}
+
+/**
+ * Steps 1 to 3 of docs/api.md §19.3, shared by schedule (§19.3) and edit (§19.5):
+ * body format → POT_NOT_FOUND → INVALID_AMOUNT. Returns the validated body;
+ * each caller adds its own extra check right after (§19.3 exists, §19.5 not found).
+ */
+function validateScheduleRequest(
+  body: { amount?: unknown; frequency?: unknown; day?: unknown },
+  potId: string,
+): ScheduleAutoContributionRequest {
+  if (!isScheduleFormat(body)) {
+    throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
+  }
+  findPot(potId)
+  if (body.amount <= 0) {
+    throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
+  }
+  return body
 }
 
 /**
@@ -313,6 +404,15 @@ function findPot(potId: string): PotJson {
   const pot = pots.find((candidate) => candidate.id === potId)
   if (pot === undefined) throw mockError('POT_NOT_FOUND', "No s'ha trobat la guardiola.")
   return pot
+}
+
+/** A pot without a plan answers AUTO_CONTRIBUTION_NOT_FOUND (§19.9), after its own POT_NOT_FOUND. */
+function findAutoContribution(potId: string): AutoContributionJson {
+  const stored = autoContributions.get(potId)
+  if (stored === undefined) {
+    throw mockError('AUTO_CONTRIBUTION_NOT_FOUND', 'Aquesta guardiola no té cap aportació automàtica.')
+  }
+  return stored
 }
 
 /** `type` is seen from the pot: money in is income, a withdrawal is expense (§9.5, §11.3). */

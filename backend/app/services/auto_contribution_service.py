@@ -1,5 +1,5 @@
-"""Aportació automàtica: consultar, programar i fer les pendents (T21.2 · US-21, docs/api.md
-§19.2, §19.3 i §19.6).
+"""Aportació automàtica: consultar, programar, fer les pendents (T21.2 · US-21, docs/api.md
+§19.2, §19.3 i §19.6) i pausar, reprendre, editar i eliminar (T41.1 · US-41, §19.4 i §19.5).
 
 Ordre de les validacions en programar (s'aturen al primer error, §19.3):
   1. Format del cos (`amount` i `day` enters estrictes, `frequency` de la llista i `day`
@@ -7,7 +7,8 @@ Ordre de les validacions en programar (s'aturen al primer error, §19.3):
   2. La guardiola no existeix o és d'un altre usuari → aquí, POT_NOT_FOUND.
   3. `amount ≤ 0` → aquí, INVALID_AMOUNT.
   4. La guardiola ja en té una → aquí, AUTO_CONTRIBUTION_EXISTS.
-En programar no es comprova el saldo ni es mou cap diner.
+En programar no es comprova el saldo ni es mou cap diner. Editar fa les mateixes
+validacions i, al final, AUTO_CONTRIBUTION_NOT_FOUND si la guardiola no en té cap (§19.5).
 
 No hi ha cap tasca de fons (decisió E): les aportacions que ja toquen es fan abans de
 respondre qualsevol ruta protegida de l'usuari (`run_pending`, des de `current_user_id`).
@@ -23,6 +24,8 @@ from app.models import (
     AUTO_ACTIVE,
     AUTO_CONTRIBUTION_ENTRY_CONCEPT,
     AUTO_CONTRIBUTION_MOVEMENT_CONCEPT,
+    AUTO_PAUSED,
+    PAUSED_BY_USER,
     AutoContribution,
     now_madrid,
 )
@@ -37,7 +40,13 @@ from app.repositories import (
 )
 from app.repositories.atomic import Atomic
 from app.services.auto_schedule import first_date, is_pending, next_period, pause_for_goal, reaches_goal
-from app.services.errors import AUTO_CONTRIBUTION_EXISTS, INVALID_AMOUNT, POT_NOT_FOUND, ApiError
+from app.services.errors import (
+    AUTO_CONTRIBUTION_EXISTS,
+    AUTO_CONTRIBUTION_NOT_FOUND,
+    INVALID_AMOUNT,
+    POT_NOT_FOUND,
+    ApiError,
+)
 from app.services.notifications import send_auto_contribution_failed
 from app.services.pot_service import ContributionWrite, money_lock, write_contribution
 from app.services.xp_service import apply, plan_contribution
@@ -81,6 +90,101 @@ def schedule(
         next_date=first_date(frequency, day, now or now_madrid()),
     )
     autos.add(auto)
+    return auto
+
+
+def pause(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributionRepository) -> AutoContribution:
+    """Pausa l'aportació per l'usuari (§19.4, criteri 2). Si ja estava pausada, també per
+    objectiu, no canvia res.
+
+    Les que ja tocaven s'han fet abans, a `current_user_id`: pausar no salta cap dia passat.
+    """
+    auto = _scheduled(user_id, pot_id, pots, autos)
+    if auto.status == AUTO_PAUSED:
+        return auto
+    paused = replace(auto, status=AUTO_PAUSED, paused_reason=PAUSED_BY_USER, next_date=None)
+    autos.save(paused)
+    return paused
+
+
+def resume(
+    user_id: int,
+    pot_id: str,
+    pots: PotRepository,
+    autos: AutoContributionRepository,
+    now: datetime | None = None,
+) -> AutoContribution:
+    """Reprèn l'aportació, també la pausada per objectiu (§19.4, criteri 3).
+
+    La propera és el primer dia programat a partir de demà: els dies en pausa no es
+    recuperen mai (criteri 2). Si ja era activa, no canvia res, ni tan sols la data.
+    """
+    auto = _scheduled(user_id, pot_id, pots, autos)
+    if auto.status == AUTO_ACTIVE:
+        return auto
+    resumed = replace(
+        auto,
+        status=AUTO_ACTIVE,
+        paused_reason=None,
+        next_date=first_date(auto.frequency, auto.day, now or now_madrid()),
+    )
+    autos.save(resumed)
+    return resumed
+
+
+def edit(
+    user_id: int,
+    pot_id: str,
+    amount: int,
+    frequency: str,
+    day: int,
+    pots: PotRepository,
+    autos: AutoContributionRepository,
+    now: datetime | None = None,
+) -> AutoContribution:
+    """Canvia l'import, la freqüència i el dia (§19.5, criteri 4). No fa cap aportació.
+
+    Activa: la propera es torna a calcular amb la regla del primer dia, encara que només
+    canviï l'import. Pausada: continua pausada i amb el mateix motiu; editar no la reprèn.
+    """
+    if pots.get_by_user(user_id, pot_id) is None:
+        raise ApiError(POT_NOT_FOUND)
+    if amount <= 0:
+        raise ApiError(INVALID_AMOUNT)
+    auto = autos.get(pot_id)
+    if auto is None:
+        raise ApiError(AUTO_CONTRIBUTION_NOT_FOUND)
+
+    active = auto.status == AUTO_ACTIVE
+    edited = replace(
+        auto,
+        amount=amount,
+        frequency=frequency,
+        day=day,
+        next_date=first_date(frequency, day, now or now_madrid()) if active else None,
+    )
+    autos.save(edited)
+    return edited
+
+
+def delete(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributionRepository) -> None:
+    """Elimina l'aportació de la guardiola (§19.5, criteri 5).
+
+    Les aportacions ja fetes no es toquen: els moviments, l'historial i els saldos es queden.
+    Després se'n pot tornar a programar una de nova.
+    """
+    _scheduled(user_id, pot_id, pots, autos)
+    autos.remove(pot_id)
+
+
+def _scheduled(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributionRepository) -> AutoContribution:
+    """L'aportació d'una guardiola de l'usuari. Primer es mira la guardiola i després
+    l'aportació (§19.4): POT_NOT_FOUND i després AUTO_CONTRIBUTION_NOT_FOUND."""
+    if pots.get_by_user(user_id, pot_id) is None:
+        raise ApiError(POT_NOT_FOUND)
+    auto = autos.get(pot_id)
+    if auto is None:
+        raise ApiError(AUTO_CONTRIBUTION_NOT_FOUND)
     return auto
 
 

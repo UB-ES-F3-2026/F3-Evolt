@@ -17,6 +17,7 @@ import os
 import threading
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -809,3 +810,56 @@ def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkey
     assert scheduled.status_code == 201
     assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
     assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"
+
+
+# --- Pausar, reprendre, editar i eliminar (T41.1, §19.4 i §19.5) -------------------------
+
+
+def test_removing_an_auto_contribution_matches_memory(db, seed) -> None:
+    # §19.5: eliminar-la esborra el document de la guardiola i res més.
+    autos, memory = FirestoreAutoContributionRepository(db), AutoContributionRepository(seed)
+    first = AutoContribution(
+        pot_id="pot-01",
+        user_id=DEMO_USER_ID,
+        amount=2500,
+        frequency=FREQUENCY_MONTHLY,
+        day=1,
+        status=AUTO_ACTIVE,
+        paused_reason=None,
+        next_date=datetime(2026, 12, 1, tzinfo=MADRID_TZ),
+    )
+    second = replace(first, pot_id="pot-02")
+
+    for repository in (autos, memory):
+        repository.add(first)
+        repository.add(second)
+        repository.remove("pot-01")
+        repository.remove("pot-99")
+
+    assert (autos.get("pot-01"), memory.get("pot-01")) == (None, None)
+    assert autos.list_by_user(DEMO_USER_ID) == memory.list_by_user(DEMO_USER_ID) == [second]
+
+
+def test_pausing_resuming_editing_and_deleting_on_firestore(app_client, monkeypatch) -> None:
+    # GA-01 a GA-03, GA-08 i GA-12 per l'emulador: cada canvi va en una transacció i es torna a llegir igual.
+    clock = {"now": datetime(2026, 11, 25, 10, 0, 0, tzinfo=MADRID_TZ)}
+    monkeypatch.setattr(auto_contribution_service, "now_madrid", lambda: clock["now"])
+    headers = _login(app_client)
+    url = "/api/pots/pot-01/auto-contribution"
+    app_client.post(url, json={"amount": 2500, "frequency": "monthly", "day": 1}, headers=headers)
+
+    paused = app_client.post(f"{url}/pause", headers=headers).json()
+    clock["now"] = datetime(2027, 1, 15, 10, 0, 0, tzinfo=MADRID_TZ)
+    pots = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    resumed = app_client.post(f"{url}/resume", headers=headers).json()
+    edited = app_client.post(f"{url}/edit", json={"amount": 4000, "frequency": "monthly", "day": 1}, headers=headers)
+    read = app_client.get(url, headers=headers).json()["autoContribution"]
+    deleted = app_client.post(f"{url}/delete", headers=headers)
+    after = app_client.get(url, headers=headers).json()["autoContribution"]
+
+    assert (paused["status"], paused["pausedReason"], paused["nextDate"]) == ("paused", "user", None)
+    assert pots["pot-01"]["balance"] == 15000
+    assert (resumed["status"], resumed["nextDate"]) == ("active", "2027-02-01T00:00:00+01:00")
+    assert edited.status_code == 200
+    assert read == edited.json() == {**resumed, "amount": 4000}
+    assert (deleted.status_code, deleted.json(), after) == (200, {"status": "ok"}, None)

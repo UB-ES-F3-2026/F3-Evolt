@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isApiError } from '@/models/apiError'
 import { AMOUNT_FORMAT_MESSAGE, messageForCode, toUserMessage } from '@/models/errorMessages'
-import { eurosToCents, formatCents } from '@/models/money'
+import { eurosToCents, formatCents, typedCents } from '@/models/money'
 import { MAX_REQUEST_CENTS, MAX_REQUEST_CONCEPT_LENGTH, REQUEST_AMOUNT_OVER_LIMIT_MESSAGE } from '@/models/moneyRequest'
 import { equalShares, MAX_SPLIT_PARTICIPANTS, type NewSplitExpense, type SplitExpense } from '@/models/splitExpense'
 import type { UserSummary } from '@/models/user'
@@ -31,11 +31,6 @@ export interface SplitExpenseDependencies {
   wait: (ms: number) => Promise<void>
   createSplitExpense: (expense: NewSplitExpense) => Promise<SplitExpense>
   goToRequests: () => Promise<unknown>
-}
-
-/** Cents as typed in a part: `1500` → `"15,00"`. */
-function toTyped(cents: number): string {
-  return (cents / 100).toFixed(2).replace('.', ',')
 }
 
 /**
@@ -150,9 +145,9 @@ export function useSplitExpenseViewModel(dependencies: SplitExpenseDependencies 
     if (mode === 'custom') {
       participants.value.forEach((one, index) => {
         const cents = shares.value.parts[index]
-        one.typed = cents === null ? '' : toTyped(cents)
+        one.typed = cents === null ? '' : typedCents(cents)
       })
-      myTyped.value = shares.value.mine === null ? '' : toTyped(shares.value.mine)
+      myTyped.value = shares.value.mine === null ? '' : typedCents(shares.value.mine)
     } else {
       participants.value.forEach((one) => {
         one.typed = ''

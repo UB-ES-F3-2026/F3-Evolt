@@ -81,6 +81,13 @@ describe('SubaccountView (US-26)', () => {
     expect(view.find('[role="dialog"]').exists()).toBe(false)
     expect(mockSubaccounts().items.some((subaccount) => subaccount.id === id)).toBe(true)
 
+    // Esc is a way out of a notice too: it cancels, and the screen closes it just the same.
+    await view.get('button.delete').trigger('click')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(view.find('[role="dialog"]').exists()).toBe(false)
+    expect(mockSubaccounts().items.some((subaccount) => subaccount.id === id)).toBe(true)
+
     // Back to 0,00 $ for the next tests, as an exchange to EUR would leave it.
     mockRecordSubaccountMovement(id, { amount: 1, concept: 'Canvi USD → EUR', date: '2026-11-19T11:00:00+01:00', type: 'expense' })
   })

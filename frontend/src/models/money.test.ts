@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { eurosToCents, formatCents, formatSignedCents } from './money'
+import { eurosToCents, formatCents, formatSignedCents, typedCents } from './money'
 
 describe('formatSignedCents', () => {
   it('puts «+» on an income and «−» on an expense', () => {
@@ -33,5 +33,16 @@ describe('eurosToCents', () => {
 describe('formatCents', () => {
   it('shows cents as euros in Catalan format', () => {
     expect(formatCents(125050)).toMatch(/^1\.250,50\s€$/)
+  })
+})
+
+describe('typedCents', () => {
+  it.each([
+    [2500, '25,00'],
+    [4000, '40,00'],
+    [5, '0,05'],
+    [0, '0,00'],
+  ])('prefills %i cents as %j in an amount field (US-41, AC-4)', (cents, typed) => {
+    expect(typedCents(cents)).toBe(typed)
   })
 })
