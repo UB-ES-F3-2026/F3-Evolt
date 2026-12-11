@@ -43,6 +43,17 @@ describe('session token', () => {
   })
 })
 
+describe('endSession', () => {
+  it('US-37, criterion 5: closes the session and tells the router why it ended', () => {
+    saveToken('token-1')
+
+    endSession('too-many-password-attempts')
+
+    expect(hasSession()).toBe(false)
+    expect(ended).toHaveBeenCalledWith('too-many-password-attempts')
+  })
+})
+
 describe('inactivity', () => {
   it('ends the session after 5 minutes without activity', () => {
     saveToken('token-1')

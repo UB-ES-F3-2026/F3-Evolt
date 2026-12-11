@@ -30,6 +30,15 @@ describe('toUserMessage', () => {
     expect(toUserMessage({ code, message: 'x' })).toBe(text)
   })
 
+  it.each<[ApiErrorCode, string]>([
+    ['WRONG_CURRENT_PASSWORD', 'La contrasenya actual no és correcta.'],
+    ['SAME_PASSWORD', "La contrasenya nova ha de ser diferent de l'actual."],
+    ['TOO_MANY_PASSWORD_ATTEMPTS', "La sessió s'ha tancat per massa intents."],
+  ])('US-37: gives the password code %s the text of docs/api.md §22.8', (code, text) => {
+    expect(messageForCode(code)).toBe(text)
+    expect(isApiError({ code, message: 'x' })).toBe(true)
+  })
+
   it.each([
     ['CURRENCY_EXISTS', 'Ja tens un subcompte en aquesta divisa.'],
     ['CURRENCY_NOT_SUPPORTED', 'Aquesta divisa no és a la llista de divises disponibles.'],
@@ -42,6 +51,14 @@ describe('toUserMessage', () => {
     ['AUTO_CONTRIBUTION_NOT_FOUND', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
   ])('gives the auto contribution code %s the generic text of docs/api.md §19', (code, text) => {
     expect(messageForCode(code)).toBe(text)
+  })
+
+  it.each<[ApiErrorCode, string]>([
+    ['INVALID_NAME', 'El nom no pot estar buit.'],
+    ['SAME_IDENTIFIER', 'Aquest ja és el teu email o telèfon.'],
+  ])('US-36: gives the profile code %s the text of docs/api.md §22.8', (code, text) => {
+    expect(toUserMessage({ code, message: 'x' })).toBe(text)
+    expect(isApiError({ code, message: 'x' })).toBe(true)
   })
 
   it('gives INSUFFICIENT_BALANCE the one text of P85, for every screen', () => {

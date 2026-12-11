@@ -41,13 +41,16 @@ class SessionRepository:
         """Tanca la sessió. Si ja no existia, no fa res."""
         self._seed.sessions.pop(token, None)
 
-    def delete_for_user(self, user_id: int) -> None:
+    def delete_for_user(self, user_id: int, *, keep: str | None = None) -> None:
         """Tanca totes les sessions de l'usuari, a tots els dispositius (T04.1).
+
+        Amb `keep`, la sessió d'aquest token es queda oberta: canviar la contrasenya
+        tanca les dels altres dispositius però no la de qui la canvia (T37.1, §22.5).
 
         Es recorre una còpia: un login alhora (un altre fil del pool) pot afegir
         una sessió mentre es recorre, i el diccionari no es pot canviar a mig
         recórrer. `pop` i no `del`: un logout alhora pot haver tancat la mateixa.
         """
         sessions = self._seed.sessions
-        for token in [t for t, session in list(sessions.items()) if session.user_id == user_id]:
+        for token in [t for t, session in list(sessions.items()) if session.user_id == user_id and t != keep]:
             sessions.pop(token, None)

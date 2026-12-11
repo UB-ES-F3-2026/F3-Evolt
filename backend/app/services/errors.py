@@ -27,6 +27,9 @@ RESET_LINK_EXPIRED = "RESET_LINK_EXPIRED"
 INVALID_CODE = "INVALID_CODE"
 CODE_EXPIRED = "CODE_EXPIRED"
 TOO_MANY_ATTEMPTS = "TOO_MANY_ATTEMPTS"
+# Editar el perfil (docs/api.md §22.8).
+INVALID_NAME = "INVALID_NAME"
+SAME_IDENTIFIER = "SAME_IDENTIFIER"
 # Estalvi (docs/api.md §5, §9.7 i §11.5).
 INVALID_POT_NAME = "INVALID_POT_NAME"
 INVALID_TARGET = "INVALID_TARGET"
@@ -65,6 +68,10 @@ PART_NOT_FOUND = "PART_NOT_FOUND"
 PART_NOT_RESENDABLE = "PART_NOT_RESENDABLE"
 # Aportació automàtica (docs/api.md §5 i §19.9).
 AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
+# Perfil (docs/api.md §22.8).
+WRONG_CURRENT_PASSWORD = "WRONG_CURRENT_PASSWORD"
+SAME_PASSWORD = "SAME_PASSWORD"
+TOO_MANY_PASSWORD_ATTEMPTS = "TOO_MANY_PASSWORD_ATTEMPTS"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -84,6 +91,8 @@ ERROR_STATUS: dict[str, int] = {
     INVALID_CODE: 422,
     CODE_EXPIRED: 422,
     TOO_MANY_ATTEMPTS: 429,
+    INVALID_NAME: 422,
+    SAME_IDENTIFIER: 422,
     INVALID_POT_NAME: 422,
     INVALID_TARGET: 422,
     INSUFFICIENT_BALANCE: 422,
@@ -113,6 +122,9 @@ ERROR_STATUS: dict[str, int] = {
     PART_NOT_FOUND: 404,
     PART_NOT_RESENDABLE: 422,
     AUTO_CONTRIBUTION_EXISTS: 409,
+    WRONG_CURRENT_PASSWORD: 422,
+    SAME_PASSWORD: 422,
+    TOO_MANY_PASSWORD_ATTEMPTS: 401,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -135,6 +147,9 @@ ERROR_MESSAGES: dict[str, str] = {
     INVALID_CODE: "El codi no és correcte o ha caducat.",
     CODE_EXPIRED: "El codi no és correcte o ha caducat.",
     TOO_MANY_ATTEMPTS: "Has fet massa intents. Demana un codi nou.",
+    # Textos literals de la US-36 (§22.8).
+    INVALID_NAME: "El nom no pot estar buit.",
+    SAME_IDENTIFIER: "Aquest ja és el teu email o telèfon.",
     INVALID_POT_NAME: "El nom de la guardiola no pot estar buit.",
     INVALID_TARGET: "L'objectiu ha de ser més gran que 0.",
     # Text únic per a aportació, enviament i canvi (P85 de la #196, decisió del PO).
@@ -174,6 +189,10 @@ ERROR_MESSAGES: dict[str, str] = {
     PART_NOT_FOUND: "Aquest usuari no forma part de la despesa.",
     PART_NOT_RESENDABLE: "Només es pot tornar a enviar una part rebutjada o caducada.",
     AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
+    # Textos de la US-37 (§22.8); el del 5è error, decisió del PO a la PR #382.
+    WRONG_CURRENT_PASSWORD: "La contrasenya actual no és correcta.",
+    SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+    TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 

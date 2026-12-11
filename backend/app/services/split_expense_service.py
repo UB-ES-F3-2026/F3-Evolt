@@ -159,7 +159,8 @@ def create_split(
             created.append(request)
         for participant, request in zip(participants, created, strict=True):
             message = send_money_request(requester, participant, request.amount, concept, date, outbox)
-            undo.append(lambda message=message: outbox.remove(message))
+            if message is not None:  # None: qui rep té «Sol·licituds» desactivat (T38.1)
+                undo.append(lambda message=message: outbox.remove(message))
     except Exception:
         for undo_write in reversed(undo):
             undo_write()
