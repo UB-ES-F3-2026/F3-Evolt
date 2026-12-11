@@ -5,6 +5,18 @@ La conversió a la forma de l'API (camelCase, sense `kind` ni `seq`) es fa als r
 """
 
 from app.models.account import Account
+from app.models.auto_contribution import (
+    AUTO_ACTIVE,
+    AUTO_CONTRIBUTION_ENTRY_CONCEPT,
+    AUTO_CONTRIBUTION_MOVEMENT_CONCEPT,
+    AUTO_PAUSED,
+    FREQUENCY_MONTHLY,
+    FREQUENCY_WEEKLY,
+    PAUSED_BY_USER,
+    PAUSED_GOAL_ACHIEVED,
+    AutoContribution,
+    last_day,
+)
 from app.models.category import (
     CATEGORIES,
     CATEGORY_FOOD,
@@ -28,6 +40,7 @@ from app.models.currency import (
     reaches_one_unit,
     total_in_euros,
 )
+from app.models.identifier_change import IdentifierChangeCode
 from app.models.money_request import (
     MAX_REQUEST_AMOUNT,
     MAX_REQUEST_CONCEPT,
@@ -62,9 +75,12 @@ from app.models.outbox import (
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     MESSAGE_ACCOUNT_LOCKED,
+    MESSAGE_AUTO_CONTRIBUTION_FAILED,
+    MESSAGE_AUTO_CONTRIBUTION_PAUSED,
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_MONEY_REQUEST_REJECTED,
+    MESSAGE_PASSWORD_CHANGED,
     MESSAGE_PASSWORD_RESET,
     MESSAGE_POT_INVITATION,
     MESSAGE_POT_INVITATION_REJECTED,
@@ -166,6 +182,18 @@ __all__ = [
     "MAIN_CURRENCY",
     "MAIN_SUBACCOUNT_ID",
     "Subaccount",
+    "AutoContribution",
+    "AUTO_ACTIVE",
+    "AUTO_CONTRIBUTION_ENTRY_CONCEPT",
+    "AUTO_CONTRIBUTION_MOVEMENT_CONCEPT",
+    "AUTO_PAUSED",
+    "FREQUENCY_MONTHLY",
+    "FREQUENCY_WEEKLY",
+    "PAUSED_BY_USER",
+    "PAUSED_GOAL_ACHIEVED",
+    "last_day",
+    "MESSAGE_AUTO_CONTRIBUTION_FAILED",
+    "MESSAGE_AUTO_CONTRIBUTION_PAUSED",
     "SubaccountMovement",
     "commission",
     "convert",
@@ -188,10 +216,12 @@ __all__ = [
     "User",
     "DEFAULT_POT_COLOR",
     "VerificationCode",
+    "IdentifierChangeCode",
     "CHANNEL_EMAIL",
     "CHANNEL_SMS",
     "CODE_LENGTH",
     "MESSAGE_ACCOUNT_LOCKED",
+    "MESSAGE_PASSWORD_CHANGED",
     "MESSAGE_PASSWORD_RESET",
     "MESSAGE_POT_INVITATION",
     "MESSAGE_POT_INVITATION_REJECTED",

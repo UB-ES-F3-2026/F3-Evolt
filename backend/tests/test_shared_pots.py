@@ -1,8 +1,8 @@
 """Tests de T32.2: guardioles compartides (docs/api.md §23).
 
-Proves GC-01 a GC-34 de docs/proves-estalvi.md, més les regles de `pot_shares` i el model
-`PotMember`. GC-32 a GC-34 són els XP (US-23, P186). GC-35 espera la US-21 a `develop`;
-GC-36 és a `test_firestore.py`.
+Proves GC-01 a GC-37 de docs/proves-estalvi.md, més les regles de `pot_shares` i el model
+`PotMember`. GC-32 a GC-34 són els XP (US-23, P186); GC-35, l'aportació automàtica (US-21,
+P187); GC-36 és a `test_firestore.py`.
 
 Executar des de backend/:  python -m pytest tests/test_shared_pots.py
 """
@@ -43,6 +43,10 @@ POT_NOT_FOUND = {"code": "POT_NOT_FOUND", "message": "No s'ha trobat la guardiol
 INVITATION_NOT_FOUND = {"code": "INVITATION_NOT_FOUND", "message": "Aquesta invitació ja no existeix."}
 CREATOR_CANNOT_LEAVE = {"code": "CREATOR_CANNOT_LEAVE", "message": "Qui ha creat la guardiola no la pot abandonar."}
 INVALID_INVITEES = {"code": "INVALID_INVITEES", "message": "Revisa els convidats."}
+AUTO_CONTRIBUTION_NOT_ALLOWED = {
+    "code": "AUTO_CONTRIBUTION_NOT_ALLOWED",
+    "message": "Una guardiola compartida no pot tenir aportació automàtica.",
+}
 VALIDATION_BODY = {"code": "VALIDATION_ERROR", "message": "Les dades de la petició no són vàlides."}
 
 
@@ -517,7 +521,7 @@ def test_gc24_leaving_without_contributing_moves_no_money(client: TestClient) ->
 
     assert (response.status_code, response.json()) == (
         200,
-        {"balance": 0, "movement": None, "xp": {"changes": [], "total": 0}},
+        {"balance": 0, "movement": None, "xp": {"changes": [], "total": 0, "level": 1, "levelUp": False}},
     )
     assert _home(client, IZAN)["lastMovements"] == []
     assert _history(client, DEMO).json() == {"items": []}
@@ -747,6 +751,8 @@ def test_gc34_leaving_takes_away_my_last_contribution_xp(client: TestClient) -> 
             }
         ],
         "total": 0,
+        "level": 1,
+        "levelUp": False,
     }
     assert (_xp_total(client, DEMO), _xp_total(client, ALICIA)) == (130, 10)
 
@@ -759,7 +765,20 @@ def test_gc34_leaving_seven_days_later_takes_away_no_xp(client: TestClient, monk
     response = _leave(client, IZAN)
 
     assert (response.status_code, response.json()["balance"]) == (200, 15000)
-    assert response.json()["xp"] == {"changes": [], "total": 10}
+    assert response.json()["xp"] == {"changes": [], "total": 10, "level": 1, "levelUp": False}
+
+
+def test_gc35_a_shared_pot_cannot_have_an_automatic_contribution(client: TestClient) -> None:
+    # GC-35 (P187, §23.6): ni qui l'ha creada ni un membre en poden programar cap.
+    _lisbon(client)
+    body = {"amount": 1000, "frequency": "monthly", "day": 1}
+
+    for user_id in (DEMO, IZAN):
+        scheduled = client.post("/api/pots/pot-04/auto-contribution", json=body, headers=_as(user_id))
+        read = client.get("/api/pots/pot-04/auto-contribution", headers=_as(user_id))
+
+        assert (scheduled.status_code, scheduled.json()) == (422, AUTO_CONTRIBUTION_NOT_ALLOWED)
+        assert (read.status_code, read.json()) == (200, {"autoContribution": None})
 
 
 def test_gc37_leaving_with_nothing_contributed_takes_away_no_xp(client: TestClient) -> None:
@@ -776,7 +795,11 @@ def test_gc37_leaving_with_nothing_contributed_takes_away_no_xp(client: TestClie
     response = _leave(client, IZAN)
 
     assert response.status_code == 200
-    assert response.json() == {"balance": 16000, "movement": None, "xp": {"changes": [], "total": 10}}
+    assert response.json() == {
+        "balance": 16000,
+        "movement": None,
+        "xp": {"changes": [], "total": 10, "level": 1, "levelUp": False},
+    }
     assert _xp_total(client, IZAN) == 10
 
 

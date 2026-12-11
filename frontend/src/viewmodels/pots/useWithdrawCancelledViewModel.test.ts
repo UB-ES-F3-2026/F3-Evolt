@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
-import type { Home } from '@/models/home'
+import { makeHome } from '@/mocks/fixtures'
 import type { Pot } from '@/models/pot'
 import { useWithdrawCancelledViewModel, type WithdrawCancelledDependencies } from './useWithdrawCancelledViewModel'
 
@@ -15,7 +15,7 @@ const vacances: Pot = {
   myContribution: null,
   members: null,
 }
-const home: Home = { balance: 379521, totalSaved: 30000, lastMovements: [] }
+const home = makeHome({ balance: 379521, totalSaved: 30000 })
 
 function setUp(overrides: Partial<WithdrawCancelledDependencies> = {}) {
   const dependencies = {

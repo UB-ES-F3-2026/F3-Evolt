@@ -26,7 +26,10 @@ Contracte compartit entre el backend (FastAPI) i el frontend per a les històrie
 16. [Dades del compte (US-12)](#16-dades-del-compte-us-12)
 17. [Despeses dividides (US-30 i US-31)](#17-despeses-dividides-us-30-i-us-31)
 18. [Categories, anàlisi i pressupostos (US-33, US-34 i US-35)](#18-categories-anàlisi-i-pressupostos-us-33-us-34-i-us-35)
+19. [Aportació automàtica (US-21 i US-41)](#19-aportació-automàtica-us-21-i-us-41)
 20. [XP, nivells i historial (US-23 i US-24)](#20-xp-nivells-i-historial-us-23-i-us-24)
+21. [Pagaments en divisa i client premium (US-28, US-42 i US-29)](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29)
+22. [Perfil, contrasenya i notificacions (US-36, US-37 i US-38)](#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38)
 23. [Guardioles compartides (US-32)](#23-guardioles-compartides-us-32)
 
 ---
@@ -204,8 +207,24 @@ Exemple:
 | `GET /api/budgets` | `200` | US-35 · [18.6](#186-objecte-budget-i-get-apibudgets) |
 | `POST /api/budgets/{category}` | `200` | US-35 · [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) |
 | `POST /api/budgets/{category}/delete` | `200` | US-35 · [18.7](#187-post-apibudgetscategory-i-post-apibudgetscategorydelete) |
+| `GET /api/pots/{potId}/auto-contribution` | `200` | US-21 · [19.2](#192-get-apipotspotidauto-contribution) |
+| `POST /api/pots/{potId}/auto-contribution` | `201` | US-21 · [19.3](#193-post-apipotspotidauto-contribution) |
+| `POST /api/pots/{potId}/auto-contribution/pause` | `200` | US-41 · [19.4](#194-pausar-i-reprendre) |
+| `POST /api/pots/{potId}/auto-contribution/resume` | `200` | US-41 · [19.4](#194-pausar-i-reprendre) |
+| `POST /api/pots/{potId}/auto-contribution/edit` | `200` | US-41 · [19.5](#195-editar-i-eliminar) |
+| `POST /api/pots/{potId}/auto-contribution/delete` | `200` | US-41 · [19.5](#195-editar-i-eliminar) |
 | `GET /api/xp` | `200` | US-24 · [20.6](#206-get-apixp) |
 | `GET /api/xp/history` | `200` | US-24 · [20.7](#207-get-apixphistory) |
+| `GET /api/transfers/quote` | `200` | US-28 i US-42 · [21.2](#212-get-apitransfersquote) |
+| `POST /api/transfers` amb `currency` | `201` | US-28 i US-42 · [21.3](#213-post-apitransfers-amb-divisa) |
+| `GET /api/exchanges/quote` | `200` | US-29 · [21.8](#218-get-apiexchangesquote) |
+| `GET /api/profile` | `200` | US-36 · [22.1](#221-objecte-profile-i-get-apiprofile) |
+| `POST /api/profile` | `200` | US-36 · [22.2](#222-post-apiprofile) |
+| `POST /api/profile/identifier/code` | `200` | US-36 · [22.3](#223-post-apiprofileidentifiercode) |
+| `POST /api/profile/identifier` | `200` | US-36 · [22.4](#224-post-apiprofileidentifier) |
+| `POST /api/profile/password` | `200` | US-37 · [22.5](#225-post-apiprofilepassword) |
+| `GET /api/profile/notifications` | `200` | US-38 · [22.6](#get-apiprofilenotifications) |
+| `POST /api/profile/notifications` | `200` | US-38 · [22.6](#post-apiprofilenotifications) |
 | `POST /api/pots/{potId}/accept` | `200` | US-32 · [23.5](#235-acceptar-i-rebutjar) |
 | `POST /api/pots/{potId}/reject` | `200` | US-32 · [23.5](#235-acceptar-i-rebutjar) |
 | `POST /api/pots/{potId}/leave` | `200` | US-32 · [23.7](#237-post-apipotspotidleave) |
@@ -667,6 +686,36 @@ Codis de les categories i els pressupostos (Sprint 3, [apartat 18](#18-categorie
 
 `INVALID_AMOUNT` també surt a `POST /api/budgets/{category}`, i `VALIDATION_ERROR`, quan `category` o `month` no són vàlids ([18.10](#1810-errors)).
 
+Codis de l'aportació automàtica (Sprint 3, [apartat 19](#19-aportació-automàtica-us-21-i-us-41)):
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `AUTO_CONTRIBUTION_EXISTS` | 409 | Programar una aportació automàtica a una guardiola que ja en té una | — |
+| `AUTO_CONTRIBUTION_NOT_FOUND` | 404 | Pausar, reprendre, editar o eliminar l'aportació automàtica d'una guardiola que no en té cap | — |
+
+`VALIDATION_ERROR`, `POT_NOT_FOUND` i `INVALID_AMOUNT` també surten a les rutes de l'aportació automàtica.
+
+Codis dels pagaments en divisa (Sprint 3, [apartat 21](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29)):
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `INSUFFICIENT_SUBACCOUNT_BALANCE` | 422 | Un pagament des del subcompte supera el seu saldo ([21.3](#213-post-apitransfers-amb-divisa)) | `{ currency }` |
+| `QUOTE_CHANGED` | 409 | El càrrec d'un pagament des dels euros ja no és el que es va confirmar ([21.3](#213-post-apitransfers-amb-divisa)) | `{ quote }` |
+
+`VALIDATION_ERROR`, `SUBACCOUNT_NOT_FOUND`, `INVALID_AMOUNT`, `INSUFFICIENT_BALANCE` i `TRANSFER_LIMIT_EXCEEDED` també surten als pagaments en divisa.
+
+Codis del perfil (Sprint 3, [apartat 22](#22-perfil-contrasenya-i-notificacions-us-36-us-37-i-us-38)). (P175)
+
+| `code` | HTTP | Quan | `details` |
+|---|---|---|---|
+| `INVALID_NAME` | 422 | El nom visible és buit o només té espais ([22.2](#222-post-apiprofile)) | — |
+| `SAME_IDENTIFIER` | 422 | L'email o el telèfon nou és el que ja té l'usuari ([22.3](#223-post-apiprofileidentifiercode)) | — |
+| `WRONG_CURRENT_PASSWORD` | 422 | La contrasenya actual no és correcta ([22.5](#225-post-apiprofilepassword)) | — |
+| `SAME_PASSWORD` | 422 | La contrasenya nova és igual que l'actual ([22.5](#225-post-apiprofilepassword)) | — |
+| `TOO_MANY_PASSWORD_ATTEMPTS` | 401 | 5è error seguit de la contrasenya actual; la sessió s'ha tancat ([22.5](#errors-seguits-de-la-contrasenya-actual)) | — |
+
+`ALREADY_REGISTERED`, `INVALID_CODE`, `CODE_EXPIRED` i `TOO_MANY_ATTEMPTS` també surten al canvi d'email o telèfon, i `WEAK_PASSWORD`, al canvi de contrasenya.
+
 Codis de les guardioles compartides (Sprint 3, [apartat 23](#23-guardioles-compartides-us-32)):
 
 | `code` | HTTP | Quan | `details` |
@@ -752,7 +801,7 @@ Aquest apartat és per al backend. El frontend no en depèn.
 
 ## 7. Propostes del contracte
 
-Totes les propostes d'aquesta llista estan acceptades: es van validar en aprovar-se la PR que les proposava. Les noves continuen a partir de la P147 i porten la marca fins que s'aproven.
+Totes les propostes d'aquesta llista estan acceptades: es van validar en aprovar-se la PR que les proposava. Les noves continuen a partir de la P162 i porten la marca fins que s'aproven.
 
 Propostes de l'Sprint 0 (PR #29):
 
@@ -900,13 +949,30 @@ Propostes de les dades del compte (T12.1, US-12). Comencen a la P93 perquè les 
 | P95 | [16.1](#161-get-apiaccount) | El BIC és `EVOLESB1XXX` per a tothom (decisió D, 24/11). |
 | P96 | [16.3](#163-post-apidevincoming-transfers) | La transferència d'un altre banc es simula amb `POST /api/dev/incoming-transfers` `{ iban, amount, payer }`, només amb les rutes de desenvolupament actives. Crea un moviment «Transferència rebuda · <ordenant>» i l'avís `incoming_transfer`. Al desplegament no existeix. Decisió del PO (26/11, #358): la demo es fa a preproducció si la TR06.5 hi activa les rutes de desenvolupament, i si no, en local; a producció, mai. |
 | P97 | [16.3](#163-post-apidevincoming-transfers) | Ordre de les validacions: format → `RECIPIENT_NOT_FOUND` (IBAN que no és de cap usuari actiu) → `INVALID_AMOUNT` → `AMOUNT_OVER_LIMIT` (més d'1.000.000,00 €). |
+Propostes de l'aportació automàtica (T21.1, US-21 i US-41). Comencen a la P121 perquè les P86–P106 són de les sol·licituds rebudes, les dades del compte i les despeses dividides (#357, #358 i T30.1), i les P107–P120, de les categories (T33.1):
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P121 | [19.1](#191-objecte-autocontribution) | `AutoContribution` té `potId`, `amount`, `frequency` (`weekly` o `monthly`), `day`, `status` (`active` o `paused`), `pausedReason` (`user`, `goal_achieved` o `null`) i `nextDate`. No té id propi: cada guardiola en té com a màxim una. |
+| P122 | [19.1](#191-objecte-autocontribution) | `day` va de 1 (dilluns) a 7 (diumenge) amb `weekly`, com a ISO 8601, i de 1 a 28 amb `monthly`. Un dia fora de rang és `VALIDATION_ERROR`. |
+| P123 | [19.2](#192-get-apipotspotidauto-contribution) | `GET /api/pots/{potId}/auto-contribution` respon `{ autoContribution }`, amb `null` si no n'hi ha cap; `POST` a la mateixa ruta la programa i respon `201` amb l'objecte. |
+| P124 | [19.3](#193-post-apipotspotidauto-contribution) | Ordre de les validacions: format → `POT_NOT_FOUND` → `INVALID_AMOUNT` → `AUTO_CONTRIBUTION_EXISTS` (`409`). En programar no es comprova el saldo ni hi ha import màxim (decisió del PO, 29/11). |
+| P125 | [19.4](#194-pausar-i-reprendre) | Pausar i reprendre són `POST …/pause` i `POST …/resume`. Totes dues són idempotents, i reprendre calcula la `nextDate` amb la regla del primer dia. |
+| P126 | [19.5](#195-editar-i-eliminar) | Editar és `POST …/edit`, amb el mateix cos que programar, i una aportació pausada continua pausada. Eliminar és `POST …/delete`, que respon `{ "status": "ok" }`. |
+| P127 | [19.6](#196-quan-es-fan-les-aportacions) | Les aportacions pendents es fan abans de respondre qualsevol ruta protegida de l'usuari, de la `nextDate` més antiga a la més nova. |
+| P128 | [19.6](#196-quan-es-fan-les-aportacions) | Cada aportació, o cada salt, va junt amb l'avançament de la `nextDate`: tot o res. L'aportació automàtica es pausa per objectiu només quan una aportació fa passar la guardiola de sota l'objectiu a l'objectiu o més. |
+| P129 | [19.6](#196-quan-es-fan-les-aportacions) | El moviment del compte d'una aportació automàtica té el concepte «Aportació automàtica a <nom>» i la data del dia programat, a les 00:00 de Madrid. |
+| P130 | [19.8](#198-avisos-a-la-bústia-simulada) | Dos avisos nous a la bústia simulada, `auto_contribution_failed` i `auto_contribution_paused`, amb els textos de la US-21. |
+| P131 | [19.9](#199-errors) | `AUTO_CONTRIBUTION_EXISTS` i `AUTO_CONTRIBUTION_NOT_FOUND` mostren el text genèric d'error, perquè les històries no en donen cap de propi (decisió del PO, 29/11). |
+| P132 | [19.11](#1911-model-intern) | Amb Firestore, col·lecció `auto_contributions`, un document per guardiola. El seed no té cap aportació automàtica. |
+
 Propostes dels XP i els nivells (T23.1, US-23 i US-24). Comencen a la P133 perquè les P86–P106 són de les sol·licituds rebudes, les dades del compte i les despeses dividides (#357, #358 i T30.1), les P107–P120, de les categories (T33.1), i les P121–P132, de l'aportació automàtica (T21.1):
 
 | # | Apartat | Proposta |
 |---|---|---|
 | P133 | [20.1](#201-objecte-xpentry) | `XpEntry` té `id` (`xp-01`…), `amount` (`> 0`), `type` (`gain` o `loss`), `reason` (`first_pot`, `contribution`, `goal_achieved`, `withdrawal` o `budget_month`), `concept` (desat en el moment del canvi) i `date`. Les aportacions automàtiques tenen el `concept` «Aportació automàtica a <nom>». |
 | P134 | [20.2](#202-objecte-xpstatus) | `XpStatus` té `total`, `level`, `nextLevel`, `nextLevelXp`, `remainingXp` i `percentage`. Al nivell 5, els tres del nivell següent són `null` i `percentage` és `100`. |
-| P135 | [20.3](#203-xp-a-les-respostes-de-les-accions) | L'aportació i la retirada afegeixen `xp` a la resposta: ara `{ changes, total }`, i `level` i `levelUp` amb la T24.1. `changes` va en l'ordre en què han passat els canvis i és buit si no n'hi ha cap. |
+| P135 | [20.3](#203-xp-a-les-respostes-de-les-accions) | L'aportació i la retirada afegeixen `xp: { changes, total, level, levelUp }` a la resposta. `changes` va en l'ordre en què han passat els canvis i és buit si no n'hi ha cap. |
 | P136 | [20.8](#208-efecte-sobre-altres-rutes) | `POST /api/pots` respon `{ pot, xp }` en lloc del `Pot` sol. La T23.2 adapta `createPot` del frontend a la mateixa PR. |
 | P137 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | «Primera guardiola» vol dir que l'usuari no en té cap en crear-la, perquè les guardioles no es poden eliminar. |
 | P138 | [20.4](#204-quan-es-guanyen-i-es-perden-xp) | El màxim de 3 aportacions amb XP es compta per dia natural de Madrid de la data de l'aportació, amb les automàtiques, i una aportació restada continua comptant. |
@@ -951,6 +1017,46 @@ Propostes de categories, anàlisi i pressupostos (T33.1, US-33 a US-35). Comence
 | P118 | [18.8](#188-avisos-de-pressupost) | Avisos `budget_warning` i `budget_exceeded` a la bústia, que es miren després de cada despesa nova o canvi de categoria del mes actual. Si una despesa passa els dos llindars de cop, només surt `budget_exceeded`. Posar o canviar un pressupost no n'envia cap. |
 | P119 | [18.9](#189-xp-del-mes-complert) | Els XP del mes complert es miren a la primera petició protegida del mes nou, un cop per mes, i també per als mesos que no s'havien mirat. L'avís surt a dalt d'Inici amb el `pendingXp` de `GET /api/home` del contracte dels XP (T23.1), i no va a la bústia (decisió del PO, 29/11). |
 | P120 | [18.12](#1812-model-intern) | El seed no té categories triades a mà ni pressupostos. |
+
+Propostes dels pagaments en divisa i el client premium (T28.1, US-28, US-42 i US-29). Comencen a la P147, segons el repartiment de numeració de l'equip del 28/11 (P86–P106 de les sol·licituds rebudes, les dades del compte i les despeses dividides; P107–P120, categories; P121–P132, aportació automàtica; P133–P146, XP):
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P147 | [21](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29) | Els pagaments en divisa fan servir la taula fixa de 12.1 (`USD` `9123`), no l'«1 € = 1,10 $» dels exemples de la US-28 i la US-42: 20,00 $ → 18,25 € i 150,00 $ → 138,90 €. |
+| P148 | [21.1](#211-origen-dun-pagament-en-divisa) | L'import en euros d'un pagament en divisa és `arrodonir(amount × rateBps / 10000)`, i la comissió des dels euros, `max(arrodonir(eurAmount × 150 / 10000), 50)`. |
+| P149 | [21.1](#211-origen-dun-pagament-en-divisa) | La pantalla tria l'origen (`subaccount` o `main`) i l'envia; el servidor mai no canvia d'origen pel seu compte. |
+| P150 | [21.2](#212-get-apitransfersquote) | `GET /api/transfers/quote?currency&amount` → `{ currency, amount, rateBps, eurAmount, source, subaccountBalance, commission, charge, premium }`. |
+| P151 | [21.3](#213-post-apitransfers-amb-divisa) | `POST /api/transfers` accepta `currency`, `source` i `expectedCharge`, i la resposta guanya `from` (el compte d'origen); `movement` és `null` si es paga des del subcompte. |
+| P152 | [21.3](#213-post-apitransfers-amb-divisa) | Ordre de les validacions: format → `RECIPIENT_NOT_FOUND` → `SELF_TRANSFER` → `SUBACCOUNT_NOT_FOUND` → `INVALID_AMOUNT` → saldo de l'origen → `TRANSFER_LIMIT_EXCEEDED` → `QUOTE_CHANGED`. |
+| P153 | [21.4](#214-qui-rep-i-moviments) | Les entrades de l'historial d'un subcompte guanyen `counterparty` (`null` als canvis). |
+| P154 | [21.4](#214-qui-rep-i-moviments) | `Movement` guanya `fx` (`{ currency, amount, rateBps }`) i `commission`, `null` als moviments d'abans; les entrades d'historial de l'origen d'un canvi guanyen `commission`. |
+| P155 | [21.5](#215-límit-diari-en-euros) | El límit diari d'enviament suma l'`eurAmount` dels pagaments en divisa, sense la comissió. |
+| P156 | [21.6](#216-avisos-a-la-bústia-simulada) | Els avisos `transfer_sent` i `transfer_received` porten l'import en la divisa del pagament, també si qui rep el rep en euros. |
+| P157 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | El límit premium compta l'import en euros sencer de cada canvi i pagament des dels euros; la comissió de la part que el passa té el mínim de l'origen. |
+| P158 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | L'objecte `premium` és `{ monthlyLimit, remainingThisMonth, overLimit }`, amb el que queda després de l'operació (mai menys de `0`). |
+| P159 | [21.7](#217-límit-mensual-sense-comissió-del-client-premium) | Seed: usuari 9 «Client premium» (`premium@evolt.test`, `@premium`) amb 10.000,00 €; els usuaris 1 a 8 són estàndard. `User` guanya `plan`. |
+| P160 | [21.8](#218-get-apiexchangesquote) | `GET /api/exchanges/quote` dona el resum del canvi amb la comissió del premium; `POST /api/exchanges` aplica el que toca sense error i la resposta guanya `premium`. |
+| P161 | [21.9](#219-errors) | Codis nous `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, amb `details.currency`) i `QUOTE_CHANGED` (`409`, amb `details.quote`). |
+
+Propostes del perfil, la contrasenya i les notificacions (T36.1, US-36, US-37 i US-38, PR #382). Comencen a la P162, després de les del pagament en divisa (P147–P161, PR #381), segons el repartiment de numeració de l'equip del 28/11:
+
+| # | Apartat | Proposta |
+|---|---|---|
+| P162 | [22.1](#221-objecte-profile-i-get-apiprofile) | `GET /api/profile` → `Profile` `{ id, name, username, identifier, identifierType }`, les dades de l'usuari de la sessió per a «Editar el perfil». |
+| P163 | [22.2](#222-post-apiprofile) | `POST /api/profile` amb `{ name }` (sense espais als extrems): buit → `INVALID_NAME`; més de 40 caràcters → `VALIDATION_ERROR`. Respon el `Profile`. |
+| P164 | [22.2](#222-post-apiprofile) | El nom nou surt a tot el que es llegeix des d'ara (cerca, destinatari, moviments i avisos nous); els moviments i missatges ja creats es queden amb el nom que tenien. |
+| P165 | [22.3](#223-post-apiprofileidentifiercode) | `POST /api/profile/identifier/code` amb `{ identifier }` envia un `verification_code` a la dada nova (regles de la US-02); tornar-la a cridar és «Envia'm un codi nou». Un sol canvi pendent per usuari. |
+| P166 | [22.3](#223-post-apiprofileidentifiercode) | La dada nova no pot ser el meu `identifier` (`SAME_IDENTIFIER`) ni l'`identifier` o el telèfon d'un altre usuari (`ALREADY_REGISTERED`). |
+| P167 | [22.4](#224-post-apiprofileidentifier) | `POST /api/profile/identifier` amb `{ identifier, code }`, amb l'ordre i els codis de 8.6; respon el `Profile`. |
+| P168 | [22.4](#224-post-apiprofileidentifier) | En verificar-la, la dada antiga ja no serveix per entrar, cap sessió es tanca i, si la nova és un telèfon, també passa a ser el `phone` de la cerca. |
+| P169 | [22.5](#225-post-apiprofilepassword) | `POST /api/profile/password` amb `{ currentPassword, newPassword }` → `{ status: "ok" }`. Ordre: format → `WEAK_PASSWORD` → `WRONG_CURRENT_PASSWORD` → `SAME_PASSWORD`. |
+| P170 | [22.5](#225-post-apiprofilepassword) | Canviar-la manté aquesta sessió, tanca les altres i deixa el missatge `password_changed` a la bústia amb el text de la US-37. |
+| P171 | [22.5](#errors-seguits-de-la-contrasenya-actual) | Comptador d'errors de la contrasenya actual separat del login; el 5è seguit tanca aquesta sessió i respon `401 TOO_MANY_PASSWORD_ATTEMPTS`. |
+| P172 | [22.6](#226-preferències-de-notificacions) | `NotificationPreferences` `{ payments, requests, savings, budgets }`, totes `true` per defecte; Seguretat no hi és. `GET /api/profile/notifications` les dona. |
+| P173 | [22.6](#post-apiprofilenotifications) | `POST /api/profile/notifications` amb una o més claus booleanes desa només aquestes i respon l'objecte sencer. |
+| P174 | [22.7](#227-quins-avisos-filtra-cada-preferència) | Cada `type` de la bústia té una preferència (taula de 22.7); amb la preferència desactivada el missatge no es desa. El filtre és a `services/notifications.py`. |
+| P175 | [22.8](#228-errors) | Codis nous `INVALID_NAME`, `SAME_IDENTIFIER`, `WRONG_CURRENT_PASSWORD`, `SAME_PASSWORD` (`422`) i `TOO_MANY_PASSWORD_ATTEMPTS` (`401`). |
+| P176 | [22.10](#2210-model-intern) | `User` guanya `failed_password_changes` i `notification_preferences`; model `IdentifierChangeCode` i col·lecció `identifier_change_codes`; canviar l'identificador i la contrasenya són transaccions. |
 
 Propostes de les guardioles compartides (T32.1, US-32). Comencen a la P177, després de les del perfil (P162–P176, PR #382), segons el repartiment de numeració de l'equip del 28/11:
 
@@ -1611,7 +1717,7 @@ Aporta diners del compte principal a una guardiola (US-18).
 | `balance` | integer | Saldo **nou** del compte principal, en cèntims. |
 | `pot` | `Pot` | La guardiola amb el saldo nou. |
 | `movement` | `Movement` | El moviment que s'ha creat al compte principal. |
-| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els canvis d'XP que ha fet l'aportació i el total nou. |
+| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els canvis d'XP que ha fet l'aportació, el total nou i el nivell. |
 
 Amb aquesta resposta, el frontend pot pintar el tic verd «Has aportat X € a <nom>» i actualitzar els dos saldos sense tornar a demanar res.
 
@@ -2222,7 +2328,7 @@ Retira diners d'una guardiola al compte principal (US-19). És l'operació inver
 | `balance` | integer | Saldo **nou** del compte principal, en cèntims. |
 | `pot` | `Pot` | La guardiola amb el saldo nou i el progrés recalculat ([11.1](#111-progrés-de-pot)). |
 | `movement` | `Movement` | El moviment que s'ha creat al compte principal. |
-| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els canvis d'XP que ha fet la retirada i el total nou. |
+| `xp` | `xp` | Objecte `xp` de [20.3](#203-xp-a-les-respostes-de-les-accions): els canvis d'XP que ha fet la retirada, el total nou i el nivell. |
 
 Amb aquesta resposta, el frontend pinta el tic verd «Has retirat 30,00 € de Vacances» i «Saldo disponible: 3.825,21 € · Vacances: 120,00 €» sense tornar a demanar res.
 
@@ -2698,7 +2804,7 @@ Exemple amb el canvi de la US-27:
 ### 12.9 Fora de l'abast
 
 - **Aportar a un subcompte:** aquest sprint no hi ha botó «Aportar» (decisió del PO a la US-26). Un subcompte només s'omple i es buida amb un canvi, i no hi ha cap ruta `POST /api/subaccounts/{subaccountId}/topups`.
-- Els pagaments en divisa (US-28) i el canvi sense comissió (US-29).
+- Els pagaments en divisa (US-28 i US-42) i el canvi sense comissió (US-29): són a l'[apartat 21](#21-pagaments-en-divisa-i-client-premium-us-28-us-42-i-us-29).
 - Tipus de canvi variables o d'una API externa.
 
 ### 12.10 Errors
@@ -4381,12 +4487,294 @@ Aquest apartat és per al backend. El frontend no en depèn.
 - **Categoria:** `Movement` guanya el camp intern `manual_category` (`None` o un valor de [18.1](#181-categories)), que és l'únic que es desa. La `category` de l'API és la propietat `Movement.category`: `None` si el moviment no en pot tenir (`Movement.has_category`), si no la triada a mà i, si no n'hi ha, la de la funció pura `automatic_category(concept, icon)`. La llista de categories, les paraules clau i aquesta funció són a `models/category.py`, amb tests propis. La fan servir el llistat, el detall, l'anàlisi i els pressupostos, i cap d'aquests no la copia.
 - **Canvis de divises** (P108): el servei dels canvis posa el `kind` intern `"exchange"` ([apartat 6](#6-model-intern-no-exposat-a-lapi)) al moviment del compte en euros, i `Movement.has_category` és fals amb aquest `kind`. Els canvis desats a Firestore abans d'aquest canvi porten `"other"` i continuen tenint categoria: no es migren.
 - **Mesos i percentatges:** funcions pures per a l'inici i el final d'un mes a Madrid, el mes anterior i els arrodoniments de [18.5](#185-get-apianalysis). Les fan servir l'anàlisi (T34.1) i els pressupostos (T35.1).
+  - Els mesos són a `services/months.py`: el mes d'una data, el mes anterior, els dies d'un mes i si un mes es pot demanar (P114).
+  - Els arrodoniments de [18.5](#185-get-apianalysis) són a `services/analysis_service.py`, perquè només els fa servir l'anàlisi: el `percent` del pressupost es trunca (P117).
+  - El format `YYYY-MM` del paràmetre `month` el comprova el tipus `Month` de `routers/schemas.py`, el mateix per a [18.5](#185-get-apianalysis) i [18.6](#186-objecte-budget-i-get-apibudgets).
 - **Pressupostos:** per usuari i categoria, els imports per mes, p. ex. `{"2026-11": 3000, "2026-12": null}` (`null` vol dir que s'ha tret). L'import d'un mes és el de l'entrada més recent d'aquell mes o d'abans. Posar, canviar o treure escriu l'entrada del mes actual.
 - **Avisos enviats:** per usuari, mes i categoria, si ja s'han enviat el `budget_warning` i el `budget_exceeded`.
 - **XP del mes complert:** per usuari, els mesos ja mirats, perquè cap no doni XP dues vegades. La comprovació va a la dependència que resol l'usuari de les rutes protegides, perquè passi a qualsevol ruta.
 - **Amb Firestore:** el camp `manual_category` va al document del moviment, i hi ha tres col·leccions noves: `budgets` (un document per usuari i categoria), `budget_notices` (un per usuari, mes i categoria) i `budget_xp_months` (un per usuari i mes). Canviar la categoria, i la despesa amb el seu avís, van dins d'una transacció; en memòria, amb el pany.
 - **Seed** **[PROPOSTA — pendent de validar]** (P120): cap categoria triada a mà, cap pressupost i cap avís. `POST /api/dev/reset` ho esborra tot, i `app.data.firestore_seed` també ha d'esborrar les col·leccions noves (`COLLECTIONS`).
 - `Movement.kind` no canvia.
+
+---
+
+## 19. Aportació automàtica (US-21 i US-41)
+
+Programar una aportació automàtica a una guardiola, i pausar-la, reprendre-la, editar-la i eliminar-la. Tasca: T21.1 (issue #296). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-21.md` i `docs/us/US-41.md`); les proves d'acceptació, a [`docs/proves-estalvi.md`](proves-estalvi.md#us-21--programar-una-aportació-automàtica).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T21.2 (backend) | [19.1](#191-objecte-autocontribution) a [19.3](#193-post-apipotspotidauto-contribution), [19.6](#196-quan-es-fan-les-aportacions) a [19.8](#198-avisos-a-la-bústia-simulada) i el model de [19.11](#1911-model-intern) |
+| T41.1 (backend) | [19.4](#194-pausar-i-reprendre) i [19.5](#195-editar-i-eliminar) |
+| T21.3 (frontend) | La targeta «Aportació automàtica» del detall de la guardiola i el formulari «Programar», que criden [19.2](#192-get-apipotspotidauto-contribution) i [19.3](#193-post-apipotspotidauto-contribution) |
+| T41.2 (frontend) | Els botons «Pausar», «Reprendre», «Editar» i «Eliminar» i el diàleg de confirmació, que criden [19.4](#194-pausar-i-reprendre) i [19.5](#195-editar-i-eliminar) |
+
+Tot és com a l'[apartat 9](#9-guardioles-us-17-i-us-18): rutes protegides ([8.2](#82-sessió)), cada usuari només veu i modifica les aportacions de les seves guardioles, imports en cèntims enters, dates ISO 8601 amb el desplaçament de Madrid i claus en camelCase. Els exemples fan servir l'usuari 1 del seed (compte principal amb `379521` i les tres guardioles de [9.8](#98-model-intern-de-lestalvi)) i el moment `2026-11-25T10:00:00+01:00`, un dimecres.
+
+Les rutes que canvien alguna cosa són `POST`, i no `PUT` ni `DELETE`, perquè el CORS i l'`apiClient` només admeten `GET` i `POST`, com a [12.5](#125-post-apisubaccountssubaccountiddelete).
+
+### 19.1 Objecte `AutoContribution`
+
+L'aportació automàtica d'una guardiola. Cada guardiola en té com a màxim una (US-21, criteri 3), així que no té identificador propi: es troba amb el `potId`. **[PROPOSTA — pendent de validar]** (P121, P122)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `potId` | string | La guardiola, amb l'`id` de [9.1](#91-objecte-pot). |
+| `amount` | integer | Import de cada aportació, en cèntims, `> 0`. |
+| `frequency` | `"weekly"` \| `"monthly"` | «Cada setmana» o «Cada mes». |
+| `day` | integer | Amb `weekly`, el dia de la setmana: de `1` (dilluns) a `7` (diumenge), com a ISO 8601. Amb `monthly`, el dia del mes: de `1` a `28`. |
+| `status` | `"active"` \| `"paused"` | L'etiqueta «Activa» o «Pausada». |
+| `pausedReason` | `"user"` \| `"goal_achieved"` \| `null` | Per què està pausada: `"user"` si s'ha tocat «Pausar» (US-41) i `"goal_achieved"` si la guardiola ha arribat a l'objectiu (US-21, criteri 8). La targeta mostra aquest segon cas amb «Objectiu assolit» sota «Pausada». Val `null` si és `active`. |
+| `nextDate` | string \| `null` | Quan es farà la propera aportació: les 00:00 de Madrid del dia programat, en ISO 8601 amb el desplaçament. La targeta en mostra el dia («propera: 1 de des.»). Val `null` si és `paused`. |
+
+- El frontend no calcula mai la `nextDate` ni l'estat: pinta el que rep.
+- Una aportació pausada no té propera aportació. Per això la targeta pausada només diu «El dia 1» (mockup `US-41-pausada`).
+
+Exemple, programada el 25/11 cada mes el dia 1:
+
+```json
+{
+  "potId": "pot-01",
+  "amount": 2500,
+  "frequency": "monthly",
+  "day": 1,
+  "status": "active",
+  "pausedReason": null,
+  "nextDate": "2026-12-01T00:00:00+01:00"
+}
+```
+
+La targeta ho mostra com a «25,00 € cada mes», «El dia 1 · propera: 1 de des.» i «Activa» (mockup `US-21-programada`).
+
+### 19.2 `GET /api/pots/{potId}/auto-contribution`
+
+L'aportació automàtica d'una guardiola, per pintar la targeta del detall (US-21, criteri 1). **[PROPOSTA — pendent de validar]** (P123)
+
+**Resposta `200`:** `{ autoContribution }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `autoContribution` | `AutoContribution` \| `null` | Val `null` si la guardiola no en té cap: la targeta mostra «Encara no n'has programat cap.». |
+
+- La guardiola no existeix o és d'un altre usuari → `POT_NOT_FOUND`, com a [9.4](#94-post-apipotspotidcontributions).
+- Abans de respondre es fan les aportacions pendents ([19.6](#196-quan-es-fan-les-aportacions)), així que la resposta ja té la `nextDate` i l'estat del moment.
+
+### 19.3 `POST /api/pots/{potId}/auto-contribution`
+
+Programa l'aportació automàtica d'una guardiola (US-21). **[PROPOSTA — pendent de validar]** (P123, P124)
+
+**Cos de la petició:** `{ amount, frequency, day }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `amount` | integer | Obligatori. Import en cèntims. Enter JSON estricte, com a P5. |
+| `frequency` | string | Obligatori. `"weekly"` o `"monthly"`. |
+| `day` | integer | Obligatori. Enter JSON estricte, dins del rang de la freqüència ([19.1](#191-objecte-autocontribution)). |
+
+**Resposta `201`:** l'`AutoContribution` creada, amb `status: "active"` i la primera `nextDate`.
+
+Amb aquesta resposta, la pantalla mostra «Aportació automàtica programada.» i torna al detall.
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format del cos → `VALIDATION_ERROR`:
+   - falta algun camp, o `amount` o `day` no són enters JSON estrictes;
+   - `frequency` no és `"weekly"` ni `"monthly"`;
+   - `day` és fora del rang de la freqüència: de 1 a 7 amb `weekly` i de 1 a 28 amb `monthly`. La pantalla no ho deixa triar: els dies 29, 30 i 31 no hi són.
+2. La guardiola no existeix o és d'un altre usuari → `POT_NOT_FOUND`, amb el mateix cos en tots dos casos.
+3. `amount ≤ 0` → `INVALID_AMOUNT`: «L'import ha de ser més gran que 0.» (US-21, criteri 2).
+4. La guardiola ja en té una → `AUTO_CONTRIBUTION_EXISTS` (`409`, codi nou).
+
+**Regles:**
+
+- **En programar no es comprova el saldo** (US-21, criteri 3): es comprova en fer cada aportació ([19.6](#196-quan-es-fan-les-aportacions)). Tampoc hi ha cap import màxim (decisió del PO, 29/11).
+- **Primer dia** (US-21, criteri 4). La primera `nextDate` és el primer dia programat **a partir de demà**, comptant els dies a Madrid. Avui no es fa mai, encara que avui sigui el dia programat.
+
+  | Avui (Madrid) | Programo | Primera `nextDate` |
+  |---|---|---|
+  | Dimecres 25/11 | Cada mes, el dia 25 | `2026-12-25T00:00:00+01:00` |
+  | Dimecres 25/11 | Cada mes, el dia 26 | `2026-11-26T00:00:00+01:00` (demà) |
+  | Dimecres 25/11 | Cada mes, el dia 1 | `2026-12-01T00:00:00+01:00` |
+  | Dimecres 25/11 | Cada setmana, el dimecres (`3`) | `2026-12-02T00:00:00+01:00` |
+  | Dimecres 25/11 | Cada setmana, el dijous (`4`) | `2026-11-26T00:00:00+01:00` (demà) |
+
+- Programar no fa cap aportació ni canvia cap saldo.
+- Si hi ha un error, no es desa res.
+
+**Petició:**
+
+```http
+POST /api/pots/pot-01/auto-contribution HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "amount": 2500,
+  "frequency": "monthly",
+  "day": 1
+}
+```
+
+**Resposta `201`:** l'exemple de [19.1](#191-objecte-autocontribution).
+
+### 19.4 Pausar i reprendre
+
+`POST /api/pots/{potId}/auto-contribution/pause` i `POST /api/pots/{potId}/auto-contribution/resume` (US-41, criteris 2 i 3). **[PROPOSTA — pendent de validar]** (P125)
+
+- **Cos de la petició:** cap.
+- **Resposta `200`:** l'`AutoContribution` amb l'estat nou.
+
+**Ordre de les validacions**, a totes dues rutes:
+
+1. La guardiola no existeix o és d'un altre usuari → `POT_NOT_FOUND`.
+2. La guardiola no té cap aportació automàtica → `AUTO_CONTRIBUTION_NOT_FOUND` (`404`, codi nou).
+
+**Pausar:**
+
+- Deixa `status: "paused"`, `pausedReason: "user"` i `nextDate: null`. La targeta mostra «Pausada» i el botó «Reprendre».
+- Abans de pausar es fan les aportacions que ja tocaven ([19.6](#196-quan-es-fan-les-aportacions)): pausar no desfà ni salta l'aportació d'un dia que ja ha passat.
+- Pausar una aportació que ja està pausada no canvia res, tampoc si està pausada per objectiu, i respon `200` amb l'objecte tal com és.
+
+**Reprendre:**
+
+- Deixa `status: "active"`, `pausedReason: null` i una `nextDate` nova, calculada amb la regla del primer dia de [19.3](#193-post-apipotspotidauto-contribution): el primer dia programat a partir de demà.
+- **Els dies en pausa no es recuperen mai** (US-41, criteri 2): en reprendre no es fa cap aportació dels dies que han passat mentre estava pausada.
+- També es pot reprendre una aportació pausada per objectiu assolit (US-41, criteri 3). Si la guardiola continua a l'objectiu o per sobre, les aportacions es continuen fent, i no es torna a pausar fins que una aportació la torni a fer arribar a l'objectiu des de sota ([19.6](#196-quan-es-fan-les-aportacions)).
+- Reprendre una aportació que ja és activa no canvia res, ni tan sols la `nextDate`, i respon `200`.
+
+Exemple, cada mes el dia 1: pausada el 25/11 i represa el dijous 3/12. L'aportació de l'1/12 no es fa mai, i la `nextDate` passa a ser `2027-01-01T00:00:00+01:00`.
+
+### 19.5 Editar i eliminar
+
+**`POST /api/pots/{potId}/auto-contribution/edit`** (US-41, criteri 4). **[PROPOSTA — pendent de validar]** (P126)
+
+- **Cos de la petició:** `{ amount, frequency, day }`, igual que a [19.3](#193-post-apipotspotidauto-contribution).
+- **Resposta `200`:** l'`AutoContribution` amb les dades noves. La pantalla mostra «Aportació automàtica actualitzada.».
+- **Ordre de les validacions:** els passos 1 a 3 de [19.3](#193-post-apipotspotidauto-contribution), i després `AUTO_CONTRIBUTION_NOT_FOUND` si la guardiola no en té cap.
+- Si està activa, la `nextDate` es torna a calcular amb la regla del primer dia, encara que només canviï l'import. Editar no fa cap aportació.
+- Si està pausada, continua pausada, amb el mateix `pausedReason` i `nextDate: null`: editar no la reprèn.
+
+**`POST /api/pots/{potId}/auto-contribution/delete`** (US-41, criteri 5).
+
+- **Cos de la petició:** cap.
+- **Resposta `200`:** `{ status }`, amb `status` sempre `"ok"`, com a [12.5](#125-post-apisubaccountssubaccountiddelete). La targeta torna a «Encara no n'has programat cap.».
+- **Ordre de les validacions:** `POT_NOT_FOUND` i després `AUTO_CONTRIBUTION_NOT_FOUND`, com a [19.4](#194-pausar-i-reprendre).
+- **Les aportacions ja fetes no es toquen** (US-41): es queden els moviments del compte, les entrades de l'historial de la guardiola i els saldos.
+- Després d'eliminar-la, se'n pot tornar a programar una de nova per a la mateixa guardiola ([19.3](#193-post-apipotspotidauto-contribution)).
+
+### 19.6 Quan es fan les aportacions
+
+No hi ha cap tasca de fons (US-21, decisió E del 24/11). Les aportacions que ja toquen es fan **a la petició següent de l'usuari**: abans de respondre **qualsevol ruta protegida** ([8.2](#82-sessió)), el backend fa les aportacions pendents de totes les guardioles de l'usuari de la sessió, i després respon la ruta amb les dades al dia. Així, «la propera vegada que obro l'app» (US-21, criteri 5), `GET /api/home` ja porta el saldo nou. **[PROPOSTA — pendent de validar]** (P127, P128)
+
+Una aportació automàtica està **pendent** si és `active` i la seva `nextDate` ja ha arribat (`nextDate ≤ ara`). Les pendents es fan de la `nextDate` més antiga a la més nova; si coincideixen en dues guardioles, primer la de la guardiola creada abans. Per a cadascuna:
+
+1. **Si el saldo del compte principal és `≥ amount`**, es fa l'aportació: els quatre canvis de [9.4](#94-post-apipotspotidcontributions) (saldo del compte, saldo de la guardiola, moviment i entrada de l'historial), amb la data de la `nextDate`, és a dir, les 00:00 del dia programat (US-21, criteri 5).
+2. **Si no n'hi ha prou**, aquella aportació no es fa ni es torna a intentar, i arriba l'avís de saldo insuficient ([19.8](#198-avisos-a-la-bústia-simulada)). El saldo es compara amb el d'aquell moment, després de les aportacions anteriors de la mateixa tanda.
+3. La `nextDate` avança un període: 7 dies amb `weekly`, i el mateix dia del mes següent amb `monthly`, que sempre existeix perquè el dia és com a màxim el 28.
+4. Si l'aportació del pas 1 ha fet arribar la guardiola a l'objectiu (`balance < target` abans i `balance ≥ target` després), l'aportació automàtica es pausa sola: `status: "paused"`, `pausedReason: "goal_achieved"` i `nextDate: null`, i arriba l'avís d'objectiu assolit ([19.8](#198-avisos-a-la-bústia-simulada)). No se'n fa cap més.
+
+Es repeteix fins que no en queda cap de pendent. Exemple: programada el 25/11 cada mes el dia 1, amb prou saldo, i l'usuari no torna a obrir l'app fins al 3/2/2027. A la primera petició es fan tres aportacions, en aquest ordre: la de l'1/12, la de l'1/1 i la de l'1/2. La `nextDate` passa a ser `2027-03-01T00:00:00+01:00`.
+
+**Regles:**
+
+- **Tot o res per aportació.** Cada aportació, o cada salt per saldo insuficient, va junt amb l'avançament de la seva `nextDate`: o es fan tots dos o cap. Si una falla, les anteriors de la tanda es queden fetes, la ruta respon `500 INTERNAL_ERROR` i la petició següent continua per la que ha fallat.
+- **Mai dues vegades.** Dues peticions alhora del mateix usuari no fan mai la mateixa aportació dues vegades: la segona veu la `nextDate` que ha deixat la primera.
+- Les aportacions d'un usuari només les fan les seves peticions. Una petició d'un altre usuari, com un enviament que li fa arribar diners, no les fa.
+- Una guardiola sense objectiu (`target: null`) no es pausa mai per objectiu.
+- Una aportació automàtica compta com una aportació normal (US-21, criteri 7): actualitza el progrés ([11.1](#111-progrés-de-pot)) i dona XP com diu l'apartat [20.4](#204-quan-es-guanyen-i-es-perden-xp): +10 dins del màxim diari i +100 si arriba a l'objectiu, sense avís.
+
+**Moviment del compte principal.** És com el de l'aportació manual ([9.4](#94-post-apipotspotidcontributions)), amb dues diferències: **[PROPOSTA — pendent de validar]** (P129)
+
+- `concept: "Aportació automàtica a <nom de la guardiola>"`, p. ex. `"Aportació automàtica a Vacances"`;
+- `date`: la `nextDate` de l'aportació (les 00:00 del dia programat), no el moment de la petició.
+
+La resta és igual: `type: "expense"`, `icon: "savings"`, `counterparty: null`, `status: "completed"`, una `reference` nova i `kind` intern `"other"`.
+
+**Entrada de l'historial de la guardiola:** `concept: "Aportació automàtica"`, `type: "income"` i la mateixa `date` que el moviment. El mockup `US-21-historial` la mostra com a «Aportació automàtica · 1 de des. · 00:00 · +25,00 €».
+
+Com que la data és la del dia programat, el moviment surt a `GET /api/movements` i a l'historial de la guardiola al lloc que li toca per data. Pot quedar per sota de moviments fets més tard ([4.2](#42-get-apimovements), P4).
+
+### 19.7 Efecte sobre altres rutes
+
+- **Aportació manual** ([9.4](#94-post-apipotspotidcontributions)): si fa arribar la guardiola a l'objectiu des de sota i la guardiola té una aportació automàtica activa, aquesta es pausa per objectiu igual que al pas 4 de [19.6](#196-quan-es-fan-les-aportacions), amb el mateix avís i dins de la mateixa operació tot o res (US-21, casos especials). La resposta de l'aportació no canvia de forma.
+- **Retirada** ([11.2](#112-post-apipotspotidwithdrawals)): no toca l'aportació automàtica. Si deixa la guardiola per sota de l'objectiu, una aportació pausada per objectiu continua pausada fins que es reprèn.
+- Cada aportació automàtica feta té els mateixos efectes que una de manual ([9.6](#96-efecte-sobre-altres-rutes)): a `GET /api/home`, el `balance` baixa i el `totalSaved` puja el mateix import, i no compta per al límit diari de recàrrega.
+- Programar, pausar, reprendre, editar i eliminar no canvien cap saldo ni cap moviment.
+
+### 19.8 Avisos a la bústia simulada
+
+Com els de [13.7](#137-avisos-a-la-bústia-simulada), van a la bústia simulada ([8.12](#812-get-apidevoutbox)): dins de l'app no hi ha cap llista d'avisos. **[PROPOSTA — pendent de validar]** (P130)
+
+| `type` | Quan | `text` (amb la guardiola Vacances) |
+|---|---|---|
+| `auto_contribution_failed` | Una aportació se salta per saldo insuficient (US-21, criteri 6) | «No s'ha pogut fer l'aportació automàtica a Vacances: saldo insuficient» |
+| `auto_contribution_paused` | L'aportació es pausa perquè la guardiola ha arribat a l'objectiu (US-21, criteri 8) | «Vacances ha arribat a l'objectiu: s'ha pausat l'aportació automàtica» |
+
+- El text és el de la història, paraula per paraula, amb el nom de la guardiola.
+- `to` i `channel` com a [13.7](#137-avisos-a-la-bústia-simulada). La `date` és el moment en què es processa l'aportació, és a dir, el de la petició.
+- Sense `code` ni `link`.
+- Arriba un avís per cada aportació saltada: si n'hi ha tres de pendents sense saldo, arriben tres avisos.
+
+### 19.9 Errors
+
+Els codis són a la taula de l'[apartat 5](#taula-de-codis). Els missatges són orientatius: el frontend decideix a partir del `code`.
+
+| `code` | HTTP | Ruta | Quan |
+|---|---|---|---|
+| `VALIDATION_ERROR` | 422 | Programar i editar | El cos està mal format o el dia és fora de rang |
+| `POT_NOT_FOUND` | 404 | Totes | La guardiola no existeix o és d'un altre usuari |
+| `INVALID_AMOUNT` | 422 | Programar i editar | `amount ≤ 0` |
+| `AUTO_CONTRIBUTION_EXISTS` | 409 | Programar | La guardiola ja té una aportació automàtica |
+| `AUTO_CONTRIBUTION_NOT_FOUND` | 404 | Pausar, reprendre, editar i eliminar | La guardiola no té cap aportació automàtica |
+
+`AUTO_CONTRIBUTION_EXISTS`:
+
+```json
+{
+  "code": "AUTO_CONTRIBUTION_EXISTS",
+  "message": "Aquesta guardiola ja té una aportació automàtica."
+}
+```
+
+`AUTO_CONTRIBUTION_NOT_FOUND`:
+
+```json
+{
+  "code": "AUTO_CONTRIBUTION_NOT_FOUND",
+  "message": "Aquesta guardiola no té cap aportació automàtica."
+}
+```
+
+Textos de les pantalles de la US-21 i la US-41, en vermell sota el botó: **[PROPOSTA — pendent de validar]** (P131)
+
+| `code` | Text |
+|---|---|
+| `INVALID_AMOUNT` | «L'import ha de ser més gran que 0.» (ja existeix; la pantalla ja no deixa programar-lo) |
+| `POT_NOT_FOUND` | «No s'ha trobat la guardiola.» (ja existeix) |
+| `AUTO_CONTRIBUTION_EXISTS`, `AUTO_CONTRIBUTION_NOT_FOUND` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix). Només surten si l'aportació ha canviat des d'una altra pestanya, i les històries no els donen cap text propi (decisió del PO, 29/11). |
+| `INTERNAL_ERROR` | «S'ha produït un error inesperat. Torna-ho a provar més tard.» (ja existeix) |
+| `NETWORK_ERROR` (només frontend) | «No hi ha connexió amb el servidor. Torna-ho a provar.» (ja existeix) |
+
+Amb un error no es programa res, i l'aportació automàtica queda com estava (US-21, criteri 10; US-41, criteri 6).
+
+### 19.10 Fora de l'abast
+
+- **Eliminar una guardiola.** La US-21 (criteri 9) diu que, si s'elimina la guardiola, també s'elimina la seva aportació automàtica, però avui cap història ni cap ruta elimina guardioles. La ruta que les elimini haurà d'esborrar també la seva aportació automàtica.
+- Una tasca de fons o un rellotge al servidor que faci les aportacions sense cap petició (decisió E).
+- Aportacions automàtiques des d'un subcompte en divisa o entre guardioles.
+
+### 19.11 Model intern
+
+Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pendent de validar]** (P132)
+
+- **`AutoContribution`**: `pot_id`, `user_id`, `amount`, `frequency`, `day`, `status`, `paused_reason` i `next_date` (un `datetime` amb zona, o `None` si està pausada). La clau és `pot_id`: una per guardiola.
+- **Calendari.** La regla del primer dia ([19.3](#193-post-apipotspotidauto-contribution)) i l'avançament d'un període ([19.6](#196-quan-es-fan-les-aportacions)) són funcions pures en un sol mòdul, `services/auto_schedule.py`, amb els seus tests (skill `middle-services`). Hi ha també la pausa per objectiu assolit, que fan servir l'aportació automàtica i la manual ([19.7](#197-efecte-sobre-altres-rutes)). Treballen amb els dies de `Europe/Madrid` (`zoneinfo`), no amb un desplaçament fix: amb el canvi d'hora, la `nextDate` continua sent les 00:00 de Madrid, amb `+01:00` o `+02:00` segons el dia. Exemple, cada diumenge: `2027-03-28T00:00:00+01:00` i, després del canvi d'hora, `2027-04-04T00:00:00+02:00`.
+- **Fer les pendents.** Una sola funció del servei, `run_pending` de `services/auto_contribution_service.py`, que crida la dependència que resol l'usuari de les rutes protegides ([19.6](#196-quan-es-fan-les-aportacions)). Cada aportació fa servir el codi de l'aportació manual de [9.4](#94-post-apipotspotidcontributions), amb el concepte i la data de [19.6](#196-quan-es-fan-les-aportacions), i va dins del mateix `_POT_MONEY_LOCK` que l'aportació i la retirada ([11.6](#116-model-intern)).
+- **Amb Firestore:** col·lecció `auto_contributions`, un document per guardiola, amb l'`id` de la guardiola com a id del document. Cada aportació, o cada salt, va dins d'una **transacció** que torna a llegir el document i comprova que la `nextDate` encara està pendent abans d'escriure. Així, dues peticions alhora no la fan dues vegades.
+- **Invariants:** els de [11.6](#116-model-intern) no canvien. El saldo del compte és la suma dels seus moviments, el d'una guardiola és la suma amb signe del seu historial, i `balance + totalSaved` és igual abans i després de cada aportació automàtica.
+- **Seed:** no té cap aportació automàtica. `POST /api/dev/reset` les esborra totes.
+- **Reseed de producció:** `app.data.firestore_seed` ha d'esborrar també la col·lecció `auto_contributions`.
 
 ---
 
@@ -4479,8 +4867,6 @@ Exemple, el del mockup `US-24-perfil` (180 XP):
 
 Les tres accions que poden canviar els XP afegeixen la clau `xp` a la resposta, perquè la pantalla pinti els avisos i la celebració sense tornar a demanar res (US-23, criteri 3; US-24, criteri 4). **[PROPOSTA — pendent de validar]** (P135, P136)
 
-> **[T24.1 — pendent]** Ara l'`xp` és només `{ changes, total }`: `level` i `levelUp` **encara no surten** a la resposta. Els afegeix la T24.1, amb els nivells de [20.5](#205-nivells); la taula i els exemples d'aquest apartat els porten ja afegits.
-
 | Ruta | Resposta |
 |---|---|
 | `POST /api/pots` ([9.3](#93-post-apipots)) | `{ pot, xp }`. Abans responia el `Pot` sol: vegeu [20.8](#208-efecte-sobre-altres-rutes). |
@@ -4493,10 +4879,10 @@ L'objecte `xp`:
 |---|---|---|
 | `changes` | `XpEntry[]` | Els canvis d'XP que ha fet aquesta petició, **en l'ordre en què han passat**: l'aportació abans que l'objectiu assolit (US-23, criteri 4). Llista buida si no n'hi ha cap, p. ex. a la quarta aportació del dia. Són les mateixes entrades de l'historial ([20.7](#207-get-apixphistory)), amb els mateixos `id`. |
 | `total` | integer | XP totals després de la petició. |
-| `level` | integer | **[T24.1 — pendent]** Nivell després de la petició. |
-| `levelUp` | boolean | **[T24.1 — pendent]** `true` si la petició ha fet pujar de nivell. Llavors, després dels avisos, la pantalla mostra la celebració amb `level` i `total` ([20.9](#209-avisos-i-textos-de-les-pantalles)). Si se'n pugen dos de cop, `level` ja és el final (US-24, criteri 4). |
+| `level` | integer | Nivell després de la petició. |
+| `levelUp` | boolean | `true` si la petició ha fet pujar de nivell. Llavors, després dels avisos, la pantalla mostra la celebració amb `level` i `total` ([20.9](#209-avisos-i-textos-de-les-pantalles)). Si se'n pugen dos de cop, `level` ja és el final (US-24, criteri 4). |
 
-- La clau `xp` hi és sempre, també quan no canvia res: `changes` buit (i, amb la T24.1, `levelUp: false`).
+- La clau `xp` hi és sempre, també quan no canvia res: `changes` buit i `levelUp: false`.
 - Si la petició acaba en error, els XP no canvien ([20.4](#204-quan-es-guanyen-i-es-perden-xp), tot o res).
 - Cap altra ruta porta `xp` a la resposta d'una acció. Els XP dels pressupostos complerts, que no surten d'una acció, arriben amb el `pendingXp` de `GET /api/home` ([20.8](#208-efecte-sobre-altres-rutes)), que té aquesta mateixa forma.
 
@@ -4801,8 +5187,8 @@ L'«Historial d'XP» (US-24, criteris 7 i 8). (P143)
 ### 20.8 Efecte sobre altres rutes
 
 - **`GET /api/home`** guanya dues claus, i la resposta passa a ser `{ balance, totalSaved, lastMovements, xp, pendingXp }`. (P144)
-  - `xp` **[T24.1 — pendent]**: l'objecte `XpStatus` de [20.2](#202-objecte-xpstatus), per a «Nivell X» i «180 / 250 XP» d'Inici (US-24, criteri 5).
-  - `pendingXp` **[T24.1 — pendent]**: els XP dels pressupostos complerts que encara no s'han avisat (P141), amb la mateixa forma que l'`xp` de les accions, `{ changes, total, level, levelUp }` ([20.3](#203-xp-a-les-respostes-de-les-accions)). Inici pinta els avisos i la celebració igual que després d'una acció ([20.9](#209-avisos-i-textos-de-les-pantalles)).
+  - `xp`: l'objecte `XpStatus` de [20.2](#202-objecte-xpstatus), per a «Nivell X» i «180 / 250 XP» d'Inici (US-24, criteri 5).
+  - `pendingXp`: els XP dels pressupostos complerts que encara no s'han avisat (P141), amb la mateixa forma que l'`xp` de les accions, `{ changes, total, level, levelUp }` ([20.3](#203-xp-a-les-respostes-de-les-accions)). Inici pinta els avisos i la celebració igual que després d'una acció ([20.9](#209-avisos-i-textos-de-les-pantalles)).
     - Cada `GET /api/home` els dona **una sola vegada**: quan surten a una resposta, queden avisats, i el `GET /api/home` següent porta `changes` buit i `levelUp: false`. La clau hi és sempre.
     - Només hi surten entrades `budget_month`, del mes més antic al més recent. Les aportacions automàtiques no s'avisen mai.
     - Si la primera petició del mes nou és la mateixa `GET /api/home`, els XP es donen i s'avisen a la mateixa resposta. Si és una altra ruta (p. ex. `GET /api/movements`), els XP es donen allà, i l'avís espera el `GET /api/home` següent.
@@ -4880,7 +5266,7 @@ Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pen
 - **`User`** ja té `xp`, el total. Guanya `level`, el nivell més alt assolit, que val `1` per defecte.
 - **`Pot`** guanya `goal_xp_awarded`, `False` per defecte: es posa a `True` quan la guardiola dona els XP de l'objectiu.
 - **`XpEntry`** (nou): els camps de [20.1](#201-objecte-xpentry), més `user_id`, `seq` (el desempat de P4) i `pot_id` a les entrades d'una guardiola. Les entrades `contribution` porten també `reversed`, que diu si una retirada ja les ha restades. Les entrades `budget_month` porten `notified`, `False` en crear-les, i `level_up`, si en donar-les l'usuari va pujar de nivell: el `pendingXp` de `GET /api/home` són les que tenen `notified` a `False`, i les posa a `True` a la mateixa transacció que les llegeix ([20.8](#208-efecte-sobre-altres-rutes)). El màxim diari compta les entrades `contribution` del dia, restades o no.
-- **Un sol lloc per a cada regla.** Les regles de [20.4](#204-quan-es-guanyen-i-es-perden-xp) i [20.5](#205-nivells) són en un sol mòdul, que fan servir la creació de guardioles, l'aportació manual i l'automàtica, la retirada i els pressupostos (skill `middle-services`). El percentatge de la barra fa servir la funció del progrés de les guardioles (`services/pot_progress.py`), amb el progrés dins del nivell i l'amplada del nivell.
+- **Un sol lloc per a cada regla.** Les regles de [20.4](#204-quan-es-guanyen-i-es-perden-xp) i [20.5](#205-nivells) són en un sol mòdul, que fan servir la creació de guardioles, l'aportació manual i l'automàtica, la retirada i els pressupostos (skill `middle-services`). El percentatge de la barra fa servir la funció del progrés de les guardioles (`services/pot_progress.py`), amb el progrés dins del nivell i l'amplada del nivell. El mòdul és `services/xp_service.py`. L'única excepció és `level_for` (el nivell que toca per uns XP), que és a `models/xp_rules.py`, al costat de la taula de nivells: també el fa servir Firestore per llegir un usuari desat sense `level`.
 - **Invariants:**
   - `xp` és la suma amb signe de les entrades de l'usuari i mai és negatiu;
   - `level` mai baixa i mai és més petit que el nivell que toca pels XP;
@@ -4905,6 +5291,631 @@ Aquest apartat és per al backend. El frontend no en depèn. **[PROPOSTA — pen
   - Usuari 2 i els usuaris de l'equip: 0 XP, nivell 1 i cap entrada.
   - Cap guardiola del seed ha arribat a l'objectiu: totes tenen `goal_xp_awarded` a `False`.
   - Les entrades noves continuen la numeració (`xp-09`…). El comptador es reinicia amb el seed.
+
+---
+
+## 21. Pagaments en divisa i client premium (US-28, US-42 i US-29)
+
+Enviar diners a un altre usuari en una divisa, des del subcompte d'aquella divisa (US-28) o des dels euros (US-42), i el límit mensual sense comissió del client premium (US-29). Tasca: T28.1 (issue #310). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-28.md`, `US-42.md` i `US-29.md`); les proves d'acceptació, a [`docs/proves-multidivisa.md`](proves-multidivisa.md#us-28--pagar-en-divisa-des-del-subcompte).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T28.2 (backend) | [21.2](#212-get-apitransfersquote) sense el premium, [21.3](#213-post-apitransfers-amb-divisa) amb `source: "subaccount"`, la recepció de [21.4](#214-qui-rep-i-moviments), el límit de [21.5](#215-límit-diari-en-euros) i els avisos de [21.6](#216-avisos-a-la-bústia-simulada) |
+| T42.1 (backend) | [21.3](#213-post-apitransfers-amb-divisa) amb `source: "main"`: la comissió, `QUOTE_CHANGED` i el camp `fx` del moviment ([21.4](#214-qui-rep-i-moviments)) |
+| T29.1 (backend) | El client premium del seed, el límit mensual de [21.7](#217-límit-mensual-sense-comissió-del-client-premium), [21.8](#218-get-apiexchangesquote) i la comissió als moviments dels canvis ([21.4](#214-qui-rep-i-moviments)) |
+| T28.3, T42.2 i T29.2 (frontend) | El selector «Divisa» d'«Enviar», els dos «Confirmar» i el resum del canvi, que criden [21.2](#212-get-apitransfersquote), [21.3](#213-post-apitransfers-amb-divisa) i [21.8](#218-get-apiexchangesquote) |
+
+Tot és com a l'[apartat 12](#12-multidivisa-subcomptes-i-canvi-us-25-us-26-i-us-27) i a l'[apartat 13](#13-pagaments-cercar-usuaris-i-enviar-diners-us-13-i-us-14): rutes protegides ([8.2](#82-sessió)), imports enters en la unitat menor de cada divisa, els tipus fixos de [12.1](#121-divises-i-tipus-de-canvi) i el càlcul amb enters (`arrodonir(n / d)`, la meitat cap amunt).
+
+Els exemples parteixen de l'usuari 1 després del canvi de la US-27 (CV-01): el compte principal amb `369371` (3.693,71 €) i el subcompte en dòlars `sub-01` amb `10961` (109,61 $), el saldo que surt al criteri 1 de la US-28. El destinatari és l'Izan (`usr-05`), que no té cap subcompte. Les dates d'exemple són del 28/11/2026 (`+01:00`).
+
+> **Tipus de canvi dels exemples de les històries.** La US-28 i la US-42 calculen amb «1 € = 1,10 $» (20,00 $ → 18,18 €; 150,00 $ → 136,36 € + 2,05 € = 138,41 €). La taula fixa de [12.1](#121-divises-i-tipus-de-canvi), la que ja fan servir el backend i el frontend de la US-25 i la US-27, diu `USD` `9123` (1 $ = 0,9123 €, és a dir, 1 € ≈ 1,0961 $). Aquest apartat fa servir la taula de 12.1 i dona les xifres que en surten: 20,00 $ → 18,25 € i 150,00 $ → 136,85 € + 2,05 € = 138,90 €. La pantalla pot continuar escrivint «1 € = 1,10 $», arrodonit a dos decimals, com ja fa al resum del canvi (CVP-05). Canviar el tipus de l'USD a 1,10 exacte trencaria els exemples i els tests de la US-25 i la US-27 (109,61 $, 1.540,20 €…). El PO ho va confirmar a la PR #381: es manté la taula fixa. **[PROPOSTA — pendent de validar]** (P147)
+
+### 21.1 Origen d'un pagament en divisa
+
+Un pagament en divisa és un enviament de la US-14 amb una divisa triada (US-28). Sempre es cobra d'**un sol origen**, mai dels dos alhora (US-28 i US-42):
+
+| `source` | Història | D'on surten els diners | Comissió | Compta per al límit premium |
+|---|---|---|---|---|
+| `"subaccount"` | US-28 | El subcompte de la divisa, l'import exacte | Cap | No (US-29) |
+| `"main"` | US-42 | El compte en euros: l'import convertit més la comissió | La de la US-27, o la de [21.7](#217-límit-mensual-sense-comissió-del-client-premium) per al premium | Sí |
+
+- **Import en euros** (`eurAmount`) d'un import `amount` en la divisa `D`: `arrodonir(amount × rateBps[D] / 10000)`, la mateixa conversió que el total de [12.1](#121-divises-i-tipus-de-canvi). 20,00 $ → `1825`; 150,00 $ → `13685`. **[PROPOSTA — pendent de validar]** (P148)
+- **Comissió** d'un pagament des dels euros, en cèntims d'euro: `max(arrodonir(eurAmount × 150 / 10000), 50)`, la regla de [12.7](#127-post-apiexchanges) amb l'EUR com a origen. 150,00 $ → `205` (2,05 €), i el càrrec és `13685 + 205 = 13890` («Se't descomptaran 138,90 €»).
+- La pantalla tria l'origen amb la resposta de [21.2](#212-get-apitransfersquote) i l'envia a [21.3](#213-post-apitransfers-amb-divisa). El servidor no canvia mai d'origen pel seu compte: si l'origen triat ja no en té prou, respon l'error i no envia res (US-28, criteri 9). **[PROPOSTA — pendent de validar]** (P149)
+- Amb `source: "main"`, el servidor no comprova si el subcompte en tenia prou: només que l'origen triat en té prou.
+- Amb `currency: "EUR"` (o sense `currency`), l'enviament és el de [13.4](#134-post-apitransfers), sense cap canvi.
+
+### 21.2 `GET /api/transfers/quote`
+
+Les xifres de «Enviar» i «Confirmar» d'un pagament en divisa, calculades pel servidor (US-42, criteri 7). No canvia res. **[PROPOSTA — pendent de validar]** (P150)
+
+**Paràmetres de consulta:** `currency` (codi de [12.1](#121-divises-i-tipus-de-canvi), diferent d'`EUR`) i `amount` (enter `> 0`, en la unitat menor de la divisa).
+
+**Resposta `200`:** `{ currency, amount, rateBps, eurAmount, source, subaccountBalance, commission, charge, premium }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `currency` | string | La divisa. |
+| `amount` | integer | L'import, en la unitat menor de la divisa. |
+| `rateBps` | integer | El tipus de la divisa ([12.1](#121-divises-i-tipus-de-canvi)). La pantalla el fa servir per a «1 € = … $». |
+| `eurAmount` | integer | L'import en euros ([21.1](#211-origen-dun-pagament-en-divisa)), en cèntims. És el que compta per al límit diari ([21.5](#215-límit-diari-en-euros)). |
+| `source` | `"subaccount"` \| `"main"` \| `null` | L'origen que toca: `"subaccount"` si el subcompte en té prou; si no, `"main"` si el compte en euros té prou per al `charge`; si no, `null` («No tens prou saldo.», US-42 criteri 2). |
+| `subaccountBalance` | integer | El saldo del subcompte de la divisa, per a «Saldo en USD: 109,61 $» (US-28, criteri 2). |
+| `commission` | integer | La comissió si es paga des dels euros, en cèntims. `0` si el premium no passa el límit. `0` si `source` és `"subaccount"`. |
+| `charge` | integer | `eurAmount + commission`: el «Se't descomptaran» de la US-42. La comissió és `0` si `source` és `"subaccount"`. |
+| `premium` | objecte \| `null` | `null` per al client estàndard. Per al premium, `{ monthlyLimit, remainingThisMonth, overLimit }` de [21.7](#217-límit-mensual-sense-comissió-del-client-premium), calculat com si es pagués des dels euros. |
+
+- La pantalla de la US-28 (sense la US-42) mostra «No tens prou saldo en USD.» sempre que `source` no sigui `"subaccount"`. Amb la US-42, només quan és `null` mostra «No tens prou saldo.».
+- **Errors:** `currency` o `amount` falten o estan mal formats, o `currency` és `EUR` → `VALIDATION_ERROR`; l'usuari no té cap subcompte en aquesta divisa → `SUBACCOUNT_NOT_FOUND` (el selector només mostra els seus subcomptes, US-28 criteri 1); `amount ≤ 0` → `INVALID_AMOUNT`. Sense sessió, `401`.
+
+**Petició i resposta** (150,00 $, el subcompte només té 109,61 $):
+
+```http
+GET /api/transfers/quote?currency=USD&amount=15000 HTTP/1.1
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "currency": "USD",
+  "amount": 15000,
+  "rateBps": 9123,
+  "eurAmount": 13685,
+  "source": "main",
+  "subaccountBalance": 10961,
+  "commission": 205,
+  "charge": 13890,
+  "premium": null
+}
+```
+
+### 21.3 `POST /api/transfers` amb divisa
+
+La mateixa ruta de [13.4](#134-post-apitransfers), amb tres camps nous opcionals. **[PROPOSTA — pendent de validar]** (P151, P152)
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `currency` | string | Opcional. La divisa del pagament. Sense, o amb `"EUR"`, és un enviament en euros de [13.4](#134-post-apitransfers) i els altres dos camps no s'accepten. |
+| `source` | `"subaccount"` \| `"main"` | Obligatori si `currency` no és `EUR`. L'origen que mostrava «Confirmar» ([21.1](#211-origen-dun-pagament-en-divisa)). |
+| `expectedCharge` | integer | Obligatori si `source` és `"main"`. El `charge` que mostrava «Confirmar» ([21.2](#212-get-apitransfersquote)), en cèntims. |
+
+`amount` és en la unitat menor de `currency`. `toUserId` i `concept` són com a [13.4](#134-post-apitransfers).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format del cos (el de 13.4, més: `currency` no és un string; falta `source` o no és cap dels dos valors; falta `expectedCharge` o no és un enter; o n'hi ha algun amb `currency` `EUR`) → `VALIDATION_ERROR`.
+2. `RECIPIENT_NOT_FOUND`, com a 13.4.
+3. `SELF_TRANSFER`, com a 13.4.
+4. Qui envia no té cap subcompte en `currency`, també si el codi no és a la llista → `SUBACCOUNT_NOT_FOUND`.
+5. `amount ≤ 0` → `INVALID_AMOUNT`.
+6. Saldo de l'origen:
+   - `source: "subaccount"` i `amount` més gran que el saldo del subcompte → `INSUFFICIENT_SUBACCOUNT_BALANCE` (`422`, «No tens prou saldo en USD.», US-28 criteri 4), amb `details.currency`.
+   - `source: "main"` i el `charge` calculat ara més gran que el saldo en euros → `INSUFFICIENT_BALANCE` («No tens prou saldo.», US-42 criteri 2).
+7. Enviat avui + `eurAmount` supera el límit diari ([21.5](#215-límit-diari-en-euros)) → `TRANSFER_LIMIT_EXCEEDED`, com a 13.5.
+8. `source: "main"` i el `charge` calculat ara és diferent d'`expectedCharge` → `QUOTE_CHANGED` (`409`, «El tipus de canvi ha canviat. Revisa l'import.», US-42 criteri 7), amb `details.quote`: la resposta de [21.2](#212-get-apitransfersquote) amb les xifres noves. La pantalla les pinta i no s'envia res fins que es torna a confirmar.
+
+Si qualsevol validació falla, no es mou res. (P152)
+
+- Amb els tipus fixos de [12.1](#121-divises-i-tipus-de-canvi), el `charge` només canvia si canvia el que li queda al premium aquest mes (un canvi o un altre pagament entremig). Els tests de `QUOTE_CHANGED` ho simulen així, o canviant la taula de tipus al test.
+
+**Regles:**
+
+- **Tot o res**, com a [13.4](#134-post-apitransfers): el saldo de l'origen, el del compte de qui rep, el moviment o l'entrada d'historial de cadascú i els dos avisos.
+- Dos pagaments alhora des del mateix origen s'apliquen un darrere l'altre, com a 13.4.
+
+**Resposta `201`:** `{ balance, movement, recipient, from }`
+
+| Camp | Tipus | Descripció |
+|---|---|---|
+| `balance` | integer | Saldo nou del compte en euros de qui envia. Amb `source: "subaccount"` no canvia. |
+| `movement` | `Movement` \| `null` | El moviment del compte en euros de qui envia ([21.4](#214-qui-rep-i-moviments)). `null` amb `source: "subaccount"`: el pagament surt a l'historial del subcompte. |
+| `recipient` | `UserSummary` | Com a 13.4. |
+| `from` | `Subaccount` | El compte d'origen amb el saldo nou ([12.2](#122-objecte-subaccount)): el subcompte, o `main`. La pantalla en treu el saldo del tic verd (US-28 criteri 6, US-42 criteri 4). |
+
+Els enviaments en euros de 13.4 també porten `from` (el `main`), perquè la resposta tingui sempre la mateixa forma.
+
+**Petició** (US-28, 20,00 $ des del subcompte):
+
+```json
+{ "toUserId": "usr-05", "amount": 2000, "concept": "Entrades del concert", "currency": "USD", "source": "subaccount" }
+```
+
+**Resposta `201`:**
+
+```json
+{
+  "balance": 369371,
+  "movement": null,
+  "recipient": { "id": "usr-05", "name": "Izan", "username": "izanfarreny47" },
+  "from": { "id": "sub-01", "currency": "USD", "balance": 8961, "isMain": false, "rateBps": 9123 }
+}
+```
+
+**Petició** (US-42, 150,00 $ des dels euros):
+
+```json
+{ "toUserId": "usr-05", "amount": 15000, "currency": "USD", "source": "main", "expectedCharge": 13890 }
+```
+
+**Resposta `201`:**
+
+```json
+{
+  "balance": 355481,
+  "movement": {
+    "id": "mov-32",
+    "amount": 13890,
+    "concept": "Transferència enviada",
+    "date": "2026-11-28T18:00:00+01:00",
+    "type": "expense",
+    "icon": "transfer",
+    "counterparty": "Izan",
+    "status": "completed",
+    "reference": "EVT-000032",
+    "fx": { "currency": "USD", "amount": 15000, "rateBps": 9123 },
+    "commission": 205
+  },
+  "recipient": { "id": "usr-05", "name": "Izan", "username": "izanfarreny47" },
+  "from": { "id": "main", "currency": "EUR", "balance": 355481, "isMain": true, "rateBps": 10000 }
+}
+```
+
+### 21.4 Qui rep i moviments
+
+**Qui rep** (US-28, criteri 7; US-42, criteri 6):
+
+- Si té un subcompte en la divisa, el rep allà, l'import exacte («+20,00 $»).
+- Si no, el rep al compte en euros, l'`eurAmount` sense comissió: 20,00 $ → `1825` («+18,25 €»).
+- Mai no se li crea cap subcompte.
+
+**Moviments i entrades d'historial:**
+
+| Compte | On surt | `type` | `amount` |
+|---|---|---|---|
+| Subcompte de qui envia (`source: "subaccount"`) | Historial del subcompte ([12.6](#126-get-apisubaccountssubaccountidmovements)) | `expense` | L'import en la divisa |
+| Compte en euros de qui envia (`source: "main"`) | `GET /api/home` i `GET /api/movements` | `expense` | `charge`: l'import en euros més la comissió («−138,90 €», US-42 criteri 5) |
+| Subcompte de qui rep | Historial del seu subcompte | `income` | L'import en la divisa |
+| Compte en euros de qui rep | `GET /api/home` i `GET /api/movements` | `income` | `eurAmount` |
+
+- El concepte i el `counterparty` són els de [13.4](#134-post-apitransfers): el concepte de la petició o «Transferència enviada» / «Transferència rebuda», i el nom visible de l'altra persona.
+- **Entrades de l'historial d'un subcompte** ([12.6](#126-get-apisubaccountssubaccountidmovements)): guanyen el camp `counterparty` (string \| `null`), el nom visible de l'altra persona, perquè l'historial mostri «−20,00 $» amb el nom i el concepte (US-28, criteri 8). Les entrades dels canvis el tenen a `null`. **[PROPOSTA — pendent de validar]** (P153)
+- **`Movement`** ([apartat 3](#3-objecte-movement)) guanya dos camps opcionals, `null` a tots els moviments d'abans. **[PROPOSTA — pendent de validar]** (P154)
+
+  | Camp | Tipus | Notes |
+  |---|---|---|
+  | `fx` | `{ currency, amount, rateBps }` \| `null` | La divisa, l'import en la divisa i el tipus d'un moviment en euros que ve d'una altra divisa: un pagament des dels euros, un pagament rebut en euros o un canvi amb el compte en euros. La pantalla en fa «150,00 $ · 1 € = … $» (US-42, criteri 5). |
+  | `commission` | integer \| `null` | La comissió en cèntims d'euro inclosa a l'`amount`. `0` si el premium no n'ha pagat; `null` si no n'hi ha cap a aplicar. La pantalla només mostra «Comissió: 2,05 €» si és més gran que 0 (US-42 criteri 5, US-29 criteri 6). |
+
+- Els moviments d'un canvi ([12.8](#128-moviments-dun-canvi-i-efecte-sobre-altres-rutes)) al compte en euros també porten `fx` (la divisa de l'altre compte i el seu import). Si l'EUR n'és l'origen, porten `commission`; si n'és el destí, `commission: null`, perquè la comissió es paga en la divisa d'origen.
+- Les entrades de l'historial d'un subcompte que és l'origen d'un canvi guanyen també `commission` (en la unitat menor de la divisa), perquè la US-29 (criteri 6) demana veure-la «als moviments». **[PROPOSTA — pendent de validar]** (P154)
+
+### 21.5 Límit diari en euros
+
+- El límit d'enviament de [13.5](#135-límit-diari-denviament) (1.000,00 € al dia) suma l'**`eurAmount`** de cada pagament en divisa, sense la comissió, i l'import dels enviaments en euros (US-28, criteri 5). 20,00 $ compten `1825`. **[PROPOSTA — pendent de validar]** (P155)
+- `GET /api/transfers/limit` no canvia de forma: el `remainingToday` ja descompta els pagaments en divisa. Després dels 20,00 $ de l'exemple, `98175`.
+- La pantalla compara el `eurAmount` de [21.2](#212-get-apitransfersquote) amb el `remainingToday` per mostrar «Has superat el límit diari de 1.000,00 €.» abans de confirmar.
+
+### 21.6 Avisos a la bústia simulada
+
+Els mateixos missatges de [13.7](#137-avisos-a-la-bústia-simulada), amb l'import en la divisa del pagament i el format de la pantalla (el símbol al final, i el ien sense decimals):
+
+| `type` | A qui | `text` (exemple de 21.3) |
+|---|---|---|
+| `transfer_sent` | Qui envia | «Has enviat 20,00 $ a Izan.» |
+| `transfer_received` | Qui rep | «Usuari demo t'ha enviat 20,00 $: Entrades del concert.» |
+
+- Qui rep veu l'import en la divisa del pagament encara que el rebi en euros (US-28, criteri 7). **[PROPOSTA — pendent de validar]** (P156)
+
+### 21.7 Límit mensual sense comissió del client premium
+
+| Límit | Valor | Equivalent |
+|---|---|---|
+| Import en euros sense comissió per mes natural de Madrid | `500000` | 5.000,00 € |
+
+- **Què hi compta** (US-29): l'import en euros de cada canvi ([12.7](#127-post-apiexchanges)) i de cada pagament des dels euros ([21.3](#213-post-apitransfers-amb-divisa)) del client premium. L'import en euros d'un canvi és `amount` si l'origen és l'EUR, i `arrodonir(amount × rateBps[origen] / 10000)` si no. Els pagaments des d'un subcompte no hi compten. Compta l'import sencer, també la part que passa el límit.
+- **El mes** comença el dia 1 a les 00:00 de `Europe/Madrid` ([apartat 1](#què-vol-dir-avui)).
+- **Comissió** d'una operació amb import en euros `E`, quan al mes li queden `R` sense comissió:
+  - `E ≤ R`: `0`.
+  - `R = 0`: la comissió normal ([12.7](#127-post-apiexchanges) o [21.1](#211-origen-dun-pagament-en-divisa)).
+  - Si no, la part que passa el límit és `E − R` (en euros), i la comissió és l'1,5 % d'aquesta part amb el mínim de l'origen: `max(arrodonir(base × 150 / 10000), mínim[origen])`, on `base` és `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` en la unitat menor de l'origen si no.
+  - Exemple de la US-29: ha canviat 4.900 € aquest mes i ara en canvia 300 € → `R = 10000`, la part que passa és `20000` i la comissió, `300` (3,00 €).
+  - **[PROPOSTA — pendent de validar]** (P157)
+- **L'objecte `premium`** de [21.2](#212-get-apitransfersquote) i [21.8](#218-get-apiexchangesquote): `{ monthlyLimit, remainingThisMonth, overLimit }`, tots en cèntims d'euro. `monthlyLimit` és `500000`; `remainingThisMonth`, el que li quedarà **després** de l'operació, ja calculat perquè la pantalla no faci el càlcul (`R − E`, mai menys de `0`); `overLimit`, la part de l'operació que passa el límit (`0` si no en passa). Amb aquests valors la pantalla escriu «Et queden X € sense comissió aquest mes» si `overLimit` és `0` i, si no, només «Passes el límit en X €: només pagues comissió d'aquesta part» (US-29, criteris 3 i 4). Exemple del PO a la PR #381: ha canviat 4.000 € aquest mes i ara en canvia 300 € → «Et queden 700,00 € sense comissió aquest mes» (`remainingThisMonth: 70000`). **[PROPOSTA — pendent de validar]** (P158)
+- El client estàndard no té límit: sempre paga la comissió normal i el seu `premium` és `null` (US-29, criteri 7).
+- **Model intern:** `User` guanya el camp `plan` (`"standard"` o `"premium"`, per defecte `"standard"`). Cada canvi i cada pagament des dels euros desa el seu import en euros, i el límit suma els del mes de l'usuari, com el límit diari suma els `transfer_out` d'avui ([13.9](#139-model-intern)). El càlcul de la comissió amb el límit va al mòdul de divises de [12.11](#1211-model-intern-de-multidivisa).
+- **Seed:** un usuari nou, l'usuari 9 (`usr-09`), «Client premium», `premium@evolt.test`, `@premium`, telèfon `+34611223309`, `plan: "premium"`, el compte principal amb `1000000` (10.000,00 €), sense subcomptes, sense moviments i sense res gastat del límit. Surt a la cerca i a la llista inicial de [13.2](#132-get-apiusers), després d'Alicia. Els usuaris 1 a 8 són `"standard"`, i per això els exemples i els tests de la US-27 no canvien. **[PROPOSTA — pendent de validar]** (P159)
+
+### 21.8 `GET /api/exchanges/quote`
+
+El resum del canvi (US-27) calculat pel servidor, perquè la comissió del premium depèn del que ja ha canviat aquest mes (US-29, criteri 8). No canvia res. **[PROPOSTA — pendent de validar]** (P160)
+
+**Paràmetres de consulta:** `fromCurrency`, `toCurrency` i `amount`, els de [12.7](#127-post-apiexchanges).
+
+**Resposta `200`:** `{ amount, commission, charge, received, premium }`: `charge` és `amount + commission`, en la unitat menor de l'origen; `premium`, l'objecte de [21.7](#217-límit-mensual-sense-comissió-del-client-premium) o `null`.
+
+- Els errors són els de [12.7](#127-post-apiexchanges) fins al pas 5 (`VALIDATION_ERROR`, `SAME_CURRENCY`, `SUBACCOUNT_NOT_FOUND`, `INVALID_AMOUNT` i `AMOUNT_TOO_SMALL`). El saldo no es comprova: la pantalla ja el té.
+- `POST /api/exchanges` torna a calcular-ho tot. Si el límit ha canviat entremig, aplica el que toca, sense cap error, i la resposta porta la `commission` cobrada (US-29, criteri 8). La resposta de 12.7 guanya també el camp `premium`.
+
+```json
+{
+  "amount": 30000,
+  "commission": 300,
+  "charge": 30300,
+  "received": 32884,
+  "premium": { "monthlyLimit": 500000, "remainingThisMonth": 0, "overLimit": 20000 }
+}
+```
+
+L'exemple és el del client premium de la US-29: 300 € a dòlars després d'haver-ne canviat 4.900 €.
+
+### 21.9 Errors
+
+Els codis són a la taula de l'[apartat 5](#taula-de-codis). El frontend decideix a partir del `code`.
+
+| `code` | HTTP | Ruta | Quan |
+|---|---|---|---|
+| `VALIDATION_ERROR` | 422 | `GET /api/transfers/quote`, `POST /api/transfers`, `GET /api/exchanges/quote` | Paràmetres o cos mal formats |
+| `SUBACCOUNT_NOT_FOUND` | 404 | `GET /api/transfers/quote`, `POST /api/transfers` | Qui envia no té cap subcompte en la divisa |
+| `INVALID_AMOUNT` | 422 | `GET /api/transfers/quote`, `POST /api/transfers` | `amount ≤ 0` |
+| `INSUFFICIENT_SUBACCOUNT_BALANCE` | 422 | `POST /api/transfers` | Amb `source: "subaccount"`, l'import supera el saldo del subcompte. `details: { currency }` |
+| `INSUFFICIENT_BALANCE` | 422 | `POST /api/transfers` | Amb `source: "main"`, el càrrec supera el saldo en euros |
+| `TRANSFER_LIMIT_EXCEEDED` | 422 | `POST /api/transfers` | Enviat avui + `eurAmount` > `100000` |
+| `QUOTE_CHANGED` | 409 | `POST /api/transfers` | Amb `source: "main"`, el càrrec ja no és l'`expectedCharge`. `details: { quote }` |
+
+Textos de les pantalles, en vermell:
+
+| `code` | Text |
+|---|---|
+| `INSUFFICIENT_SUBACCOUNT_BALANCE` | «No tens prou saldo en USD.», amb el codi de `details.currency` (US-28) |
+| `INSUFFICIENT_BALANCE` | «No tens prou saldo.» (P85, US-42) |
+| `TRANSFER_LIMIT_EXCEEDED` | «Has superat el límit diari de 1.000,00 €.» (US-14, US-28) |
+| `QUOTE_CHANGED` | «El tipus de canvi ha canviat. Revisa l'import.» (US-42) |
+| Error del servidor o de xarxa | Els de la US-28 i la US-42, criteri 10 i 8 (ja existeixen) |
+
+- `INSUFFICIENT_SUBACCOUNT_BALANCE` és un codi nou i no `INSUFFICIENT_BALANCE`, perquè la US-28 en demana un text diferent i el text únic de la P85 continua valent per a tota la resta. **[PROPOSTA — pendent de validar]** (P161)
+
+---
+
+## 22. Perfil, contrasenya i notificacions (US-36, US-37 i US-38)
+
+Editar el nom visible i canviar l'email o el telèfon amb un codi (US-36), canviar la contrasenya amb l'actual (US-37) i triar quins avisos arriben a la bústia (US-38). Tasca: T36.1 (issue #347). Les pantalles, els textos i els mockups són a les històries (`docs/us/US-36.md`, `US-37.md` i `US-38.md`); les proves d'acceptació, a [`docs/proves-perfil.md`](proves-perfil.md).
+
+| Tasca | Què implementa d'aquest apartat |
+|---|---|
+| T36.2 (backend, #348) | [22.1](#221-objecte-profile-i-get-apiprofile), [22.2](#222-post-apiprofile), [22.3](#223-post-apiprofileidentifiercode) i [22.4](#224-post-apiprofileidentifier) |
+| T37.1 (backend, #351) | [22.5](#225-post-apiprofilepassword) |
+| T38.1 (backend, #354) | [22.6](#226-preferències-de-notificacions) i [22.7](#227-quins-avisos-filtra-cada-preferència) |
+| T36.3, T37.2 i T38.2 (frontend, #349, #352 i #355) | «Editar el perfil», «Canviar la contrasenya» i «Notificacions», que criden aquestes rutes |
+
+Totes les rutes són **protegides** ([8.2](#82-sessió)): sense sessió, `401 UNAUTHENTICATED`. Com a la resta de l'API, només fan servir `GET` i `POST`, perquè el CORS i l'`apiClient` no n'admeten d'altres ([12.5](#125-post-apisubaccountssubaccountiddelete)).
+
+Els exemples són de l'usuari 1 del seed (`usr-01`, «Usuari demo», `demo@evolt.test`, contrasenya `Evolt2026`, [13.9](#139-model-intern)).
+
+### 22.1 Objecte `Profile` i `GET /api/profile`
+
+Les dades que mostren «Editar el perfil» i l'avatar d'inicials (US-36, criteri 1). Fins ara cap ruta donava les dades de l'usuari de la sessió. (P162)
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `id` | string | El mateix `usr-01` de l'`UserSummary` ([13.1](#131-objecte-usersummary)). |
+| `name` | string \| `null` | Nom visible. `null` si no en té (els que es registren a la US-01): llavors l'avatar fa servir les inicials de l'`@usuari` (US-36, casos especials). |
+| `username` | string | L'`@usuari`, sense l'`@`. No es pot editar. |
+| `identifier` | string | L'email o el telèfon amb què s'entra, normalitzat ([8.3](#83-identificador-email-o-telèfon)). |
+| `identifierType` | `"email"` \| `"phone"` | Diu a la pantalla si ha d'escriure «Email actualitzat.» o «Telèfon actualitzat.» (US-36, criteri 6). |
+
+**Resposta `200`:** el `Profile`.
+
+```http
+GET /api/profile HTTP/1.1
+Authorization: Bearer <token>
+```
+
+```json
+{
+  "id": "usr-01",
+  "name": "Usuari demo",
+  "username": "demo",
+  "identifier": "demo@evolt.test",
+  "identifierType": "email"
+}
+```
+
+- Mai hi surten la contrasenya, el hash ni cap codi.
+- `GET /api/profile` no canvia res. Només pot respondre `401` i `500 INTERNAL_ERROR`.
+
+### 22.2 `POST /api/profile`
+
+Desa el nom visible («Desar», US-36, criteris 2 i 3). (P163)
+
+**Cos de la petició:** `{ name }`
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `name` | string | El nom nou. Es treuen els espais del principi i del final abans de validar-lo i de desar-lo. |
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format: falta `name`, no és un string o, sense els espais dels extrems, passa de **40 caràcters** → `422 VALIDATION_ERROR`. La pantalla no deixa escriure més de 40 caràcters a «Nom visible» (`maxlength`) i no mostra cap missatge (decisió del PO a la PR #382).
+2. Buit o només espais → `422 INVALID_NAME`, «El nom no pot estar buit.».
+
+**Resposta `200`:** el `Profile` amb el nom nou. Desar el mateix nom que ja hi havia respon `200` i no canvia res (la pantalla ja desactiva «Desar», criteri 2).
+
+```http
+POST /api/profile HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "name": "  Huabin Fu "
+}
+```
+
+```json
+{
+  "id": "usr-01",
+  "name": "Huabin Fu",
+  "username": "demo",
+  "identifier": "demo@evolt.test",
+  "identifierType": "email"
+}
+```
+
+**On surt el nom nou** (US-36, criteri 3). (P164)
+
+- Des d'ara, a tot el que es llegeix en el moment: el `Profile`, l'`UserSummary` de la cerca i del destinatari ([13.1](#131-objecte-usersummary)), els moviments i les sol·licituds noves i els avisos nous de la bústia. A l'exemple, la cerca de la US-13 dels altres usuaris troba «Huabin Fu» i l'avatar passa de «UD» a «HF».
+- Els moviments i els missatges **que ja existien** es queden amb el nom que tenien, perquè el backend desa el nom de l'altra persona quan crea el moviment (`counterparty`, [13.4](#134-post-apitransfers)) i un moviment no canvia després de fet, com en un extracte bancari. El criteri 3 vol dir tot el que es llegeix en el moment (Inici, la cerca de la US-13) i el que es crea a partir d'ara (decisió del PO a la PR #382).
+- Canviar el nom no tanca cap sessió.
+
+### 22.3 `POST /api/profile/identifier/code`
+
+Demana el codi per canviar l'email o el telèfon («Enviar codi» i «Envia'm un codi nou», US-36, criteris 4 i 5). (P165)
+
+**Cos de la petició:** `{ identifier }`, la dada nova (email o telèfon, [8.3](#83-identificador-email-o-telèfon)).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format: falta el camp o l'`identifier` no és vàlid → `422 VALIDATION_ERROR`.
+2. Un cop normalitzat, és el meu `identifier` → `422 SAME_IDENTIFIER`, «Aquest ja és el teu email o telèfon.».
+3. És l'`identifier` d'un altre compte, pendent o actiu, o el telèfon (`phone`) d'un altre usuari ([13.9](#139-model-intern)) → `409 ALREADY_REGISTERED`, «Aquest email o telèfon ja té un compte.». Amb el telèfon, perquè dos usuaris no puguin tenir el mateix telèfon a la cerca de la US-13. (P166)
+
+**Resposta `200`:** `{ identifier }`, la dada nova normalitzada, que «Verifica'l» mostra.
+
+**Efectes:**
+
+- Es genera un codi de 6 xifres per a aquesta dada nova i es deixa a la bústia simulada **a la dada nova**, mai a l'antiga: un missatge `verification_code`, amb el mateix text i el mateix `code` de [8.12](#812-get-apidevoutbox), pel canal de la dada nova (`email` o `sms`).
+- Les regles són les de la US-02 ([8.1](#81-límits-de-temps-i-dintents)): caduca als 10 minuts i el 5è codi incorrecte el bloqueja.
+- Cada usuari té com a màxim **un canvi pendent**. Tornar a cridar la ruta («Envia'm un codi nou», o una altra dada) substitueix el codi anterior: l'anterior deixa de servir, el comptador d'intents torna a zero i els 10 minuts tornen a començar.
+- Encara no canvia res del compte: fins que no es verifica el codi, s'entra amb la dada antiga (criteri 7).
+
+```http
+POST /api/profile/identifier/code HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "identifier": "Usuari.Demo@Evolt.test"
+}
+```
+
+```json
+{
+  "identifier": "usuari.demo@evolt.test"
+}
+```
+
+### 22.4 `POST /api/profile/identifier`
+
+Comprova el codi i canvia l'email o el telèfon («Verifica'l», US-36, criteris 5 a 7). (P167)
+
+**Cos de la petició:** `{ identifier, code }`, la mateixa dada nova de [22.3](#223-post-apiprofileidentifiercode) i el codi de 6 xifres (string, com a [8.6](#86-post-apiauthverify)).
+
+**Ordre de les validacions.** S'aturen al primer error. És el mateix ordre que [8.6](#86-post-apiauthverify):
+
+1. Format: falta un camp, l'`identifier` no és vàlid o `code` no són exactament 6 xifres → `422 VALIDATION_ERROR`. No compta com a intent.
+2. No hi ha cap canvi pendent de l'usuari cap a aquest `identifier` (normalitzat) → `422 INVALID_CODE`. No compta com a intent.
+3. El codi ja ha rebut 5 codis incorrectes → `429 TOO_MANY_ATTEMPTS`, encara que ara sigui correcte.
+4. El codi ha caducat → `422 CODE_EXPIRED`. No compta com a intent.
+5. El codi no és correcte → suma un intent. Si és el 5è → `429 TOO_MANY_ATTEMPTS`; si no → `422 INVALID_CODE`.
+6. Mentrestant, un altre compte s'ha quedat aquesta dada → `409 ALREADY_REGISTERED`. El codi deixa de servir.
+
+`INVALID_CODE` i `CODE_EXPIRED` porten el text de la US-02, «El codi no és correcte o ha caducat.», i `TOO_MANY_ATTEMPTS`, «Has fet massa intents. Demana un codi nou.» ([8.14](#814-textos-dels-errors-daccés)).
+
+**Resposta `200`:** el `Profile` amb la dada nova. Amb `identifierType` la pantalla escriu «Email actualitzat.» o «Telèfon actualitzat.».
+
+```json
+{
+  "id": "usr-01",
+  "name": "Usuari demo",
+  "username": "demo",
+  "identifier": "usuari.demo@evolt.test",
+  "identifierType": "email"
+}
+```
+
+**Efectes** (criteri 6 i casos especials). (P168)
+
+- `identifier` i `identifier_type` canvien, i el codi deixa de servir. Des d'ara s'entra amb la dada nova; amb l'antiga, el login respon `401 INVALID_CREDENTIALS` com amb qualsevol dada que no existeix ([8.8](#88-post-apiauthlogin)).
+- **Cap sessió es tanca**, tampoc la dels altres dispositius.
+- Si la dada nova és un telèfon, també passa a ser el `phone` de l'usuari (el de la cerca de la US-13). Si és un email, el `phone` no canvia.
+- La contrasenya, el comptador d'errors de login i el bloqueig no canvien.
+- Amb 5 codis incorrectes, la dada antiga continua funcionant (criteri 7): només cal demanar un codi nou.
+
+### 22.5 `POST /api/profile/password`
+
+Canvia la contrasenya amb l'actual («Canviar la contrasenya», US-37). (P169)
+
+**Cos de la petició:** `{ currentPassword, newPassword }`
+
+| Camp | Tipus | Notes |
+|---|---|---|
+| `currentPassword` | string | La contrasenya actual. |
+| `newPassword` | string | La nova ([8.4](#84-política-de-contrasenya)). |
+
+«Repeteix la contrasenya nova» només existeix a la pantalla: el frontend comprova que coincideixen («Les contrasenyes no coincideixen», sense punt final) i **no** l'envia, com al registre ([8.5](#85-post-apiauthregister)).
+
+**Ordre de les validacions.** S'aturen al primer error:
+
+1. Format: falta un camp, un tipus no és correcte o alguna de les dues passa de 72 bytes → `422 VALIDATION_ERROR`. No compta com a intent.
+2. La nova no compleix la política → `422 WEAK_PASSWORD`, «La contrasenya ha de tenir 8 caràcters, una majúscula i un número.». No compta com a intent: la mateixa comprovació també es fa a la pantalla (US-37, casos especials).
+3. L'actual no és correcta → suma un error ([més avall](#errors-seguits-de-la-contrasenya-actual)) i respon `422 WRONG_CURRENT_PASSWORD`, «La contrasenya actual no és correcta.». La pantalla buida la casella «Contrasenya actual» (criteri 4).
+4. La nova és igual que l'actual → `422 SAME_PASSWORD`, «La contrasenya nova ha de ser diferent de l'actual.». L'actual era correcta, així que el comptador d'errors torna a zero.
+
+La comprovació de «igual que l'actual» va després de l'actual perquè només té sentit si l'actual és correcta.
+
+**Resposta `200`:** `{ status }`, amb `status` sempre `"ok"`.
+
+**Efectes** (criteris 6 i 7). (P170)
+
+- La contrasenya canvia (es desa el hash nou amb bcrypt) i el comptador d'errors de la contrasenya actual torna a zero.
+- **Aquesta sessió continua oberta i es tanquen totes les altres** de l'usuari. És la diferència amb la recuperació de la US-04 ([8.11](#811-post-apiauthreset-password)), que les tanca totes.
+- Es deixa a la bústia simulada un missatge `password_changed` a l'`identifier` de l'usuari, amb el text del criteri 7: «La contrasenya d'Evolt s'ha canviat. Si no has estat tu, recupera-la amb «He oblidat la contrasenya».». Sense `code` ni `link`.
+- El comptador d'errors de login i el bloqueig del login ([8.8](#88-post-apiauthlogin)) no canvien.
+
+```http
+POST /api/profile/password HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "currentPassword": "Evolt2026",
+  "newPassword": "Platja2026"
+}
+```
+
+```json
+{
+  "status": "ok"
+}
+```
+
+#### Errors seguits de la contrasenya actual
+
+US-37, criteri 5 i casos especials. (P171)
+
+- Cada `WRONG_CURRENT_PASSWORD` suma 1 a un comptador de l'usuari, **diferent** del dels errors de login: equivocar-se aquí no bloqueja el login, i al revés.
+- El comptador torna a zero quan l'actual és correcta (també amb `SAME_PASSWORD`) i quan la contrasenya canvia per qualsevol via (aquí o amb l'enllaç de la US-04).
+- El **5è error seguit** tanca la sessió d'aquest token, posa el comptador a zero i respon `401 TOO_MANY_PASSWORD_ATTEMPTS`, «La sessió s'ha tancat per massa intents.». La pantalla torna a «Inicia sessió», com amb qualsevol `401`. Les altres sessions i la contrasenya no canvien, i no es bloqueja el compte.
+- A «Inicia sessió» surt aquest text, «La sessió s'ha tancat per massa intents.», com ja surt «La sessió s'ha tancat per inactivitat.» amb `SESSION_EXPIRED` (decisió del PO a la PR #382).
+
+### 22.6 Preferències de notificacions
+
+Un interruptor per tipus d'avís, desat al servidor (US-38, criteris 1 a 8). (P172)
+
+**Objecte `NotificationPreferences`:**
+
+| Camp | Tipus | Interruptor de la US-38 |
+|---|---|---|
+| `payments` | boolean | «Pagaments» |
+| `requests` | boolean | «Sol·licituds» |
+| `savings` | boolean | «Estalvi» |
+| `budgets` | boolean | «Pressupostos» |
+
+- «Seguretat» no hi és: sempre està activada i no té interruptor (criteri 3).
+- Un usuari nou, i tots els del seed, els tenen **tots a `true`** (criteri 4).
+- Les quatre claus hi són sempre.
+
+#### `GET /api/profile/notifications`
+
+**Resposta `200`:** les `NotificationPreferences`. No canvia res.
+
+```json
+{
+  "payments": true,
+  "requests": true,
+  "savings": true,
+  "budgets": true
+}
+```
+
+#### `POST /api/profile/notifications`
+
+Desa un o més interruptors (criteri 5: cada toc es desa sol, sense botó «Desar»). (P173)
+
+**Cos de la petició:** un objecte amb **una o més** de les quatre claus, cadascuna amb un boolean. Les que no hi són no canvien.
+
+- Cos buit (`{}`), una clau que no és cap de les quatre (també `security`) o un valor que no és boolean → `422 VALIDATION_ERROR`, i no canvia res.
+- **Resposta `200`:** les `NotificationPreferences` senceres, ja desades.
+- La pantalla mostra «Preferències desades.» en rebre el `200`; amb qualsevol error, l'interruptor torna on era i surt «No s'han pogut desar les preferències. Torna-ho a provar.» (criteri 8).
+- Les preferències són de l'usuari, no de la sessió: no canvien en tancar la sessió ni des d'un altre dispositiu (criteri 7).
+
+```http
+POST /api/profile/notifications HTTP/1.1
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "requests": false
+}
+```
+
+```json
+{
+  "payments": true,
+  "requests": false,
+  "savings": true,
+  "budgets": true
+}
+```
+
+### 22.7 Quins avisos filtra cada preferència
+
+Cada missatge de la bústia simulada ([8.12](#812-get-apidevoutbox)) és d'un tipus de la US-38. Si el tipus està desactivat per a qui l'ha de rebre, el missatge **no es desa** a la bústia; els que ja hi eren es queden (criteri 6). (P174)
+
+| Preferència | `type` dels missatges | On es defineixen |
+|---|---|---|
+| `payments` | `transfer_sent`, `transfer_received`, `incoming_transfer` | [13.7](#137-avisos-a-la-bústia-simulada); `incoming_transfer`, a la US-12 (apartat 16, a la seva branca) |
+| `requests` | `money_request`, `money_request_rejected` | [14.6](#146-avís-a-la-bústia-simulada); `money_request_rejected`, a la US-40 (apartat 15) |
+| `savings` | `auto_contribution_failed`, `auto_contribution_paused` i les invitacions a guardioles compartides | US-21 (apartat 19, PR #379); les invitacions encara no tenen contracte |
+| `budgets` | `budget_warning`, `budget_exceeded` | US-35 (apartat 18, PR #377) |
+| Seguretat (sempre) | `verification_code`, `account_locked`, `password_reset`, `password_changed` | [8.12](#812-get-apidevoutbox) i [22.5](#225-post-apiprofilepassword) |
+
+- **Desactivar un tipus només canvia la bústia** (casos especials): la sol·licitud surt igual a «Sol·licituds rebudes» de la US-16, el moviment es fa igual, i els avisos +XP de la US-23, que són dins de l'app, no en depenen. Exemple de la US-38: amb `requests: false`, si l'Izan em demana 12,00 €, la sol·licitud existeix però no arriba «Izan et demana 12,00 €: …».
+- El codi de canvi d'email o telèfon de [22.3](#223-post-apiprofileidentifiercode) és un `verification_code`: sempre arriba.
+- El backend ho decideix **en un sol lloc**, `services/notifications.py`, que ja és l'únic que escriu a la bústia: cada tipus té la seva preferència i, abans de desar un missatge, es mira la de qui el rep.
+- Un tipus de missatge nou ha de dir a quina preferència va, al seu apartat i en aquesta taula. Sense preferència, és de seguretat.
+
+### 22.8 Errors
+
+Codis nous (P175):
+
+| `code` | HTTP | Quan | `message` |
+|---|---|---|---|
+| `INVALID_NAME` | 422 | El nom visible és buit o només té espais ([22.2](#222-post-apiprofile)) | «El nom no pot estar buit.» |
+| `SAME_IDENTIFIER` | 422 | La dada nova és el meu email o telèfon ([22.3](#223-post-apiprofileidentifiercode)) | «Aquest ja és el teu email o telèfon.» |
+| `WRONG_CURRENT_PASSWORD` | 422 | La contrasenya actual no és correcta ([22.5](#225-post-apiprofilepassword)) | «La contrasenya actual no és correcta.» |
+| `SAME_PASSWORD` | 422 | La contrasenya nova és igual que l'actual | «La contrasenya nova ha de ser diferent de l'actual.» |
+| `TOO_MANY_PASSWORD_ATTEMPTS` | 401 | 5è error seguit de la contrasenya actual: la sessió s'ha tancat ([22.5](#errors-seguits-de-la-contrasenya-actual)) | «La sessió s'ha tancat per massa intents.» |
+
+Cap porta `details`. També surten, amb el significat i el text de sempre: `VALIDATION_ERROR`, `ALREADY_REGISTERED`, `INVALID_CODE`, `CODE_EXPIRED`, `TOO_MANY_ATTEMPTS` i `WEAK_PASSWORD` ([8.14](#814-textos-dels-errors-daccés)), `UNAUTHENTICATED` i `SESSION_EXPIRED` sense sessió, i `500 INTERNAL_ERROR`. Els errors de servidor i de xarxa surten sota el botó amb els textos de sempre (US-36 i US-37, criteri 9).
+
+```json
+{
+  "code": "WRONG_CURRENT_PASSWORD",
+  "message": "La contrasenya actual no és correcta."
+}
+```
+
+### 22.9 Fora de l'abast
+
+- Foto, adreça, nom legal i data de naixement: l'app no els desa (decisió del PO, 26/11). L'avatar sempre són les inicials.
+- Editar l'`@usuari` ([13.9](#139-model-intern)).
+- Un límit de reenviaments del codi de canvi d'email o telèfon: com a la US-02, no n'hi ha.
+
+### 22.10 Model intern
+
+Aquest apartat és per al backend. El frontend no en depèn. (P176)
+
+| Model | Camps nous | Notes |
+|---|---|---|
+| `User` | `failed_password_changes` (int, `0`), `notification_preferences` (les quatre claus de [22.6](#226-preferències-de-notificacions), totes `True`) | Un usuari nou els rep amb aquests valors en registrar-se. |
+| `IdentifierChangeCode` | `user_id`, `new_identifier`, `new_identifier_type`, `code`, `created_at`, `failed_attempts` | Com a màxim un per usuari ([22.3](#223-post-apiprofileidentifiercode)). El codi es genera amb `secrets`, com el de [8.13](#813-model-intern-de-laccés). |
+
+- Cada repositori nou o ampliat té la versió en memòria i la de Firestore, amb els mateixos mètodes.
+- **Amb Firestore:** col·lecció `identifier_change_codes`, un document per usuari. Els camps nous de `User` van al document de `users`.
+- **Canviar l'identificador** és una **transacció** (en memòria, el mateix pany): es comprova que la dada nova continua lliure, s'esborra el document antic de `user_identifiers`, es crea el nou, es canvia l'usuari i s'esborra el codi. Així dos usuaris no es poden quedar la mateixa dada encara que verifiquin alhora.
+- **Canviar la contrasenya** també és una transacció: el hash nou, el comptador a zero, tancar les altres sessions i el missatge de la bústia.
+- `POST /api/dev/reset` torna tot al seed: preferències totes a `true`, comptadors a zero i cap canvi d'identificador pendent.
 
 ---
 
@@ -5187,7 +6198,9 @@ Abandonar una guardiola compartida (criteris 7 i 8). Sense cos. **[PROPOSTA — 
         "date": "2026-11-03T10:00:00+01:00"
       }
     ],
-    "total": 0
+    "total": 0,
+    "level": 1,
+    "levelUp": false
   }
 }
 ```

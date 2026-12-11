@@ -9,6 +9,8 @@ import { saveToken } from '@/services/session'
 export interface LoginDependencies {
   /** The app came here because the session closed by itself. */
   sessionExpired: boolean
+  /** The app came here because of 5 wrong current passwords while changing it (US-37, criterion 5). */
+  tooManyPasswordAttempts: boolean
   login: (request: LoginRequest) => Promise<SessionJson>
   resendCode: (identifier: string) => Promise<StatusJson>
   saveToken: (token: string) => void
@@ -22,7 +24,7 @@ export function useLoginViewModel(dependencies: LoginDependencies = defaultDepen
   const password = ref('')
   const isSubmitting = ref(false)
   const error = ref<string | null>(null)
-  const notice = ref(dependencies.sessionExpired ? messageForCode('SESSION_EXPIRED') : null)
+  const notice = ref(sessionEndNotice(dependencies))
 
   const canSubmit = computed(
     () => identifier.value.trim() !== '' && password.value !== '' && !isSubmitting.value,
@@ -67,11 +69,17 @@ export function useLoginViewModel(dependencies: LoginDependencies = defaultDepen
   return { identifier, password, error, notice, canSubmit, isSubmitting, submit }
 }
 
+function sessionEndNotice(dependencies: LoginDependencies): string | null {
+  if (dependencies.tooManyPasswordAttempts) return messageForCode('TOO_MANY_PASSWORD_ATTEMPTS')
+  return dependencies.sessionExpired ? messageForCode('SESSION_EXPIRED') : null
+}
+
 function defaultDependencies(): LoginDependencies {
   const router = useRouter()
   const route = useRoute()
   return {
     sessionExpired: route.query.expired === '1',
+    tooManyPasswordAttempts: route.query.closed === 'password-attempts',
     login,
     resendCode,
     saveToken,

@@ -1,7 +1,8 @@
 """Tests de la T23.2: XP per les accions d'estalvi (docs/api.md §20.1, §20.3, §20.4, §20.11 i §20.13).
 
 Proves XP-01 a XP-22 i XP-24 de docs/proves-gamificacio.md. XP-21 i XP-25 fan servir
-`GET /api/xp`, que és de la T24.1, i XP-23 necessita l'aportació automàtica (US-21).
+`GET /api/xp` i són a `test_levels.py` (T24.1); XP-23 és a test_auto_contribution.py, amb
+l'aportació automàtica (US-21).
 
 Els tests de l'API corren amb el rellotge real, perquè també passin amb Firestore: les
 entrades d'XP del seed són de fa 10 dies o més, així que avui es comporten com a T0.
@@ -17,11 +18,13 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, build_seed
+from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.models import MADRID_TZ, XP_CONTRIBUTION, XpEntry, xp_rules
 from app.repositories import (
     AccountRepository,
+    AutoContributionRepository,
     MovementRepository,
+    OutboxRepository,
     PotRepository,
     UserRepository,
     XpRepository,
@@ -30,14 +33,14 @@ from app.services.pot_service import contribute, withdraw
 from app.services.xp_service import capped_loss
 
 EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
-XP_KEYS = {"changes", "total"}
+XP_KEYS = {"changes", "total", "level", "levelUp"}
 ENTRY_KEYS = {"id", "amount", "type", "reason", "concept", "date"}
 # T0 de docs/proves-gamificacio.md: un dimarts.
 T0 = datetime(2026, 11, 3, 10, 0, 0, tzinfo=MADRID_TZ)
 
 
 def _repositories(client: TestClient) -> tuple[UserRepository, XpRepository]:
-    """Els repositoris actius: l'XP encara no surt a cap ruta de lectura (`GET /api/xp`, T24.1)."""
+    """Els repositoris actius, per llegir camps interns com `reversed` i `pot_id`."""
     firestore = getattr(client.app.state, "firestore", None)
     if firestore is not None:
         from app.repositories.firestore import FirestoreUserRepository, FirestoreXpRepository
@@ -89,6 +92,11 @@ def _memory(now: datetime = T0):
     return seed, repositories
 
 
+def _auto(seed: SeedData) -> tuple[AutoContributionRepository, OutboxRepository]:
+    """Els repositoris amb què l'aportació pausa l'automàtica en arribar a l'objectiu (US-21, §19.7)."""
+    return AutoContributionRepository(seed), OutboxRepository(seed)
+
+
 # --- Guanyar XP (US-23, criteri 1) -------------------------------------------------------
 
 
@@ -136,14 +144,14 @@ def test_xp03_only_the_first_pot_gives_xp(client: TestClient) -> None:
 
     body = client.post("/api/pots", json={"name": "Cotxe"}, headers=EMPTY_USER).json()
 
-    assert body["xp"] == {"changes": [], "total": 50}
+    assert body["xp"] == {"changes": [], "total": 50, "level": 1, "levelUp": False}
 
 
 def test_xp04_seed_users_with_pots_get_no_first_pot_xp(client: TestClient) -> None:
     # XP-04: l'usuari 1 ja té tres guardioles.
     body = client.post("/api/pots", json={"name": "Viatge"}).json()
 
-    assert body["xp"] == {"changes": [], "total": 120}
+    assert body["xp"] == {"changes": [], "total": 120, "level": 2, "levelUp": False}
     assert len(_history(client)) == 8
 
 
@@ -153,7 +161,7 @@ def test_xp05_only_three_contributions_a_day_give_xp(client: TestClient) -> None
 
     assert [body["xp"]["total"] for body in bodies] == [130, 140, 150, 150]
     assert [change[0] for body in bodies[:3] for change in _changes(body)] == ["xp-09", "xp-10", "xp-11"]
-    assert bodies[3]["xp"] == {"changes": [], "total": 150}
+    assert bodies[3]["xp"] == {"changes": [], "total": 150, "level": 2, "levelUp": False}
     assert bodies[3]["pot"]["balance"] == 15400
 
 
@@ -162,9 +170,11 @@ def test_xp06_the_day_is_counted_in_madrid_time() -> None:
     seed, repositories = _memory()
     late = datetime(2026, 11, 3, 23, 30, 0, tzinfo=MADRID_TZ)
     for _ in range(3):
-        contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=late)
+        contribute(DEMO_USER_ID, "pot-01", 100, *repositories, *_auto(seed), now=late)
 
-    result = contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=datetime(2026, 11, 4, 0, 30, tzinfo=MADRID_TZ))
+    result = contribute(
+        DEMO_USER_ID, "pot-01", 100, *repositories, *_auto(seed), now=datetime(2026, 11, 4, 0, 30, tzinfo=MADRID_TZ)
+    )
 
     assert [entry.amount for entry in result.xp.changes] == [10]
     assert result.xp.total == 160
@@ -227,8 +237,8 @@ def test_xp11_jumping_over_the_goal_also_reaches_it(client: TestClient) -> None:
 
 def test_xp12_a_withdrawal_within_seven_days_takes_the_xp_back() -> None:
     # XP-12: 6 dies, 23 h 59 min 59 s després de l'aportació.
-    _, repositories = _memory()
-    contribute(DEMO_USER_ID, "pot-01", 3000, *repositories, now=T0)
+    seed, repositories = _memory()
+    contribute(DEMO_USER_ID, "pot-01", 3000, *repositories, *_auto(seed), now=T0)
     later = T0 + timedelta(days=7) - timedelta(seconds=1)
 
     result = withdraw(DEMO_USER_ID, "pot-01", 1000, *repositories, now=later)
@@ -247,8 +257,8 @@ def test_xp12_a_withdrawal_within_seven_days_takes_the_xp_back() -> None:
 
 def test_xp13_after_seven_days_exactly_nothing_is_taken() -> None:
     # XP-13: amb 7 dies o més ja no es resta.
-    _, repositories = _memory()
-    contribute(DEMO_USER_ID, "pot-01", 3000, *repositories, now=T0)
+    seed, repositories = _memory()
+    contribute(DEMO_USER_ID, "pot-01", 3000, *repositories, *_auto(seed), now=T0)
 
     result = withdraw(DEMO_USER_ID, "pot-01", 1000, *repositories, now=T0 + timedelta(days=7))
 
@@ -288,7 +298,7 @@ def test_xp16_a_withdrawal_only_looks_at_its_own_pot(client: TestClient) -> None
 
     body = _withdraw(client, "pot-03", 1000)
 
-    assert body["xp"] == {"changes": [], "total": 130}
+    assert body["xp"] == {"changes": [], "total": 130, "level": 2, "levelUp": False}
 
 
 def test_xp17_xp_never_go_below_zero() -> None:
@@ -374,7 +384,7 @@ def test_xp20_four_contributions_at_once_give_xp_only_three_times(monkeypatch: p
 
     def contribute_at_once() -> None:
         barrier.wait()
-        contribute(DEMO_USER_ID, "pot-01", 100, *repositories, now=T0)
+        contribute(DEMO_USER_ID, "pot-01", 100, *repositories, *_auto(seed), now=T0)
 
     threads = [threading.Thread(target=contribute_at_once) for _ in range(4)]
     for thread in threads:

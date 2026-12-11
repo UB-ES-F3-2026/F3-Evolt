@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.models.xp_rules import LEVEL_THRESHOLDS
+
 # Estat del compte (US-01): neix pendent i passa a actiu en verificar el codi (US-02).
 STATUS_PENDING = "pending"
 STATUS_ACTIVE = "active"
@@ -33,6 +35,10 @@ class User:
     `username` és l'`@usuari` sense l'`@`, únic; buit en els usuaris d'abans de la
     T13.2, que fan servir `usuari<id>` (§13.9). `phone` és el telèfon normalitzat,
     o `None` si no en té (US-13).
+
+    `failed_password_changes` compta les contrasenyes actuals incorrectes seguides
+    de «Canviar la contrasenya» (US-37, §22.5). És un comptador diferent de
+    `failed_logins`: equivocar-se en un no compta per a l'altre.
     """
 
     id: int
@@ -42,14 +48,18 @@ class User:
     password_hash: str
     status: str = STATUS_PENDING
     xp: int = 0  # Les recàrregues no el modifiquen (US-09, criteri 6).
+    level: int = 1  # El nivell més alt assolit: mai baixa (US-24, §20.5).
     failed_logins: int = 0
     locked_until: datetime | None = None
     username: str = ""
     phone: str | None = None
+    failed_password_changes: int = 0
 
     def __post_init__(self) -> None:
         if self.xp < 0:
             raise ValueError("xp no pot ser negatiu")
+        if self.level not in LEVEL_THRESHOLDS:
+            raise ValueError(f"level no vàlid: {self.level!r}")
         if not self.identifier:
             raise ValueError("identifier no pot ser buit")
         if self.identifier_type not in IDENTIFIER_TYPES:
@@ -58,6 +68,8 @@ class User:
             raise ValueError("password_hash no pot ser buit")
         if self.failed_logins < 0:
             raise ValueError("failed_logins no pot ser negatiu")
+        if self.failed_password_changes < 0:
+            raise ValueError("failed_password_changes no pot ser negatiu")
         if self.locked_until is not None and self.locked_until.tzinfo is None:
             raise ValueError("locked_until ha de portar zona horària")
         if self.status not in USER_STATUSES:

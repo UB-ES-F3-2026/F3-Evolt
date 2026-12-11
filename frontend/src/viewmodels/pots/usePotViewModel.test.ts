@@ -1,10 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { messageForCode } from '@/models/errorMessages'
-import type { Pot, PotMember, PotMovement } from '@/models/pot'
-import { getPotMovements, getPots, leavePot } from '@/services/pots/potsService'
+import type { AutoContribution, Pot, PotMember, PotMovement } from '@/models/pot'
+import type { XpChanges } from '@/models/xp'
+import { getAutoContribution, getPotMovements, getPots, leavePot } from '@/services/pots/potsService'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 import { usePotViewModel } from './usePotViewModel'
 
-vi.mock('@/services/pots/potsService', () => ({ getPots: vi.fn(), getPotMovements: vi.fn(), leavePot: vi.fn() }))
+vi.mock('@/services/pots/potsService', () => ({
+  getPots: vi.fn(),
+  getPotMovements: vi.fn(),
+  getAutoContribution: vi.fn(),
+  leavePot: vi.fn(),
+}))
+// What the notices and the celebration do with an XP answer is tested in useXpOutcome.test.ts.
+vi.mock('@/viewmodels/useXpOutcome', () => ({ showXpAnswer: vi.fn() }))
 
 // The screen only names the route it goes back to; the factory reads `router` when it is used, not when it is created.
 const router = { replace: vi.fn(() => Promise.resolve()) }
@@ -61,13 +70,28 @@ const entries: PotMovement[] = [
   { id: 'pmov-04', amount: 3000, concept: 'Aportació', date: '2026-11-03T10:00:00+01:00', type: 'income' },
   { id: 'pmov-01', amount: 15000, concept: 'Saldo inicial', date: '2026-10-04T10:00:00+02:00', type: 'income' },
 ]
+const monthly25: AutoContribution = {
+  potId: 'pot-01',
+  amount: 2500,
+  frequency: 'monthly',
+  day: 1,
+  status: 'active',
+  pausedReason: null,
+  nextDate: '2026-12-01T00:00:00+01:00',
+}
 
 beforeEach(() => {
   vi.mocked(getPots).mockReset()
   vi.mocked(getPotMovements).mockReset()
   vi.mocked(leavePot).mockReset()
+  vi.mocked(showXpAnswer).mockReset()
   router.replace.mockReset()
+  vi.mocked(getAutoContribution).mockReset()
+  // A pot without a plan is the seeded default, so every test starts from «Encara no n'has programat cap.».
+  vi.mocked(getAutoContribution).mockResolvedValue(null)
 })
+
+const noXp: XpChanges = { changes: [], total: 0, level: 1, levelUp: false }
 
 /** A loaded pot, with the list and the history already answered. */
 async function loadPot(pot: Pot) {
@@ -149,6 +173,44 @@ describe('usePotViewModel', () => {
     expect(viewModel.canWithdraw.value).toBe(enabled)
   })
 
+  it('US-21 criteri 1, AUP-01: exposes the auto contribution the backend answers', async () => {
+    vi.mocked(getPots).mockResolvedValue({ items: [vacances], invitations: [] })
+    vi.mocked(getPotMovements).mockResolvedValue([])
+    vi.mocked(getAutoContribution).mockResolvedValue(monthly25)
+    const viewModel = usePotViewModel('pot-01')
+
+    await viewModel.load()
+
+    expect(vi.mocked(getAutoContribution)).toHaveBeenCalledWith('pot-01')
+    expect(viewModel.autoContribution.value).toEqual(monthly25)
+    expect(viewModel.error.value).toBeNull()
+  })
+
+  it('US-21 criteri 1, AUP-01: keeps the auto contribution null while the pot has none', async () => {
+    vi.mocked(getPots).mockResolvedValue({ items: [vacances], invitations: [] })
+    vi.mocked(getPotMovements).mockResolvedValue([])
+    const viewModel = usePotViewModel('pot-01')
+
+    await viewModel.load()
+
+    expect(vi.mocked(getAutoContribution)).toHaveBeenCalledWith('pot-01')
+    expect(viewModel.autoContribution.value).toBeNull()
+    expect(viewModel.error.value).toBeNull()
+  })
+
+  it('US-21: a failing auto contribution shows the screen error like the other calls', async () => {
+    vi.mocked(getPots).mockResolvedValue({ items: [vacances], invitations: [] })
+    vi.mocked(getPotMovements).mockResolvedValue([])
+    // NETWORK_ERROR only comes from this rejection: POT_NOT_FOUND would also match the pot-null path.
+    vi.mocked(getAutoContribution).mockRejectedValue({ code: 'NETWORK_ERROR', message: 'x' })
+    const viewModel = usePotViewModel('pot-99')
+
+    await viewModel.load()
+
+    expect(viewModel.error.value).toBe(messageForCode('NETWORK_ERROR'))
+    expect(viewModel.isLoading.value).toBe(false)
+  })
+
   it('US-32 criterion 1: a shared pot lists its members in contract order and totals everybody\'s money', async () => {
     const viewModel = await loadPot(lisboa)
 
@@ -186,7 +248,7 @@ describe('usePotViewModel', () => {
   })
 
   it('US-32 criterion 7: leaving calls the backend and goes back to the list', async () => {
-    vi.mocked(leavePot).mockResolvedValue({ balance: 382521, movement: null })
+    vi.mocked(leavePot).mockResolvedValue({ balance: 382521, movement: null, xp: noXp })
     const viewModel = await loadPot(lisboa)
 
     await expect(viewModel.confirmLeave()).resolves.toBe(true)
@@ -194,6 +256,23 @@ describe('usePotViewModel', () => {
     expect(vi.mocked(leavePot)).toHaveBeenCalledWith('pot-04')
     expect(router.replace).toHaveBeenCalledWith({ name: 'pots' })
     expect(viewModel.leaveError.value).toBeNull()
+  })
+
+  it('US-23 criterion 7, P186: leaving shows the XP it takes back, over the list', async () => {
+    const xp: XpChanges = {
+      changes: [
+        { id: 'xp-12', amount: 10, type: 'loss', reason: 'withdrawal', concept: 'Retirada de Viatge a Lisboa', date: '2026-11-03T10:00:00+01:00' },
+      ],
+      total: 0,
+      level: 1,
+      levelUp: false,
+    }
+    vi.mocked(leavePot).mockResolvedValue({ balance: 382521, movement: null, xp })
+    const viewModel = await loadPot(lisboa)
+
+    await viewModel.confirmLeave()
+
+    expect(vi.mocked(showXpAnswer)).toHaveBeenCalledWith(xp, expect.any(Number))
   })
 
   it('US-32 criterion 8: the creator\'s pot rejects leaving, and the window stays with the reason', async () => {
@@ -227,7 +306,7 @@ describe('usePotViewModel', () => {
     viewModel.openLeave()
 
     // The answer has not come back yet: `isLeaving` is what keeps the window on screen.
-    let resolveLeave: (leave: { balance: number; movement: null }) => void = () => {}
+    let resolveLeave: (leave: { balance: number; movement: null; xp: XpChanges }) => void = () => {}
     vi.mocked(leavePot).mockReturnValue(new Promise((resolve) => (resolveLeave = resolve)))
     const leaving = viewModel.confirmLeave()
     viewModel.closeLeave()
@@ -235,7 +314,7 @@ describe('usePotViewModel', () => {
     expect(viewModel.isLeaveDialogOpen.value).toBe(true)
     expect(viewModel.isLeaving.value).toBe(true)
 
-    resolveLeave({ balance: 382521, movement: null })
+    resolveLeave({ balance: 382521, movement: null, xp: noXp })
     await leaving
   })
 })

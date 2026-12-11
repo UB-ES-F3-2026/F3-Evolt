@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isApiError } from './apiError'
 import { messageForCode, toUserMessage } from './errorMessages'
+import type { ApiErrorCode } from './apiError'
 
 describe('toUserMessage', () => {
   it('gives each contract code its own text', () => {
@@ -29,11 +30,35 @@ describe('toUserMessage', () => {
     expect(toUserMessage({ code, message: 'x' })).toBe(text)
   })
 
+  it.each<[ApiErrorCode, string]>([
+    ['WRONG_CURRENT_PASSWORD', 'La contrasenya actual no és correcta.'],
+    ['SAME_PASSWORD', "La contrasenya nova ha de ser diferent de l'actual."],
+    ['TOO_MANY_PASSWORD_ATTEMPTS', "La sessió s'ha tancat per massa intents."],
+  ])('US-37: gives the password code %s the text of docs/api.md §22.8', (code, text) => {
+    expect(messageForCode(code)).toBe(text)
+    expect(isApiError({ code, message: 'x' })).toBe(true)
+  })
+
   it.each([
     ['CURRENCY_EXISTS', 'Ja tens un subcompte en aquesta divisa.'],
     ['CURRENCY_NOT_SUPPORTED', 'Aquesta divisa no és a la llista de divises disponibles.'],
   ])('gives the currency code %s the text of US-25', (code, text) => {
     expect(toUserMessage({ code, message: 'x' })).toBe(text)
+  })
+
+  it.each<[ApiErrorCode, string]>([
+    ['AUTO_CONTRIBUTION_EXISTS', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+    ['AUTO_CONTRIBUTION_NOT_FOUND', "S'ha produït un error inesperat. Torna-ho a provar més tard."],
+  ])('gives the auto contribution code %s the generic text of docs/api.md §19', (code, text) => {
+    expect(messageForCode(code)).toBe(text)
+  })
+
+  it.each<[ApiErrorCode, string]>([
+    ['INVALID_NAME', 'El nom no pot estar buit.'],
+    ['SAME_IDENTIFIER', 'Aquest ja és el teu email o telèfon.'],
+  ])('US-36: gives the profile code %s the text of docs/api.md §22.8', (code, text) => {
+    expect(toUserMessage({ code, message: 'x' })).toBe(text)
+    expect(isApiError({ code, message: 'x' })).toBe(true)
   })
 
   it('gives INSUFFICIENT_BALANCE the one text of P85, for every screen', () => {
@@ -75,6 +100,20 @@ describe('toUserMessage', () => {
 
   it('still explains the daily limit when details are missing', () => {
     expect(messageForCode('DAILY_LIMIT_EXCEEDED')).toBe('Has superat el límit diari de recàrrega.')
+  })
+
+  it('names the currency of a subaccount that cannot pay, from details (US-28, docs/api.md §21.9)', () => {
+    const failure = { code: 'INSUFFICIENT_SUBACCOUNT_BALANCE', message: 'x', details: { currency: 'USD' } }
+    expect(toUserMessage(failure)).toBe('No tens prou saldo en USD.')
+  })
+
+  it('keeps a generic subaccount message when the details carry no currency', () => {
+    expect(messageForCode('INSUFFICIENT_SUBACCOUNT_BALANCE')).toBe('No tens prou saldo en aquesta divisa.')
+    expect(messageForCode('INSUFFICIENT_SUBACCOUNT_BALANCE', {})).toBe('No tens prou saldo en aquesta divisa.')
+  })
+
+  it('gives QUOTE_CHANGED the text of US-42 criteri 7', () => {
+    expect(messageForCode('QUOTE_CHANGED')).toBe("El tipus de canvi ha canviat. Revisa l'import.")
   })
 
   it('never shows the text the backend sent', () => {

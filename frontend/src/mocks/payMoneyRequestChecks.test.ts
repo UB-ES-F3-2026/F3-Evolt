@@ -18,29 +18,40 @@ describe('mockPayMoneyRequest, balance and daily limit (docs/api.md §15.3)', ()
     vi.resetModules()
   })
 
-  it('PG-09: without enough money, INSUFFICIENT_BALANCE; the request stays pending and no balance changes', async () => {
+  it('PG-09: without enough money, INSUFFICIENT_BALANCE; the request stays pending and nothing changes', async () => {
     const mocks = await freshMocks()
     // Leaves 10,00 € in the account, less than the 25,00 € of req-06.
     mocks.recordAccountMovement('Despesa de prova', 'expense', 'transfer', mocks.mockBalance() - 1000)
     const before = mocks.mockBalance()
+    const movementsBefore = mocks.mockMovements(0, 1000).items.map(({ id }) => id)
+    const remainingBefore = mocks.mockTransferLimit().remainingToday
 
     expect(() => mocks.mockPayMoneyRequest('req-06')).toThrow(
       expect.objectContaining({ code: 'INSUFFICIENT_BALANCE' }) as Error,
     )
     expect(statusOfReq06(mocks)).toBe('pending')
     expect(mocks.mockBalance()).toBe(before)
+    // §15.3 all-or-nothing: the refused send wrote nothing — no movement, no daily-limit entry.
+    expect(mocks.mockMovements(0, 1000).items.map(({ id }) => id)).toEqual(movementsBefore)
+    expect(mocks.mockTransferLimit().remainingToday).toBe(remainingBefore)
   })
 
-  it('PG-10: with 980,00 € sent today, TRANSFER_LIMIT_EXCEEDED with remainingToday 2000; the request stays pending', async () => {
+  it('PG-10: with 980,00 € sent today, TRANSFER_LIMIT_EXCEEDED; the request stays pending and nothing changes', async () => {
     const mocks = await freshMocks()
     mocks.mockSendTransfer({ toUserId: 'usr-02', amount: 98000 })
     const before = mocks.mockBalance()
+    const movementsBefore = mocks.mockMovements(0, 1000).items.map(({ id }) => id)
+    const remainingBefore = mocks.mockTransferLimit().remainingToday
 
+    // The balance check passes (2815,21 € ≥ 25,00 €) and the later limit check refuses the send.
     expect(() => mocks.mockPayMoneyRequest('req-06')).toThrow(
       expect.objectContaining({ code: 'TRANSFER_LIMIT_EXCEEDED', details: { remainingToday: 2000 } }) as Error,
     )
     expect(statusOfReq06(mocks)).toBe('pending')
     expect(mocks.mockBalance()).toBe(before)
+    // §15.3 all-or-nothing: the refused send wrote nothing — no movement, no daily-limit entry.
+    expect(mocks.mockMovements(0, 1000).items.map(({ id }) => id)).toEqual(movementsBefore)
+    expect(mocks.mockTransferLimit().remainingToday).toBe(remainingBefore)
   })
 
   it('PG-11: with 975,00 € sent today, reaching the limit exactly is allowed', async () => {

@@ -18,6 +18,7 @@ from app.models import KIND_OTHER, KIND_TOPUP, TYPE_EXPENSE, TYPE_INCOME, Outbox
 from app.repositories import (
     AccountRepository,
     ClosedOutboxRepository,
+    IdentifierChangeCodeRepository,
     MovementRepository,
     OutboxRepository,
     PasswordResetTokenRepository,
@@ -480,6 +481,34 @@ def test_delete_sessions_of_a_user(seed):
     assert sessions.get(other) is not None
 
 
+def test_set_failed_password_changes(seed):
+    # T37.1: comptador de «Canviar la contrasenya», a part dels errors de login.
+    users = UserRepository(seed)
+    assert users.get(DEMO_USER_ID).failed_password_changes == 0
+
+    users.set_failed_password_changes(DEMO_USER_ID, 4)
+
+    assert users.get(DEMO_USER_ID).failed_password_changes == 4
+    assert users.get(DEMO_USER_ID).failed_logins == 0
+    with pytest.raises(ValueError):
+        users.set_failed_password_changes(DEMO_USER_ID, -1)
+    with pytest.raises(KeyError):
+        users.set_failed_password_changes(999, 0)
+
+
+def test_delete_sessions_of_a_user_except_one(seed):
+    # T37.1: canviar la contrasenya tanca les altres sessions, no la de qui la canvia.
+    sessions = SessionRepository(seed)
+    kept, closed = (sessions.create(DEMO_USER_ID, NOW).token for _ in range(2))
+    other = sessions.create(2, NOW).token
+
+    sessions.delete_for_user(DEMO_USER_ID, keep=kept)
+
+    assert sessions.get(kept) is not None
+    assert sessions.get(closed) is None
+    assert sessions.get(other) is not None
+
+
 def test_outbox_lists_newest_first_and_filters(seed):
     outbox = OutboxRepository(seed)
     for to in ("a@x.com", "b@x.com", "a@x.com"):
@@ -511,3 +540,60 @@ def test_closed_outbox_remove_does_nothing():
     outbox.remove(message)
 
     assert outbox.list() == []
+
+
+# --- Perfil (T36.2, docs/api.md §22.10) -----------------------------------------------
+
+
+def test_set_user_name(seed):
+    users = UserRepository(seed)
+
+    users.set_name(DEMO_USER_ID, "Huabin Fu")
+
+    assert users.get(DEMO_USER_ID).name == "Huabin Fu"
+
+
+def test_find_user_by_phone(seed):
+    users = UserRepository(seed)
+
+    assert users.find_by_phone("+34611223302").id == 4
+    assert users.find_by_phone("+34600000000") is None
+
+
+def test_change_identifier_to_an_email_keeps_the_phone(seed):
+    users = UserRepository(seed)
+
+    users.change_identifier(DEMO_USER_ID, "usuari.demo@evolt.test", "email")
+
+    user = users.get(DEMO_USER_ID)
+    assert (user.identifier, user.identifier_type, user.phone) == ("usuari.demo@evolt.test", "email", "+34611223307")
+    assert users.find_by_identifier("usuari.demo@evolt.test").id == DEMO_USER_ID
+    assert users.find_by_identifier("demo@evolt.test") is None
+
+
+def test_change_identifier_to_a_phone_is_also_the_search_phone(seed):
+    users = UserRepository(seed)
+
+    users.change_identifier(DEMO_USER_ID, "+34612345678", "phone")
+
+    assert users.get(DEMO_USER_ID).phone == "+34612345678"
+    assert users.find_by_phone("+34612345678").id == DEMO_USER_ID
+
+
+def test_identifier_change_codes_replace_count_and_delete(seed):
+    codes = IdentifierChangeCodeRepository(seed)
+    codes.replace(DEMO_USER_ID, "a@x.com", "email", "111111", NOW)
+    codes.record_failure(DEMO_USER_ID)
+
+    codes.replace(DEMO_USER_ID, "+34612345678", "phone", "012345", NOW)
+
+    change = codes.get(DEMO_USER_ID)
+    assert (change.new_identifier, change.new_identifier_type, change.code, change.failed_attempts) == (
+        "+34612345678",
+        "phone",
+        "012345",
+        0,
+    )
+    assert [codes.record_failure(DEMO_USER_ID) for _ in range(2)] == [1, 2]
+    codes.delete(DEMO_USER_ID)
+    assert codes.get(DEMO_USER_ID) is None

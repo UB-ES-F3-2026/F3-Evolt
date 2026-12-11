@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { PiggyBank } from '@lucide/vue'
 import AppShell from '@/components/AppShell.vue'
+import AutoContributionCard from '@/components/AutoContributionCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
@@ -18,6 +19,7 @@ const props = defineProps<{ potId: string }>()
 const {
   pot,
   history,
+  autoContribution,
   title,
   hasHistory,
   isShared,
@@ -89,6 +91,15 @@ onMounted(load)
           <PotMemberRow v-for="member in members" :key="member.user.id" :member="member" :hidden="isHidden" />
         </ul>
       </section>
+
+      <!-- Its own card under the actions, as the US-21 mockups draw it. A shared pot cannot
+           have an automatic contribution (US-32, P187). -->
+      <AutoContributionCard
+        v-if="!isShared"
+        :pot-id="pot.id"
+        :auto-contribution="autoContribution"
+        :hidden="isHidden"
+      />
 
       <section class="card">
         <h2 class="label">Historial</h2>

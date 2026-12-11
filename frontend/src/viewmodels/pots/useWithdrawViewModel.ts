@@ -3,9 +3,10 @@ import { useRouter } from 'vue-router'
 import { messageForCode, toUserMessage } from '@/models/errorMessages'
 import { eurosToCents, formatCents } from '@/models/money'
 import { potAmountError, type Pot, type Withdrawal } from '@/models/pot'
-import type { XpEntry } from '@/models/xp'
+import type { XpChanges } from '@/models/xp'
 import { getPots, withdraw } from '@/services/pots/potsService'
-import { showXpNotices } from '@/viewmodels/useXpNotices'
+import { sessionGeneration } from '@/services/session'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 
 // Long enough to read the confirmation before going back to the pot.
 const CONFIRMATION_MS = 1500
@@ -15,7 +16,7 @@ export interface WithdrawDependencies {
   withdraw: (potId: string, amountCents: number) => Promise<Withdrawal>
   goToPot: () => Promise<unknown>
   pause: (ms: number) => Promise<void>
-  showXpNotices: (changes: XpEntry[]) => void
+  showXpAnswer: (answer: XpChanges, generation: number) => void
 }
 
 /** «Retirar de <nom>» screen (US-19): the amount in euros, its checks, and moving it back to the main account. */
@@ -91,10 +92,13 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
     isSubmitting.value = true
     submitError.value = null
 
-    let xpChanges: XpEntry[]
+    // Remembered before the request: if the session closes while it is in flight,
+    // the XP that comes back belongs to the previous account (see useXpOutcome).
+    const generation = sessionGeneration()
+    let xpAnswer: XpChanges
     try {
       const result = await dependencies.withdraw(potId, cents.value)
-      xpChanges = result.xp.changes
+      xpAnswer = result.xp
       // The answer has both new balances, so nothing has to be asked again (§11.2).
       balance.value = result.balance
       pot.value = result.pot
@@ -110,8 +114,9 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
     await dependencies.pause(CONFIRMATION_MS)
     isSubmitting.value = false
     await dependencies.goToPot()
-    // After navigating, so the notice appears over the pot (US-23, criterion 3).
-    dependencies.showXpNotices(xpChanges)
+    // After navigating, so the notice appears over the pot (US-23, criterion 3); the
+    // notices-vs-celebration ordering lives in useXpOutcome (US-24, criterion 4).
+    dependencies.showXpAnswer(xpAnswer, generation)
     return true
   }
 
@@ -144,6 +149,6 @@ function defaultDependencies(potId: string): WithdrawDependencies {
     // Replace: going back from the pot must not reopen a withdrawal that was already sent.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    showXpNotices,
+    showXpAnswer,
   }
 }

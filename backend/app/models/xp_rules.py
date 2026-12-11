@@ -19,3 +19,14 @@ WITHDRAWAL_WINDOW_DAYS = 7
 BUDGET_MONTH_XP = 50
 # XP mínims de cada nivell (§20.5). El nivell 1 comença a 0.
 LEVEL_THRESHOLDS: dict[int, int] = {1: 0, 2: 100, 3: 250, 4: 450, 5: 700}
+MAX_LEVEL = max(LEVEL_THRESHOLDS)
+
+
+def level_for(total: int) -> int:
+    """El nivell que toca per uns XP: el més alt amb el mínim `≤ total` (§20.5, NV-08).
+
+    És aquí, al costat de la taula, perquè també el fa servir Firestore per llegir un
+    usuari desat abans dels nivells. El nivell desat el decideix `xp_service`, que no
+    el deixa baixar mai.
+    """
+    return max(level for level, minimum in LEVEL_THRESHOLDS.items() if minimum <= total)

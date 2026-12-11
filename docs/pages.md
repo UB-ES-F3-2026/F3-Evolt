@@ -7,7 +7,7 @@ via the frontend page-separation refactor). The router mirrors the same
 domains: `frontend/src/router/routes/<domain>.ts`, one file per domain, with
 each view lazy-loaded at the route level.
 
-Full page map (all 29 routes):
+Full page map (all 38 routes):
 
 ## Home
 
@@ -46,6 +46,7 @@ Full page map (all 29 routes):
 | `/pots/:potId/contribute` | `contribute` | `views/pots/ContributeView.vue` | `viewmodels/pots/useContributeViewModel.ts` |
 | `/pots/:potId/withdraw` | `withdraw` | `views/pots/WithdrawView.vue` | `viewmodels/pots/useWithdrawViewModel.ts` |
 | `/pots/:potId/withdraw/cancelled` | `withdraw-cancelled` | `views/pots/WithdrawCancelledView.vue` | `viewmodels/pots/useWithdrawCancelledViewModel.ts` |
+| `/pots/:potId/auto-contribution` | `auto-contribution` | `views/pots/AutoContributionView.vue` | `viewmodels/pots/useAutoContributionViewModel.ts` |
 
 ## Payments
 
@@ -63,12 +64,19 @@ Full page map (all 29 routes):
 | `/requests/new` | `new-money-request` | `views/requests/NewMoneyRequestView.vue` | `viewmodels/requests/useNewMoneyRequestViewModel.ts`, `viewmodels/requests/useSplitExpenseViewModel.ts` (US-30) |
 | `/requests/received` | `received-money-requests` | `views/requests/ReceivedMoneyRequestsView.vue` | `viewmodels/requests/useReceivedMoneyRequestsViewModel.ts` |
 | `/requests/received/:requestId/pay` | `pay-money-request` | `views/requests/PayMoneyRequestView.vue` | `viewmodels/requests/usePayMoneyRequestViewModel.ts` (US-39) |
+| `/requests/split/:splitId` | `split-expense` | `views/requests/SplitExpenseView.vue` | `viewmodels/requests/useSplitExpenseDetailViewModel.ts` (US-31) |
 
 ## Account
 
 | Route path | Route name | View file | ViewModel file |
 |------------|-----------|-----------|----------------|
 | `/account` | `account-details` | `views/account/AccountDetailsView.vue` | `viewmodels/account/useAccountDetailsViewModel.ts` |
+
+## Analysis
+
+| Route path | Route name | View file | ViewModel file |
+|------------|-----------|-----------|----------------|
+| `/analisi` | `analysis` | `views/analysis/AnalysisView.vue` | `viewmodels/analysis/useAnalysisViewModel.ts` |
 
 ## Currencies
 
@@ -77,6 +85,22 @@ Full page map (all 29 routes):
 | `/divises` | `currencies` | `views/currencies/CurrenciesView.vue` | `viewmodels/currencies/useCurrenciesViewModel.ts` |
 | `/divises/afegir` | `add-currency` | `views/currencies/AddCurrencyView.vue` | `viewmodels/currencies/useAddCurrencyViewModel.ts` |
 | `/divises/:subaccountId` | `subaccount` | `views/currencies/SubaccountView.vue` | `viewmodels/currencies/useSubaccountViewModel.ts` |
+
+## Gamification
+
+| Route path | Route name | View file | ViewModel file |
+|------------|-----------|-----------|----------------|
+| `/profile` | `profile` | `views/gamification/ProfileView.vue` | `viewmodels/gamification/useProfileViewModel.ts` |
+| `/profile/history` | `xp-history` | `views/gamification/XpHistoryView.vue` | `viewmodels/gamification/useXpHistoryViewModel.ts` |
+
+## Profile
+
+| Route path | Route name | View file | ViewModel file |
+|------------|-----------|-----------|----------------|
+| `/profile/edit` | `edit-profile` | `views/profile/EditProfileView.vue` | `viewmodels/profile/useEditProfileViewModel.ts` |
+| `/profile/edit/identifier` | `change-identifier` | `views/profile/ChangeIdentifierView.vue` | `viewmodels/profile/useChangeIdentifierViewModel.ts` |
+| `/profile/edit/identifier/verify` | `verify-identifier` | `views/profile/VerifyIdentifierView.vue` | `viewmodels/profile/useVerifyIdentifierViewModel.ts` |
+| `/profile/password` | `change-password` | `views/profile/ChangePasswordView.vue` | `viewmodels/profile/useChangePasswordViewModel.ts` |
 
 ## Auth
 
@@ -104,6 +128,11 @@ root.
 | `transfersService` | `services/payments/` | payments only |
 | `moneyRequestsService` | `services/requests/` | requests only |
 | `accountService` | `services/account/` | account only |
+| `splitExpensesService` | `services/requests/` | requests only (US-30, US-31) |
+| `analysisService` | `services/analysis/` | analysis only |
+| `xpService` | `services/gamification/` | gamification only |
+| `profileService` | `services/profile/` | profile only (US-36) |
+| `passwordService` | `services/profile/` | profile only (US-37) |
 | `fileDownload`, `receiptPdf` | `services/movements/` | only consumer is the movement-detail ViewModel |
 | `apiClient` | `services/` root (shared) | used by every service |
 | `session` | `services/` root (shared) | used by the router guard and auth ViewModels |
@@ -121,8 +150,8 @@ domains:
   `homeService.ts`, `usersService.ts`, `subaccountsService.ts`,
   `movementsService.ts`.
 - **Composables at `viewmodels/` root:** `useBalanceVisibility`,
-  `useGoBack`, `usePasswordFields`, `useSessionMenuViewModel` (used across
-  domains or by shared `components/`).
+  `useGoBack`, `useFlashNotice`, `usePasswordFields`, `useSessionMenuViewModel`
+  (used across domains or by shared `components/`).
 - **`models/`, `components/` and `mocks/`** are layer-wide shared — not
   grouped by domain.
 
@@ -130,9 +159,9 @@ domains:
 
 1. **Page separation = router + domain subfolders inside the layers.** Each
    layer groups its files by domain: `views/<domain>/`,
-   `viewmodels/<domain>/` (10 domains: `home`, `movements`, `topup`,
+   `viewmodels/<domain>/` (13 domains: `home`, `movements`, `topup`,
    `exchange`, `pots`, `payments`, `requests`, `currencies`, `auth`,
-   `account`) and
+   `account`, `analysis`, `gamification`, `profile`) and
    `services/<domain>/` (only the domains that own a single-domain service;
    `home` and `currencies` have none). Co-located tests move with their
    source files.
@@ -142,7 +171,8 @@ domains:
    domain grows.
 2. **One route module per domain:** `frontend/src/router/routes/<domain>.ts`
    (`home.ts`, `movements.ts`, `topup.ts`, `exchange.ts`, `pots.ts`,
-   `payments.ts`, `requests.ts`, `currencies.ts`, `auth.ts`, `account.ts`). A route module
+   `payments.ts`, `requests.ts`, `currencies.ts`, `auth.ts`, `account.ts`,
+   `analysis.ts`, `gamification.ts`, `profile.ts`). A route module
    exports an array of `RouteRecordRaw` for its domain.
 3. **Service placement rule:** a service used by exactly one domain lives in
    `services/<domain>/`; a service used by 2+ domains or by shared infra

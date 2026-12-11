@@ -5,6 +5,9 @@
  * US-20 (issue #150): like the backend, every pot that leaves the mocks carries
  * the goal progress fields `percentage` and `goalStatus` of §11.1.
  *
+ * US-21 (issue #298): a pot can also have one automatic contribution, read and
+ * scheduled through §19. Scheduling it moves no money: it is only a plan.
+ *
  * US-32 (§23): pots, members and the history are stored as the backend stores them
  * (§23.12), and every answer is computed as the person using the session sees it:
  * `myContribution` and `contributed` are the signed sum of that person's entries,
@@ -15,6 +18,9 @@ import {
   DEFAULT_POT_COLOR,
   isPotColor,
   MAX_POT_MEMBERS,
+  type AutoContributionEnvelopeJson,
+  type AutoContributionFrequency,
+  type AutoContributionJson,
   type ContributionJson,
   type GoalStatus,
   type PotColor,
@@ -29,11 +35,11 @@ import {
   type WithdrawalJson,
 } from '@/models/pot'
 import { mockBalance, mockError, recordAccountMovement } from './index'
-import { madridDaysAgoAt, toContractDate } from './madridTime'
+import { madridDayKey, madridDaysAgoAt, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
 import { DEMO_POTS, hasDemoData } from './seed'
 import { mockUser, mockUserIdByEmail } from './users'
-import { xpForContribution, xpForCreatedPot, xpForWithdrawal } from './xp'
+import { xpForContribution, xpForCreatedPot, xpForWithdrawal, xpUnchanged } from './xp'
 
 interface StoredPotMovement {
   potId: string
@@ -84,6 +90,8 @@ let pots: StoredPot[] = []
 let nextNumber = 0
 let history: StoredPotMovement[] = []
 let nextEntryNumber = 0
+/** At most one automatic contribution per pot, keyed by pot id (docs/api.md §19.1). */
+const autoContributions = new Map<string, AutoContributionJson>()
 startPots()
 onMockUserChange(startPots)
 
@@ -133,6 +141,8 @@ function startPots(): void {
     toStoredEntry(index + 1, pot.id, madridDaysAgoAt(new Date(), 30, '10:00'), 'Saldo inicial', pot.balance),
   )
   nextEntryNumber = history.length + 1
+  // The seed pots start with no automatic contribution: a new session starts clean (§19.1).
+  autoContributions.clear()
 }
 
 /** The three pots of the seed, owned by the demo user, plus the invitation of §23.4. */
@@ -484,6 +494,102 @@ export function mockWithdraw(potId: string, body: { amount?: unknown }): Withdra
 }
 
 /**
+ * GET /api/pots/{potId}/auto-contribution — the pot's automatic contribution, or null when
+ * none is scheduled (docs/api.md §19.1). A pot of another user answers like a missing one,
+ * and the caller gets a copy so it cannot change the stored state.
+ */
+export function mockGetAutoContribution(potId: string): AutoContributionEnvelopeJson {
+  // A shared pot never has one (P187).
+  if (findPot(potId).shared) return { autoContribution: null }
+  const stored = autoContributions.get(potId)
+  return { autoContribution: stored === undefined ? null : { ...stored } }
+}
+
+/**
+ * POST /api/pots/{potId}/auto-contribution — validations in the order of docs/api.md §19.3:
+ * body format → POT_NOT_FOUND → INVALID_AMOUNT → AUTO_CONTRIBUTION_EXISTS. Scheduling moves
+ * no money and changes no pot: it only stores the plan (no balance check, PO 29/11).
+ */
+export function mockScheduleAutoContribution(
+  potId: string,
+  body: { amount?: unknown; frequency?: unknown; day?: unknown },
+): AutoContributionJson {
+  if (!isScheduleFormat(body)) {
+    throw mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
+  }
+  const { amount, frequency, day } = body
+  const pot = findPot(potId)
+  if (pot.shared) {
+    throw mockError('AUTO_CONTRIBUTION_NOT_ALLOWED', 'Una guardiola compartida no pot tenir aportació automàtica.')
+  }
+  if (amount <= 0) {
+    throw mockError('INVALID_AMOUNT', "L'import ha de ser més gran que 0.")
+  }
+  if (autoContributions.has(potId)) {
+    throw mockError('AUTO_CONTRIBUTION_EXISTS', "S'ha produït un error inesperat. Torna-ho a provar més tard.")
+  }
+
+  const created: AutoContributionJson = {
+    potId: pot.id,
+    amount,
+    frequency,
+    day,
+    status: 'active',
+    pausedReason: null,
+    nextDate: firstNextDate(frequency, day),
+  }
+  autoContributions.set(potId, created)
+  return { ...created }
+}
+
+/**
+ * The body of a schedule request is well formed, or nothing: `amount` and `day` are strict
+ * JSON integers and `day` falls in the range of its frequency (weekly 1–7, monthly 1–28).
+ * An out-of-range day or an unknown frequency is a format error, not a business one (§19.3).
+ */
+function isScheduleFormat(body: {
+  amount?: unknown
+  frequency?: unknown
+  day?: unknown
+}): body is { amount: number; frequency: AutoContributionFrequency; day: number } {
+  const { amount, frequency, day } = body
+  if (typeof amount !== 'number' || !Number.isInteger(amount)) return false
+  if (typeof day !== 'number' || !Number.isInteger(day)) return false
+  if (frequency === 'weekly') return day >= 1 && day <= 7
+  if (frequency === 'monthly') return day >= 1 && day <= 28
+  return false
+}
+
+/**
+ * The first scheduled day strictly after today in Madrid, at 00:00 Madrid, as the contract
+ * writes dates (docs/api.md §19.3, «Primer dia»). The backend owns this rule; the mock
+ * mirrors it by walking forward one calendar day at a time: which days it looks at depends
+ * on the cadence, 7 are enough for a weekday and 31 always contain a day of month up to 28.
+ */
+function firstNextDate(frequency: AutoContributionFrequency, day: number): string {
+  const now = new Date()
+  const daysToScan = frequency === 'weekly' ? 7 : 31
+  for (let ahead = 1; ahead <= daysToScan; ahead += 1) {
+    const candidate = madridDaysAgoAt(now, -ahead, '00:00')
+    const { weekday, dayOfMonth } = madridCalendarFields(candidate)
+    if (frequency === 'weekly' ? weekday === day : dayOfMonth === day) {
+      return toContractDate(candidate)
+    }
+  }
+  // Unreachable: the scan range guarantees a match (weekly needs ≤ 7 days, monthly ≤ 31 for
+  // days 1–28), but if ever hit it must still surface as a contract error.
+  throw mockError('INTERNAL_ERROR', "S'ha produït un error inesperat. Torna-ho a provar més tard.")
+}
+
+/** The ISO weekday (Monday = 1) and the day of month of a Madrid wall-clock instant. */
+function madridCalendarFields(instant: Date): { weekday: number; dayOfMonth: number } {
+  const [year, month, dayOfMonth] = madridDayKey(instant).split('-').map(Number)
+  // The Madrid calendar date read back as UTC: 0 = Sunday, so ISO Monday = 1 is (0 + 6) % 7 + 1.
+  const weekday = ((new Date(Date.UTC(year, month - 1, dayOfMonth)).getUTCDay() + 6) % 7) + 1
+  return { weekday, dayOfMonth }
+}
+
+/**
  * POST /api/pots/{potId}/accept (§23.5): the invited person becomes a member, last in
  * the acceptance order. Without a pending invitation the answer is INVITATION_NOT_FOUND,
  * the same as for a pot that does not exist.
@@ -540,7 +646,9 @@ export function mockLeavePot(potId: string): PotLeaveJson {
     history.push(toStoredEntry(nextEntryNumber++, pot.id, now, 'Retirada', amount, 'expense', viewer))
   }
   pot.members = pot.members.filter((member) => member.userId !== viewer)
-  return { balance: mockBalance(), movement }
+  // Leaving counts as a withdrawal for XP; with nothing to give back, none is lost (P186).
+  const xp = amount > 0 ? xpForWithdrawal(pot, new Date()) : xpUnchanged()
+  return { balance: mockBalance(), movement, xp }
 }
 
 /**

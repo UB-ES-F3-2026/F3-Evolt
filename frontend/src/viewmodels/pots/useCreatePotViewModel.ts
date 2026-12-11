@@ -13,10 +13,11 @@ import {
   type PotCreated,
 } from '@/models/pot'
 import type { UserSummary } from '@/models/user'
-import type { XpEntry } from '@/models/xp'
+import type { XpChanges } from '@/models/xp'
 import { createPot } from '@/services/pots/potsService'
+import { sessionGeneration } from '@/services/session'
 import { searchUsers } from '@/services/usersService'
-import { showXpNotices } from '@/viewmodels/useXpNotices'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 
 // Waits this long after the last key before asking, so typing a phone is one request, not nine.
 const TYPING_PAUSE_MS = 250
@@ -29,7 +30,7 @@ export interface CreatePotDependencies {
   goToPots: () => Promise<unknown>
   searchUsers: (q: string) => Promise<UserSummary[]>
   wait: (ms: number) => Promise<void>
-  showXpNotices: (changes: XpEntry[]) => void
+  showXpAnswer: (answer: XpChanges, generation: number) => void
 }
 
 /**
@@ -201,11 +202,16 @@ export function useCreatePotViewModel(dependencies: CreatePotDependencies = defa
       request.inviteeIds = invitees.value.map((invitee) => invitee.id)
     }
 
+    // Remembered before the request: if the session closes while it is in flight,
+    // the XP that comes back belongs to the previous account (see useXpOutcome).
+    const generation = sessionGeneration()
+
     try {
       const created = await dependencies.createPot(request)
       await dependencies.goToPots()
-      // After navigating, so the notice appears over the list (US-23, criterion 3).
-      dependencies.showXpNotices(created.xp.changes)
+      // After navigating, so the notice appears over the list (US-23, criterion 3);
+      // the order of notices vs celebration is owned by useXpOutcome (US-24, criterion 4).
+      dependencies.showXpAnswer(created.xp, generation)
       return true
     } catch (failure) {
       if (isApiError(failure) && failure.code === 'INVALID_POT_NAME') {
@@ -263,6 +269,6 @@ function defaultDependencies(): CreatePotDependencies {
     goToPots: () => router.replace({ name: 'pots' }),
     searchUsers,
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    showXpNotices,
+    showXpAnswer,
   }
 }

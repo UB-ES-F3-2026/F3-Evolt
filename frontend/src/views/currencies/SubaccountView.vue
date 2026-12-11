@@ -67,6 +67,8 @@ onMounted(load)
         <ul v-if="hasHistory" class="history">
           <li v-for="entry in history" :key="entry.id" class="entry">
             <div class="details">
+              <!-- Who it went to first, as in «Sol·licituds» (PDP-08); exchange rows have none. -->
+              <p v-if="entry.counterparty" class="counterparty">{{ entry.counterparty }}</p>
               <p class="concept">{{ entry.concept }}</p>
               <time class="date" :datetime="entry.date">{{ entry.dateText }}</time>
             </div>
@@ -147,6 +149,14 @@ onMounted(load)
 
 .concept {
   margin: 0;
+}
+
+.counterparty {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .date {

@@ -55,6 +55,9 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Currency exchange (US-27, docs/api.md §12.7).
   AMOUNT_TOO_SMALL: "L'import és massa petit per canviar.",
   SAME_CURRENCY: 'Origen i destí no poden ser el mateix subcompte.',
+  // Auto contribution (US-21 and US-41, docs/api.md §19).
+  AUTO_CONTRIBUTION_EXISTS: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+  AUTO_CONTRIBUTION_NOT_FOUND: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
   // Shared pots (US-32, docs/api.md §23.10). `TOO_MANY_MEMBERS` uses the screen text
   // of «Nova guardiola» (the same one the user search shows), not §5's longer prose.
   // The 5 is written here instead of importing `MAX_POT_MEMBERS` from `pot.ts`,
@@ -69,6 +72,20 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Split expenses (US-30, docs/api.md §17.8).
   INVALID_SHARE: 'Cada part ha de ser més gran que 0.',
   SHARES_DO_NOT_MATCH: 'La suma de les parts ha de ser igual al total.',
+  // Payment in currency (US-28, docs/api.md §21.9): the subaccount's currency comes in `details`.
+  INSUFFICIENT_SUBACCOUNT_BALANCE: 'No tens prou saldo en aquesta divisa.',
+  QUOTE_CHANGED: "El tipus de canvi ha canviat. Revisa l'import.",
+  // Following a split expense (US-31, docs/api.md §17.8).
+  SPLIT_NOT_FOUND: 'No hem trobat aquesta despesa dividida.',
+  PART_NOT_FOUND: 'Aquest usuari no forma part de la despesa.',
+  PART_NOT_RESENDABLE: 'Només es pot tornar a enviar una part rebutjada o caducada.',
+  // Editing the profile (US-36, docs/api.md §22.8).
+  INVALID_NAME: 'El nom no pot estar buit.',
+  SAME_IDENTIFIER: 'Aquest ja és el teu email o telèfon.',
+  // Changing the password (US-37, docs/api.md §22.8).
+  WRONG_CURRENT_PASSWORD: 'La contrasenya actual no és correcta.',
+  SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+  TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
@@ -80,6 +97,10 @@ export function messageForCode(code: ApiErrorCode, details?: ApiError['details']
   const contributed = details?.contributed
   if (code === 'WITHDRAWAL_OVER_CONTRIBUTION' && contributed !== undefined) {
     return `Només pots retirar el que has aportat (${formatCents(contributed)}).`
+  }
+  const currency = details?.currency
+  if (code === 'INSUFFICIENT_SUBACCOUNT_BALANCE' && currency !== undefined) {
+    return `No tens prou saldo en ${currency}.`
   }
   return MESSAGES[code]
 }

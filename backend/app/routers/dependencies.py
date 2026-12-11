@@ -16,7 +16,9 @@ from fastapi import Request
 from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
+    AutoContributionRepository,
     ClosedOutboxRepository,
+    IdentifierChangeCodeRepository,
     MoneyRequestRepository,
     MovementReportRepository,
     MovementRepository,
@@ -64,6 +66,14 @@ def pot_repository(request: Request) -> PotRepository:
     return PotRepository(request.app.state.seed)
 
 
+def auto_contribution_repository(request: Request) -> AutoContributionRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreAutoContributionRepository
+
+        return FirestoreAutoContributionRepository(client)
+    return AutoContributionRepository(request.app.state.seed)
+
+
 def subaccount_repository(request: Request) -> SubaccountRepository:
     if client := _firestore(request):
         from app.repositories.firestore import FirestoreSubaccountRepository
@@ -94,6 +104,14 @@ def verification_code_repository(request: Request) -> VerificationCodeRepository
 
         return FirestoreVerificationCodeRepository(client)
     return VerificationCodeRepository(request.app.state.seed)
+
+
+def identifier_change_code_repository(request: Request) -> IdentifierChangeCodeRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreIdentifierChangeCodeRepository
+
+        return FirestoreIdentifierChangeCodeRepository(client)
+    return IdentifierChangeCodeRepository(request.app.state.seed)
 
 
 def outbox_repository(request: Request) -> OutboxRepository:

@@ -3,17 +3,22 @@ import { useRouter } from 'vue-router'
 import { messageForCode, toUserMessage } from '@/models/errorMessages'
 import { formatCents } from '@/models/money'
 import type { Movement } from '@/models/movement'
-import { potMovementAsMovement, type Pot, type PotMember } from '@/models/pot'
-import { getPotMovements, getPots, leavePot } from '@/services/pots/potsService'
+import { potMovementAsMovement, type AutoContribution, type Pot, type PotLeave, type PotMember } from '@/models/pot'
+import { getAutoContribution, getPotMovements, getPots, leavePot } from '@/services/pots/potsService'
+import { sessionGeneration } from '@/services/session'
+import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 
 /**
- * One pot's screen (US-18, US-19, US-32): its balance, the contribution of each member,
- * its history, and the ways to «Aportar», «Retirar» and «Abandonar».
+ * One pot's screen (US-18, US-19, US-21, US-32): its balance, its history, the contribution
+ * of each member or its automatic contribution, and the ways to «Aportar», «Retirar» and
+ * «Abandonar».
  */
 export function usePotViewModel(potId: string) {
   const router = useRouter()
   const pot = ref<Pot | null>(null)
   const history = ref<Movement[]>([])
+  // Null while the pot has no plan scheduled; the card then invites to program one.
+  const autoContribution = ref<AutoContribution | null>(null)
   // Starts true so the screen never shows an empty pot before the first answer.
   const isLoading = ref(true)
   const error = ref<string | null>(null)
@@ -52,9 +57,14 @@ export function usePotViewModel(potId: string) {
     error.value = null
     try {
       // There is no GET /api/pots/{potId} (docs/api.md §9): the pot comes from the list.
-      const [page, entries] = await Promise.all([getPots(), getPotMovements(potId)])
+      const [page, entries, auto] = await Promise.all([
+        getPots(),
+        getPotMovements(potId),
+        getAutoContribution(potId),
+      ])
       pot.value = page.items.find((candidate) => candidate.id === potId) ?? null
       history.value = entries.map(potMovementAsMovement)
+      autoContribution.value = auto
       if (pot.value === null) error.value = messageForCode('POT_NOT_FOUND')
     } catch (failure) {
       error.value = toUserMessage(failure)
@@ -81,10 +91,14 @@ export function usePotViewModel(potId: string) {
     isLeaving.value = true
     leaveError.value = null
 
+    // Remembered before the request: if the session closes while it is in flight,
+    // the XP that comes back belongs to the previous account (see useXpOutcome).
+    const generation = sessionGeneration()
+    let left: PotLeave
     try {
-      // The answer carries the new main balance (§23.7), but nothing is read from it here:
+      // The answer carries the new main balance (§23.7), but only its XP is read here:
       // the screen goes back to the list, which asks for the data again.
-      await leavePot(potId)
+      left = await leavePot(potId)
     } catch (failure) {
       // The pot is still theirs, so the window stays open with the reason («CREATOR_CANNOT_LEAVE», for one).
       leaveError.value = toUserMessage(failure)
@@ -95,12 +109,15 @@ export function usePotViewModel(potId: string) {
 
     // Replace: going back from the list must not reopen a pot that is no longer ours.
     await router.replace({ name: 'pots' })
+    // After navigating, so the red notice appears over the list (US-23, criterion 7; P186).
+    showXpAnswer(left.xp, generation)
     return true
   }
 
   return {
     pot,
     history,
+    autoContribution,
     title,
     hasHistory,
     isShared,

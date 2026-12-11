@@ -11,6 +11,7 @@ from app.repositories import (
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
+    SubaccountRepository,
     UserRepository,
 )
 from app.repositories.atomic import Atomic
@@ -21,6 +22,7 @@ from app.routers.dependencies import (
     money_request_repository,
     movement_repository,
     outbox_repository,
+    subaccount_repository,
     user_repository,
 )
 from app.routers.schemas import MovementResponse
@@ -201,10 +203,13 @@ def post_pay_money_request(
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     requests: Annotated[MoneyRequestRepository, Depends(money_request_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> PaymentResponse:
     # L'enviament de la US-14 i el canvi a `paid`, en una sola operació (§15.8).
-    result = run.run(lambda: pay_request(user_id, request_id, users, accounts, movements, requests, outbox))
+    result = run.run(
+        lambda: pay_request(user_id, request_id, users, accounts, movements, requests, outbox, subaccounts)
+    )
     return PaymentResponse.from_result(result)
 
 

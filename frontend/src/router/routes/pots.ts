@@ -12,6 +12,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/pots/WithdrawCancelledView.vue'),
     props: true,
   },
+  { path: '/pots/:potId/auto-contribution', name: 'auto-contribution', component: () => import('@/views/pots/AutoContributionView.vue'), props: true },
 ]
 
 export { routes }

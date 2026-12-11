@@ -2,7 +2,8 @@ import { computed, ref } from 'vue'
 import { messageForCode } from '@/models/errorMessages'
 import { isPasswordStrong } from '@/models/password'
 
-const PASSWORDS_DIFFER = 'Les contrasenyes no coincideixen'
+/** Also the text of «Canviar la contrasenya» (US-37), so it is written only here. */
+export const PASSWORDS_DIFFER = 'Les contrasenyes no coincideixen'
 
 /** The two password fields and their checks, shared by register (US-01) and new password (US-04). */
 export function usePasswordFields() {

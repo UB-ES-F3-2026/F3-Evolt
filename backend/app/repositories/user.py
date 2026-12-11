@@ -8,7 +8,7 @@ duplicat és feina del servei.
 from datetime import datetime
 
 from app.data.seed import SeedData
-from app.models import STATUS_ACTIVE, USER_STATUSES, User
+from app.models import IDENTIFIER_PHONE, IDENTIFIER_TYPES, STATUS_ACTIVE, USER_STATUSES, User, xp_rules
 
 
 class UserRepository:
@@ -31,6 +31,10 @@ class UserRepository:
             (user for user in self._seed.users.values() if user.identifier == identifier),
             None,
         )
+
+    def find_by_phone(self, phone: str) -> User | None:
+        """Usuari amb aquest telèfon de la cerca (`phone`, **ja normalitzat**), o None (T36.2, §22.3)."""
+        return next((user for user in self._seed.users.values() if user.phone == phone), None)
 
     def add(
         self,
@@ -100,8 +104,44 @@ class UserRepository:
             raise ValueError("xp ha de ser un enter ≥ 0")
         self._seed.users[user_id].xp = xp
 
+    def set_level(self, user_id: int, level: int) -> None:
+        """Desa el nivell més alt assolit (T24.1). Que no baixi ho decideix el servei."""
+        if level not in xp_rules.LEVEL_THRESHOLDS:
+            raise ValueError(f"level no vàlid: {level!r}")
+        self._seed.users[user_id].level = level
+
+    def set_failed_password_changes(self, user_id: int, failed: int) -> None:
+        """Desa les contrasenyes actuals incorrectes seguides (T37.1, §22.5).
+
+        És un SET, com `set_login_state`: quan sumar o tornar a zero ho decideix
+        el servei. L'usuari ha d'existir (KeyError).
+        """
+        if failed < 0:
+            raise ValueError("failed_password_changes no pot ser negatiu")
+        self._seed.users[user_id].failed_password_changes = failed
+
     def set_password_hash(self, user_id: int, password_hash: str) -> None:
         """Desa el hash de la contrasenya nova (T04.1). L'usuari ha d'existir (KeyError)."""
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
         self._seed.users[user_id].password_hash = password_hash
+
+    def set_name(self, user_id: int, name: str) -> None:
+        """Desa el nom visible (T36.2, §22.2). Que no sigui buit ho valida el servei."""
+        self._seed.users[user_id].name = name
+
+    def change_identifier(self, user_id: int, identifier: str, identifier_type: str) -> None:
+        """Canvia l'email o el telèfon amb què s'entra (T36.2, §22.4).
+
+        Si la dada nova és un telèfon, també passa a ser el `phone` de la cerca;
+        si és un email, el `phone` no canvia (§22.4, P168). Que la dada estigui
+        lliure ho comprova el servei abans, dins del mateix `atomic`.
+        L'usuari ha d'existir (KeyError).
+        """
+        if identifier_type not in IDENTIFIER_TYPES:
+            raise ValueError(f"identifier_type desconegut: {identifier_type!r}")
+        user = self._seed.users[user_id]
+        user.identifier = identifier
+        user.identifier_type = identifier_type
+        if identifier_type == IDENTIFIER_PHONE:
+            user.phone = identifier

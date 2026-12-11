@@ -10,14 +10,14 @@
   repetir una, i la repetida ja veu el subcompte de l'altra.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from app.data.seed import subaccount_id as make_subaccount_id
 from app.data.seed import subaccount_movement_id
-from app.models import Subaccount, SubaccountMovement
+from app.models import KIND_OTHER, KIND_TRANSFER_OUT, MADRID_TZ, Subaccount, SubaccountMovement
 from app.repositories.firestore import _tx
 
 SUBACCOUNTS = "subaccounts"
@@ -74,7 +74,17 @@ class FirestoreSubaccountRepository:
         return sorted(entries, key=SubaccountMovement.sort_key, reverse=True)
 
     def add_movement(
-        self, *, subaccount_id: str, amount: int, concept: str, date: datetime, type: str
+        self,
+        *,
+        subaccount_id: str,
+        amount: int,
+        concept: str,
+        date: datetime,
+        type: str,
+        counterparty: str | None = None,
+        kind: str = KIND_OTHER,
+        user_id: int | None = None,
+        eur_amount: int | None = None,
     ) -> SubaccountMovement:
         # Es valida abans de gastar cap número del comptador, com a la memòria.
         entry = SubaccountMovement(
@@ -85,6 +95,10 @@ class FirestoreSubaccountRepository:
             date=date,
             type=type,
             seq=0,
+            counterparty=counterparty,
+            kind=kind,
+            user_id=user_id,
+            eur_amount=eur_amount,
         )
         number = _tx.allocate(self._client, SUBACCOUNT_MOVEMENT_COUNTER)
         entry.id, entry.seq = subaccount_movement_id(number), number
@@ -95,6 +109,16 @@ class FirestoreSubaccountRepository:
         """Com `FirestorePotRepository.remove_movement`: dins d'una transacció no cal."""
         if not _tx.in_transaction():
             _tx.delete(self._entries.document(entry.id))
+
+    def sum_transfers_sent_on_day(self, user_id: int, day: date) -> int:
+        """Com a la memòria (T28.2, §21.5). Les entrades sense `user_id` (els canvis) no hi surten."""
+        snapshots = _tx.query(self._entries.where(filter=FieldFilter("user_id", "==", user_id)))
+        entries = [subaccount_movement_from_dict(s.id, s.to_dict()) for s in snapshots]
+        return sum(
+            entry.eur_amount or 0
+            for entry in entries
+            if entry.kind == KIND_TRANSFER_OUT and entry.date.astimezone(MADRID_TZ).date() == day
+        )
 
 
 def subaccount_to_dict(subaccount: Subaccount) -> dict:
@@ -125,6 +149,10 @@ def subaccount_movement_to_dict(entry: SubaccountMovement) -> dict:
         "date": entry.date,
         "type": entry.type,
         "seq": entry.seq,
+        "counterparty": entry.counterparty,
+        "kind": entry.kind,
+        "user_id": entry.user_id,
+        "eur_amount": entry.eur_amount,
     }
 
 
@@ -137,4 +165,9 @@ def subaccount_movement_from_dict(entry_id: str, data: dict) -> SubaccountMoveme
         date=_tx.to_madrid(data["date"]),
         type=data["type"],
         seq=data["seq"],
+        # Les entrades d'abans de la T28.2 no tenen aquests camps.
+        counterparty=data.get("counterparty"),
+        kind=data.get("kind", KIND_OTHER),
+        user_id=data.get("user_id"),
+        eur_amount=data.get("eur_amount"),
     )
