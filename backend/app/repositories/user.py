@@ -118,6 +118,16 @@ class UserRepository:
             raise ValueError(f"level no vàlid: {level!r}")
         self._seed.users[user_id].level = level
 
+    def set_failed_password_changes(self, user_id: int, failed: int) -> None:
+        """Desa les contrasenyes actuals incorrectes seguides (T37.1, §22.5).
+
+        És un SET, com `set_login_state`: quan sumar o tornar a zero ho decideix
+        el servei. L'usuari ha d'existir (KeyError).
+        """
+        if failed < 0:
+            raise ValueError("failed_password_changes no pot ser negatiu")
+        self._seed.users[user_id].failed_password_changes = failed
+
     def set_password_hash(self, user_id: int, password_hash: str) -> None:
         """Desa el hash de la contrasenya nova (T04.1). L'usuari ha d'existir (KeyError)."""
         if not password_hash:

@@ -49,6 +49,10 @@ class User:
     T13.2, que fan servir `usuari<id>` (§13.9). `phone` és el telèfon normalitzat,
     o `None` si no en té (US-13). `notification_preferences` té sempre les quatre
     claus de `NOTIFICATION_PREFERENCES` (US-38, §22.10).
+
+    `failed_password_changes` compta les contrasenyes actuals incorrectes seguides
+    de «Canviar la contrasenya» (US-37, §22.5). És un comptador diferent de
+    `failed_logins`: equivocar-se en un no compta per a l'altre.
     """
 
     id: int
@@ -63,6 +67,7 @@ class User:
     locked_until: datetime | None = None
     username: str = ""
     phone: str | None = None
+    failed_password_changes: int = 0
     notification_preferences: dict[str, bool] = field(default_factory=default_notification_preferences)
 
     def __post_init__(self) -> None:
@@ -78,6 +83,8 @@ class User:
             raise ValueError("password_hash no pot ser buit")
         if self.failed_logins < 0:
             raise ValueError("failed_logins no pot ser negatiu")
+        if self.failed_password_changes < 0:
+            raise ValueError("failed_password_changes no pot ser negatiu")
         if self.locked_until is not None and self.locked_until.tzinfo is None:
             raise ValueError("locked_until ha de portar zona horària")
         if self.status not in USER_STATUSES:

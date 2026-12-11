@@ -493,6 +493,34 @@ def test_delete_sessions_of_a_user(seed):
     assert sessions.get(other) is not None
 
 
+def test_set_failed_password_changes(seed):
+    # T37.1: comptador de «Canviar la contrasenya», a part dels errors de login.
+    users = UserRepository(seed)
+    assert users.get(DEMO_USER_ID).failed_password_changes == 0
+
+    users.set_failed_password_changes(DEMO_USER_ID, 4)
+
+    assert users.get(DEMO_USER_ID).failed_password_changes == 4
+    assert users.get(DEMO_USER_ID).failed_logins == 0
+    with pytest.raises(ValueError):
+        users.set_failed_password_changes(DEMO_USER_ID, -1)
+    with pytest.raises(KeyError):
+        users.set_failed_password_changes(999, 0)
+
+
+def test_delete_sessions_of_a_user_except_one(seed):
+    # T37.1: canviar la contrasenya tanca les altres sessions, no la de qui la canvia.
+    sessions = SessionRepository(seed)
+    kept, closed = (sessions.create(DEMO_USER_ID, NOW).token for _ in range(2))
+    other = sessions.create(2, NOW).token
+
+    sessions.delete_for_user(DEMO_USER_ID, keep=kept)
+
+    assert sessions.get(kept) is not None
+    assert sessions.get(closed) is None
+    assert sessions.get(other) is not None
+
+
 def test_outbox_lists_newest_first_and_filters(seed):
     outbox = OutboxRepository(seed)
     for to in ("a@x.com", "b@x.com", "a@x.com"):

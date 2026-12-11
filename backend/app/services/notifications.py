@@ -4,7 +4,8 @@ L'únic lloc que decideix el canal (email o SMS) i el text de cada missatge:
 el codi de verificació (T02.1), l'avís de bloqueig (T03.2), l'enllaç de
 recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), els de les
 sol·licituds (T15.2, §14.6, i T40.1, §15.6), el de les transferències d'un
-altre banc (T12.2, §16.4) i els de l'aportació automàtica (T21.2, §19.8).
+altre banc (T12.2, §16.4), els de l'aportació automàtica (T21.2, §19.8) i
+l'avís de contrasenya canviada (T37.1, §22.5).
 
 També és l'únic lloc que mira les preferències de la US-38 (T38.1, §22.7): abans
 de desar un missatge, `_deliver` comprova si qui el rep té activat el seu tipus.
@@ -22,6 +23,7 @@ from app.models import (
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_MONEY_REQUEST_REJECTED,
+    MESSAGE_PASSWORD_CHANGED,
     MESSAGE_PASSWORD_RESET,
     MESSAGE_TRANSFER_RECEIVED,
     MESSAGE_TRANSFER_SENT,
@@ -128,6 +130,22 @@ def send_password_reset(user: User, link: str, now: datetime, outbox: OutboxRepo
             link=link,
         ),
         outbox,
+    )
+
+
+def send_password_changed(user: User, now: datetime, outbox: OutboxRepository) -> None:
+    """Avís de seguretat en canviar la contrasenya (US-37, criteri 7; T37.1). Sense codi ni enllaç."""
+    outbox.add(
+        OutboxMessage(
+            to=user.identifier,
+            channel=_channel(user),
+            type=MESSAGE_PASSWORD_CHANGED,
+            text=(
+                "La contrasenya d'Evolt s'ha canviat. Si no has estat tu, recupera-la amb "
+                "«He oblidat la contrasenya»."
+            ),
+            date=now,
+        )
     )
 
 

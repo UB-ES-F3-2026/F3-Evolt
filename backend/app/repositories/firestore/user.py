@@ -117,6 +117,11 @@ class FirestoreUserRepository:
             raise ValueError(f"level no vàlid: {level!r}")
         _tx.update(self._users.document(str(user_id)), {"level": level})
 
+    def set_failed_password_changes(self, user_id: int, failed: int) -> None:
+        if failed < 0:
+            raise ValueError("failed_password_changes no pot ser negatiu")
+        _tx.update(self._users.document(str(user_id)), {"failed_password_changes": failed})
+
     def set_password_hash(self, user_id: int, password_hash: str) -> None:
         if not password_hash:
             raise ValueError("password_hash no pot ser buit")
@@ -167,6 +172,7 @@ def user_to_dict(user: User) -> dict:
         "locked_until": user.locked_until,
         "username": user.username,
         "phone": user.phone,
+        "failed_password_changes": user.failed_password_changes,
         "notification_preferences": dict(user.notification_preferences),
     }
 
@@ -187,6 +193,8 @@ def user_from_dict(data: dict) -> User:
         # Els usuaris desats abans de la T13.2 no tenen aquests camps.
         username=data.get("username", ""),
         phone=data.get("phone"),
+        # Els usuaris desats abans de la T37.1 no el tenen.
+        failed_password_changes=data.get("failed_password_changes", 0),
         # Els usuaris desats abans de la T38.1 no en tenen: els tenen tots activats.
         notification_preferences={
             **default_notification_preferences(),

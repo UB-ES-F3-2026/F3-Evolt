@@ -35,6 +35,7 @@ from app.routers import (
     pots,
     profile,
     profile_notifications,
+    profile_password,
     split_expenses,
     subaccounts,
     topups,
@@ -222,6 +223,7 @@ def create_app() -> FastAPI:
     app.include_router(analysis.router, prefix="/api")
     app.include_router(auto_contribution.router, prefix="/api")
     app.include_router(xp.router, prefix="/api")
+    app.include_router(profile_password.router, prefix="/api")
     app.include_router(profile_notifications.router, prefix="/api")
     # Eines de desenvolupament: fora quan ENABLE_DEV_ROUTES=false (desplegament).
     if app_settings.dev_routes_enabled:

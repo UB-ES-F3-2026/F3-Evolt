@@ -66,6 +66,10 @@ const API_ERROR_CODES = [
   // Editing the profile (US-36, docs/api.md §22.8).
   'INVALID_NAME',
   'SAME_IDENTIFIER',
+  // Changing the password (US-37, docs/api.md §22.8).
+  'WRONG_CURRENT_PASSWORD',
+  'SAME_PASSWORD',
+  'TOO_MANY_PASSWORD_ATTEMPTS',
 ] as const
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
