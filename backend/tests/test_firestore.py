@@ -809,3 +809,31 @@ def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkey
     assert scheduled.status_code == 201
     assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
     assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"
+
+
+# --- Despeses dividides (US-30 i US-31) amb Firestore ------------------------------------
+
+
+def test_split_expense_and_resend_work_in_a_transaction(app_client) -> None:
+    # Dividir i «Tornar a enviar» escriuen dins d'una transacció, i la resposta porta els
+    # participants. Abans, la vista els llegia després d'escriure i Firestore responia 500
+    # (ReadAfterWriteError): els tests de memòria no ho podien veure.
+    headers = _login(app_client)
+    body = {
+        "concept": "Sopar d'aniversari",
+        "total": 4500,
+        "myShare": 1500,
+        "parts": [{"toUserId": "usr-05", "amount": 1500}, {"toUserId": "usr-03", "amount": 1500}],
+    }
+
+    created = app_client.post("/api/split-expenses", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    split = created.json()
+    izan_request = next(part["requestId"] for part in split["parts"] if part["to"]["id"] == "usr-05")
+    # Izan la rebutja (US-40), i qui l'ha dividida la hi torna a enviar (US-31).
+    assert app_client.post(f"/api/money-requests/{izan_request}/reject", headers={"X-User-Id": "5"}).status_code == 200
+    resent = app_client.post(f"/api/split-expenses/{split['id']}/parts/usr-05/resend", headers=headers)
+
+    assert resent.status_code == 201, resent.text
+    izan_part = next(part for part in resent.json()["parts"] if part["to"]["id"] == "usr-05")
+    assert (izan_part["status"], izan_part["requestId"] != izan_request) == ("pending", True)
