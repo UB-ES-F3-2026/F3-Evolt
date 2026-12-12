@@ -10,6 +10,7 @@ from pydantic.alias_generators import to_camel
 from app.models import MAIN_CURRENCY, now_madrid
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
     SubaccountRepository,
@@ -20,6 +21,7 @@ from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
     account_repository,
     atomic,
+    budget_repository,
     movement_repository,
     outbox_repository,
     subaccount_repository,
@@ -145,9 +147,10 @@ def create_transfer(
     movements: Annotated[MovementRepository, Depends(movement_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
+    budgets: Annotated[BudgetRepository, Depends(budget_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> TransferResponse:
-    # Tot o res: les validacions i les escriptures (§13.9 i §21.3).
+    # Tot o res: les validacions, les escriptures (§13.9 i §21.3) i l'avís de pressupost (§18.8).
     result = run.run(
         lambda: send_money(
             user_id,
@@ -159,6 +162,7 @@ def create_transfer(
             movements,
             outbox,
             subaccounts,
+            budgets,
             currency=body.payment_currency,
             source=body.source if body.currency not in (None, MAIN_CURRENCY) else None,
         )

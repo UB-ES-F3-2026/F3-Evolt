@@ -1,9 +1,9 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { messageForCode, toUserMessage } from '@/models/errorMessages'
+import { amountErrorMessage, messageForCode, toUserMessage } from '@/models/errorMessages'
 import type { Home } from '@/models/home'
 import { eurosToCents, formatCents } from '@/models/money'
-import { potAmountError, type Contribution, type Pot } from '@/models/pot'
+import type { Contribution, Pot } from '@/models/pot'
 import type { XpChanges } from '@/models/xp'
 import { getHome } from '@/services/homeService'
 import { contribute, getPots } from '@/services/pots/potsService'
@@ -41,7 +41,12 @@ export function useContributeViewModel(
   const title = computed(() => (pot.value === null ? 'Aportar' : `Aportar a ${pot.value.name}`))
   const cents = computed(() => eurosToCents(amount.value))
 
-  const amountError = computed(() => potAmountError(amount.value, balance.value, 'INSUFFICIENT_BALANCE'))
+  const amountError = computed(() =>
+    amountErrorMessage(
+      amount.value,
+      balance.value === null ? null : { limit: balance.value, overLimit: 'INSUFFICIENT_BALANCE' },
+    ),
+  )
 
   const error = computed(() => submitError.value ?? amountError.value)
   const canSubmit = computed(

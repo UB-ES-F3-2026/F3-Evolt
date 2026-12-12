@@ -8,8 +8,9 @@ Ordre (docs/api.md §8.2, «Transició des d'X-User-Id»):
   3. Sense token i amb `ALLOW_X_USER_ID` desactivada → `401 UNAUTHENTICATED`.
 
 Un cop se sap l'usuari, abans de respondre qualsevol ruta protegida, es fan les seves
-aportacions automàtiques pendents (T21.2, docs/api.md §19.6): així la ruta ja respon amb
-les dades al dia. Només les de l'usuari de la petició.
+aportacions automàtiques pendents (T21.2, docs/api.md §19.6) i es donen els XP dels mesos
+amb els pressupostos complerts (T35.1, §18.9): així la ruta ja respon amb les dades al dia.
+Només els de l'usuari de la petició.
 """
 
 from typing import Annotated
@@ -20,6 +21,7 @@ from app.data.seed import DEMO_USER_ID
 from app.repositories import (
     AccountRepository,
     AutoContributionRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
     PotRepository,
@@ -32,6 +34,7 @@ from app.routers.dependencies import (
     account_repository,
     atomic,
     auto_contribution_repository,
+    budget_repository,
     movement_repository,
     outbox_repository,
     pot_repository,
@@ -40,6 +43,7 @@ from app.routers.dependencies import (
     xp_repository,
 )
 from app.services.auto_contribution_service import run_pending
+from app.services.budget_service import give_budget_month_xp
 from app.services.errors import UNAUTHENTICATED, VALIDATION_ERROR, ApiError
 from app.services.session_service import user_id_for_token
 
@@ -70,6 +74,7 @@ def current_user_id(
     xp_entries: Annotated[XpRepository, Depends(xp_repository)],
     autos: Annotated[AutoContributionRepository, Depends(auto_contribution_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    budgets: Annotated[BudgetRepository, Depends(budget_repository)],
     run: Annotated[Atomic, Depends(atomic)],
     authorization: Annotated[str | None, Header()] = None,
     x_user_id: Annotated[str | None, Header()] = None,
@@ -77,6 +82,7 @@ def current_user_id(
     """Id de l'usuari de la petició. Els serveis el reben com a paràmetre."""
     user_id = _resolve_user_id(request, users, sessions, authorization, x_user_id)
     run_pending(user_id, accounts, pots, movements, users, xp_entries, autos, outbox, run)
+    give_budget_month_xp(user_id, accounts, movements, budgets, users, pots, xp_entries, run)
     return user_id
 
 

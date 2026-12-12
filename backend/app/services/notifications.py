@@ -4,8 +4,8 @@ L'únic lloc que decideix el canal (email o SMS) i el text de cada missatge:
 el codi de verificació (T02.1), l'avís de bloqueig (T03.2), l'enllaç de
 recuperació (T04.1), els avisos d'enviament (T14.2, §13.7), els de les
 sol·licituds (T15.2, §14.6, i T40.1, §15.6), el de les transferències d'un
-altre banc (T12.2, §16.4), els de l'aportació automàtica (T21.2, §19.8) i
-l'avís de contrasenya canviada (T37.1, §22.5).
+altre banc (T12.2, §16.4), els de l'aportació automàtica (T21.2, §19.8), l'avís de
+contrasenya canviada (T37.1, §22.5) i els de pressupost (T35.1, §18.8).
 
 També és l'únic lloc que mira les preferències de la US-38 (T38.1, §22.7): abans
 de desar un missatge, `_deliver` comprova si qui el rep té activat el seu tipus.
@@ -14,12 +14,15 @@ de desar un missatge, `_deliver` comprova si qui el rep té activat el seu tipus
 from datetime import datetime
 
 from app.models import (
+    CATEGORY_NAMES_WITH_OF,
     CHANNEL_EMAIL,
     CHANNEL_SMS,
     IDENTIFIER_EMAIL,
     MESSAGE_ACCOUNT_LOCKED,
     MESSAGE_AUTO_CONTRIBUTION_FAILED,
     MESSAGE_AUTO_CONTRIBUTION_PAUSED,
+    MESSAGE_BUDGET_EXCEEDED,
+    MESSAGE_BUDGET_WARNING,
     MESSAGE_INCOMING_TRANSFER,
     MESSAGE_MONEY_REQUEST,
     MESSAGE_MONEY_REQUEST_REJECTED,
@@ -28,6 +31,7 @@ from app.models import (
     MESSAGE_TRANSFER_RECEIVED,
     MESSAGE_TRANSFER_SENT,
     MESSAGE_VERIFICATION_CODE,
+    PREFERENCE_BUDGETS,
     PREFERENCE_PAYMENTS,
     PREFERENCE_REQUESTS,
     PREFERENCE_SAVINGS,
@@ -51,6 +55,8 @@ PREFERENCE_OF_TYPE = {
     MESSAGE_MONEY_REQUEST_REJECTED: PREFERENCE_REQUESTS,
     MESSAGE_AUTO_CONTRIBUTION_FAILED: PREFERENCE_SAVINGS,
     MESSAGE_AUTO_CONTRIBUTION_PAUSED: PREFERENCE_SAVINGS,
+    MESSAGE_BUDGET_WARNING: PREFERENCE_BUDGETS,
+    MESSAGE_BUDGET_EXCEEDED: PREFERENCE_BUDGETS,
 }
 
 
@@ -188,26 +194,24 @@ def send_transfer_received(
     now: datetime,
     outbox: OutboxRepository,
     currency: str = MAIN_CURRENCY,
-) -> None:
+) -> OutboxMessage | None:
     """Avís a qui rep: «Usuari demo t'ha enviat 20,00 €: El sopar de divendres.»
 
     Sense concepte (`None` o buit), el text acaba a l'import: «Usuari demo t'ha enviat 20,00 €.»
     En un pagament en divisa, l'import va en la seva divisa, encara que qui rep el rebi en
-    euros (§21.6, P156).
+    euros (§21.6, P156). Torna el missatge perquè l'enviament el pugui treure si després
+    falla l'avís de pressupost, o None si qui rep té «Pagaments» desactivat (US-38).
     """
     text = f"{sender_name} t'ha enviat {_money(amount, currency)}"
     text += f": {concept}." if concept else "."
-    _deliver(
-        recipient,
-        OutboxMessage(
-            to=recipient.identifier,
-            channel=_channel(recipient),
-            type=MESSAGE_TRANSFER_RECEIVED,
-            text=text,
-            date=now,
-        ),
-        outbox,
+    message = OutboxMessage(
+        to=recipient.identifier,
+        channel=_channel(recipient),
+        type=MESSAGE_TRANSFER_RECEIVED,
+        text=text,
+        date=now,
     )
+    return _deliver(recipient, message, outbox)
 
 
 def send_money_request(
@@ -260,6 +264,35 @@ def send_incoming_transfer(
         date=now,
     )
     return _deliver(recipient, message, outbox)
+
+
+def send_budget_notice(
+    user: User, type: str, category: str, spent: int, amount: int, now: datetime, outbox: OutboxRepository
+) -> OutboxMessage | None:
+    """Avís de pressupost (US-35, T35.1, docs/api.md §18.8).
+
+    - `budget_warning`: «Has gastat el 80 % del pressupost de Menjar: 224,00 € de 280,00 €.»
+    - `budget_exceeded`: «Has superat el pressupost d'Oci: 96,30 € de 80,00 €.»
+
+    `spent` és el gastat aquell mes, ja amb la despesa que fa saltar l'avís; `amount`, el
+    pressupost. Torna el missatge perquè l'operació el pugui treure si després falla, o None
+    si qui el rep té «Pressupostos» desactivat (US-38, §22.7).
+    """
+    of_category = CATEGORY_NAMES_WITH_OF[category]
+    if type == MESSAGE_BUDGET_EXCEEDED:
+        text = f"Has superat el pressupost {of_category}: "
+    elif type == MESSAGE_BUDGET_WARNING:
+        text = f"Has gastat el 80 % del pressupost {of_category}: "
+    else:
+        raise ValueError(f"no és un avís de pressupost: {type!r}")
+    message = OutboxMessage(
+        to=user.identifier,
+        channel=_channel(user),
+        type=type,
+        text=text + f"{format_euros(spent)} de {format_euros(amount)}.",
+        date=now,
+    )
+    return _deliver(user, message, outbox)
 
 
 def send_auto_contribution_failed(user: User, pot_name: str, now: datetime, outbox: OutboxRepository) -> None:

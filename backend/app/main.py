@@ -26,6 +26,7 @@ from app.routers import (
     analysis,
     auth,
     auto_contribution,
+    budgets,
     dev,
     exchanges,
     health,
@@ -221,6 +222,7 @@ def create_app() -> FastAPI:
     app.include_router(account.router, prefix="/api")
     app.include_router(profile.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
+    app.include_router(budgets.router, prefix="/api")
     app.include_router(auto_contribution.router, prefix="/api")
     app.include_router(xp.router, prefix="/api")
     app.include_router(profile_password.router, prefix="/api")

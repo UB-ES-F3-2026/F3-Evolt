@@ -7,16 +7,10 @@
  */
 
 import type { AnalysisCategoryJson, AnalysisJson } from '@/models/analysis'
-import type { ApiError } from '@/models/apiError'
 import { currentMadridMonth, monthsBefore } from '@/models/analysis'
 import { hasDemoData } from './seed'
-import { mockError } from './index'
 import { mockCurrentUser } from './mockUser'
-
-const MONTH_FORMAT = /^\d{4}-(0[1-9]|1[0-2])$/
-
-/** The current month plus the 5 before it (US-34, P114), same constant as the backend. */
-const MONTHS_AVAILABLE = 5
+import { MONTHS_AVAILABLE, monthOffset } from './monthWindow'
 
 interface CannedMonth {
   total: number
@@ -78,10 +72,7 @@ const CANNED: Record<number, CannedMonth> = {
 export function mockAnalysis(month?: string): AnalysisJson {
   const current = currentMadridMonth()
   const requested = month ?? current
-  if (!MONTH_FORMAT.test(requested)) throw validationError()
-
-  const offset = monthIndex(current) - monthIndex(requested)
-  if (offset < 0 || offset > MONTHS_AVAILABLE) throw validationError()
+  const offset = monthOffset(requested, current)
 
   const base: AnalysisJson = {
     month: requested,
@@ -104,14 +95,4 @@ export function mockAnalysis(month?: string): AnalysisJson {
     // Copies: a caller must not be able to change the canned data.
     categories: canned.categories.map((category) => ({ ...category })),
   }
-}
-
-function validationError(): ApiError {
-  return mockError('VALIDATION_ERROR', 'Les dades de la petició no són vàlides.')
-}
-
-/** Year and month as one number, so the distance between two months is a subtraction. */
-function monthIndex(month: string): number {
-  const [year, number] = month.split('-').map(Number)
-  return year * 12 + number - 1
 }

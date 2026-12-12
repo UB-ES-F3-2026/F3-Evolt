@@ -70,6 +70,17 @@ def spending_by_category(movements: Iterable[Movement]) -> Counter[str]:
     return spent
 
 
+def month_spending(account_id: int, month: str, movements: MovementRepository) -> Counter[str]:
+    """Cèntims gastats aquell mes per categoria, amb els pendents (§18.5).
+
+    L'únic lloc que diu què és «el que s'ha gastat un mes»: el fan servir l'anàlisi i els
+    pressupostos (T35.1, §18.6), que no el copien.
+    """
+    first_day, last_day = month_days(month)
+    filters = MovementFilters(date_from=first_day, date_to=last_day, type=TYPE_EXPENSE)
+    return spending_by_category(movements.list_matching(account_id, filters))
+
+
 def ordered_categories(spent: Counter[str]) -> list[str]:
     """De la que més ha gastat a la que menys; si empaten, en l'ordre de §18.1 (P113)."""
     return sorted(spent, key=lambda category: (-spent[category], CATEGORIES.index(category)))
@@ -98,14 +109,8 @@ def analyse_month(
         raise LookupError(f"L'usuari {user_id} no té compte principal")
 
     previous = previous_month(month)
-    # Una sola lectura per als dos mesos, que després es reparteixen per mes de Madrid.
-    first_day, _ = month_days(previous)
-    _, last_day = month_days(month)
-    expenses = movements.list_matching(
-        account.id, MovementFilters(date_from=first_day, date_to=last_day, type=TYPE_EXPENSE)
-    )
-    spent = spending_by_category(item for item in expenses if month_of(item.date) == month)
-    spent_before = spending_by_category(item for item in expenses if month_of(item.date) == previous)
+    spent = month_spending(account.id, month, movements)
+    spent_before = month_spending(account.id, previous, movements)
 
     total = sum(spent.values())
     return MonthAnalysis(

@@ -102,7 +102,7 @@ class FirestoreMovementRepository:
         _tx.create(self._movements.document(draft.id), movement_to_dict(draft))
         return draft
 
-    def set_manual_category(self, movement: Movement, category: str) -> None:
+    def set_manual_category(self, movement: Movement, category: str | None) -> None:
         """Desa la categoria triada a mà al document del moviment (T33.2, §18.12)."""
         _tx.update(self._movements.document(movement.id), {"manual_category": category})
         movement.manual_category = category

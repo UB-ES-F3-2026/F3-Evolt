@@ -37,6 +37,7 @@ from app.models import (
 )
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
@@ -227,6 +228,7 @@ def pay_request(
     requests: MoneyRequestRepository,
     outbox: OutboxRepository,
     subaccounts: SubaccountRepository,
+    budgets: BudgetRepository,
     now: datetime | None = None,
 ) -> PaymentResult:
     """Paga una sol·licitud pendent que ha rebut l'usuari (§15.3).
@@ -235,7 +237,8 @@ def pay_request(
     sol·licitud, i després el canvi a `paid`. Si l'enviament falla, el mateix
     `send_money` ja desfà el que havia escrit i la sol·licitud continua pendent. Amb
     Firestore, el canvi d'estat va al final perquè totes les lectures de la
-    transacció han d'anar abans de les escriptures.
+    transacció han d'anar abans de les escriptures. Com qualsevol enviament, pot
+    deixar l'avís de pressupost de la US-35 (§18.8).
     """
     moment = now or now_madrid()
     with _RESPOND_LOCK:
@@ -253,6 +256,7 @@ def pay_request(
             movements,
             outbox,
             subaccounts,
+            budgets,
             now=moment,
         )
         requests.set_status(request.id, REQUEST_PAID)

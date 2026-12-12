@@ -21,6 +21,7 @@ from app.main import create_app
 from app.models import MADRID_TZ
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
@@ -271,6 +272,7 @@ def test_two_payments_at_once_move_the_money_once(monkeypatch: pytest.MonkeyPatc
         MoneyRequestRepository(seed),
         OutboxRepository(seed),
         SubaccountRepository(seed),
+        BudgetRepository(seed),
     )
     barrier = threading.Barrier(2)
     outcomes: list[str] = []

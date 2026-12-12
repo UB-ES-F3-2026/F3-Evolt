@@ -23,6 +23,7 @@ from app.main import create_app
 from app.models import MADRID_TZ
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
     SubaccountRepository,
@@ -329,6 +330,7 @@ def _service(seed: SeedData, amount: int):
         MovementRepository(seed),
         OutboxRepository(seed),
         SubaccountRepository(seed),
+        BudgetRepository(seed),
         now=T0,
         currency="USD",
         source="subaccount",
