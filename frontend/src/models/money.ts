@@ -24,6 +24,24 @@ export function formatCents(cents: number): string {
   return EUROS.format(cents / 100)
 }
 
+const EUROS_PLAIN = new Intl.NumberFormat('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/**
+ * `23810` → `"238,10"`, for an amount that shares one currency symbol with another
+ * («238,10 / 280,00 €» in the budgets card, US-35). The grouping is the euro's.
+ */
+export function formatCentsPlain(cents: number): string {
+  return EUROS_PLAIN.format(cents / 100)
+}
+
+/**
+ * `28000` → `"280,00"`: an amount written so a field can be filled with it and read
+ * back by `eurosToCents` (no thousands separator, which it does not accept).
+ */
+export function centsToTypedEuros(cents: number): string {
+  return `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+}
+
 export type AmountSign = 'positive' | 'negative'
 
 const SIGN_TEXT: Record<AmountSign, string> = { positive: '+', negative: '−' }

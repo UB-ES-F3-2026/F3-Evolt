@@ -117,3 +117,78 @@ describe('fromApiAnalysis', () => {
     })
   })
 })
+
+describe('fromApiAnalysis with a malformed answer (S2)', () => {
+  const base: AnalysisJson = {
+    month: '2026-11',
+    previousMonth: '2026-10',
+    isCurrentMonth: true,
+    isOldestMonth: false,
+    total: 61240,
+    changePercent: 8,
+    categories: [{ category: 'food', amount: 23810, percentOfTotal: 39, changePercent: -5 }],
+  }
+  const category = base.categories[0]
+
+  it('reads a non-integer amount as 0, the way fromApiBudget reads a non-integer spent', () => {
+    for (const amount of [Number.NaN, Infinity, 238.1, '23810' as unknown as number]) {
+      const mapped = fromApiAnalysis({ ...base, categories: [{ ...category, amount }] })
+
+      expect(mapped.categories[0]?.amount).toBe(0)
+    }
+  })
+
+  it('never lets a malformed percent paint «NaN %»', () => {
+    for (const percent of [Number.NaN, Infinity, '39' as unknown as number]) {
+      const mapped = fromApiAnalysis({
+        ...base,
+        changePercent: percent,
+        categories: [{ ...category, percentOfTotal: percent, changePercent: percent }],
+      })
+
+      expect(mapped.changePercent).toBeNull()
+      expect(mapped.categories[0]?.percentOfTotal).toBe(0)
+      expect(mapped.categories[0]?.changePercent).toBeNull()
+    }
+  })
+
+  it('keeps a finite percent that is not a whole number', () => {
+    const mapped = fromApiAnalysis({
+      ...base,
+      changePercent: 9.5,
+      categories: [{ ...category, percentOfTotal: 39.5, changePercent: -5.5 }],
+    })
+
+    expect(mapped.changePercent).toBe(9.5)
+    expect(mapped.categories[0]?.percentOfTotal).toBe(39.5)
+    expect(mapped.categories[0]?.changePercent).toBe(-5.5)
+  })
+
+  it('reads a malformed total as 0, the way fromApiBudget reads a malformed spent', () => {
+    for (const total of [Number.NaN, Infinity, 612.4, '61240' as unknown as number]) {
+      const mapped = fromApiAnalysis({ ...base, total })
+
+      expect(mapped.total).toBe(0)
+    }
+  })
+
+  it('keeps a well-formed total', () => {
+    const mapped = fromApiAnalysis({ ...base, total: 61240 })
+
+    expect(mapped.total).toBe(61240)
+  })
+
+  it('builds rows whose lines can never read «NaN %»', () => {
+    const mapped = fromApiAnalysis({
+      ...base,
+      changePercent: Number.NaN,
+      categories: [{ ...category, amount: Number.NaN, percentOfTotal: Number.NaN, changePercent: Infinity }],
+    })
+    const row = mapped.categories[0]
+
+    expect(
+      categorySubLine(row.percentOfTotal, row.changePercent, mapped.previousMonth),
+    ).not.toContain('NaN')
+    expect(variationLine(mapped.changePercent, mapped.previousMonth).text).not.toContain('NaN')
+  })
+})

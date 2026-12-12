@@ -76,7 +76,7 @@ Full page map (all 39 routes):
 
 | Route path | Route name | View file | ViewModel file |
 |------------|-----------|-----------|----------------|
-| `/analisi` | `analysis` | `views/analysis/AnalysisView.vue` | `viewmodels/analysis/useAnalysisViewModel.ts` |
+| `/analisi` | `analysis` | `views/analysis/AnalysisView.vue` | `viewmodels/analysis/useAnalysisViewModel.ts`, `viewmodels/analysis/useBudgetsViewModel.ts` (US-35) |
 
 ## Currencies
 
@@ -135,6 +135,7 @@ root.
 | `profileService` | `services/profile/` | profile only (US-36) |
 | `passwordService` | `services/profile/` | profile only (US-37) |
 | `notificationPreferencesService` | `services/profile/` | profile only (US-38) |
+| `budgetsService` | `services/analysis/` | the budgets card of «Anàlisi» (US-35) only |
 | `fileDownload`, `receiptPdf` | `services/movements/` | only consumer is the movement-detail ViewModel |
 | `apiClient` | `services/` root (shared) | used by every service |
 | `session` | `services/` root (shared) | used by the router guard and auth ViewModels |

@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { isApiError } from '@/models/apiError'
 import { formatFullDateTime } from '@/models/date'
-import { messageForCode, toUserMessage } from '@/models/errorMessages'
+import { dialogMessage, toUserMessage } from '@/models/errorMessages'
 import { formatSignedCents } from '@/models/money'
 import { MOVEMENT_STATUS_LABELS, type MovementDetail } from '@/models/movement'
 import { CATEGORIES, CATEGORY_LABELS, type MovementCategory } from '@/models/movementCategory'
@@ -31,14 +31,11 @@ const CATEGORY_OPTIONS: { value: MovementCategory; label: string }[] = CATEGORIE
 }))
 
 /**
- * The text of a failed save (§18.10): only «no connection» has its own message here, and
- * every other failure — including `MOVEMENT_NOT_FOUND` and `VALIDATION_ERROR` — reads as
- * an unexpected error, so the screen never distinguishes codes it cannot act on.
+ * The codes of §18.10 with their own text in this dialog: only «no connection». Every
+ * other failure — including `MOVEMENT_NOT_FOUND` and `VALIDATION_ERROR` — reads as an
+ * unexpected error, so the screen never distinguishes codes it cannot act on.
  */
-function categorySaveMessage(failure: unknown): string {
-  if (isApiError(failure) && failure.code === 'NETWORK_ERROR') return toUserMessage(failure)
-  return messageForCode('INTERNAL_ERROR')
-}
+const CATEGORY_SAVE_OWN_CODES = ['NETWORK_ERROR'] as const
 
 /** «Detall del moviment» screen (US-11): the amount on top, the rest of the data in rows and the receipt. */
 export function useMovementDetailViewModel(movementId: string) {
@@ -144,7 +141,7 @@ export function useMovementDetailViewModel(movementId: string) {
       isCategoryPickerOpen.value = false
     } catch (failure) {
       // A failed save never touches the movement: the previous category stays on screen (AC8).
-      categoryError.value = categorySaveMessage(failure)
+      categoryError.value = dialogMessage(failure, CATEGORY_SAVE_OWN_CODES)
     } finally {
       isSavingCategory.value = false
     }
