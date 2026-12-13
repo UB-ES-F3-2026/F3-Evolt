@@ -15,7 +15,7 @@
  * `money.ts`.
  */
 
-import { currencyByCode, type CurrencyCode, type Subaccount, type SubaccountJson } from './currency'
+import { currencyByCode, rateMinorFromBps, type CurrencyCode, type Subaccount, type SubaccountJson } from './currency'
 import { formatCents, formatMinor, halfUpDiv } from './money'
 // Backward-compat type re-exports only — no second definition anywhere:
 export type { CurrencyCode, SubaccountOption } from './currency'
@@ -164,9 +164,15 @@ export function parseKeypadAmount(text: string, decimals: 0 | 2): number | null 
 /**
  * The 2-decimal displayed rate: target minor units per 100 source minor units.
  * `rateRoundedMinor('EUR', 'USD')` → `110`, read as «1 € = 1,10 $».
+ *
+ * From the euros it delegates to `rateMinorFromBps(currencyByCode(to).rateBps)`,
+ * so the live table's «1 € = X» label and the stored/quoted-rate label share one
+ * formula: a stored/quoted rateBps goes to `rateMinorFromBps`, the live table to
+ * this one.
  */
 export function rateRoundedMinor(from: CurrencyCode, to: CurrencyCode): number {
-  return convertMinor(100, from, to)
+  // Same formula as the stored/quoted rate (models/currency): one «1 € = X» per euro pair.
+  return from === 'EUR' ? rateMinorFromBps(currencyByCode(to).rateBps) : convertMinor(100, from, to)
 }
 
 /**

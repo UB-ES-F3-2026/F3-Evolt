@@ -39,14 +39,21 @@ const QUOTE_TIMEOUT_MS = 8000
  */
 const DEFAULT_QUOTE_STATUS_MIN_MS = 300
 
-/** What «Continuar» hands to «Confirmar», through the URL so a reload keeps it. */
+/**
+ * What «Continuar» hands to «Confirmar». The URL query is the screen-to-screen draft
+ * (origin `source` and the rest) so a reload keeps it; §21.3 is the POST body, not the
+ * URL. The charge travels only on the draft — «Confirmar» re-quotes on load (§21.2) and
+ * sends its own charge in the body (§21.3), so an older one from «Enviar» in the URL
+ * could only guarantee a 409 QUOTE_CHANGED.
+ */
 export interface PaymentDraft {
   to: string
   amount: number
   concept: string | null
   /**
    * Only on a payment in a foreign currency (US-28): the currency and the account it
-   * is charged from. The euro send carries neither key, so it stays the §13.4 send.
+   * is charged from — the currency's sub-account, or the euros since US-42. The euro
+   * send carries neither key, so it stays the §13.4 send.
    */
   currency?: CurrencyCode
   source?: TransferSource
@@ -71,9 +78,10 @@ export interface SendPaymentDependencies {
 /**
  * «Enviar» screen (`/pagaments/enviar?to=<id>`, US-13, US-14 and US-28): who gets the
  * money, in which currency, the amount typed on the keypad and an optional concept.
- * «Continuar» stays disabled while the amount is empty or zero, above the balance or
- * above what is left of today's limit — and, in a foreign currency, until the server's
- * quote says the subaccount can pay it (US-28 criteris 4 and 5).
+ * «Continuar» stays disabled while the amount is empty or zero, above what an origin
+ * can pay or above what is left of today's limit — and, in a foreign currency, until
+ * the server's quote names an origin (US-28 criteris 4 and 5, US-42): the euros or
+ * the sub-account; `null` means no origin can pay.
  */
 export function useSendPaymentViewModel(
   /** The `?to=` of the URL, read on every `load`, so a new recipient in the same screen is asked again (#212). */
@@ -311,10 +319,13 @@ export function useSendPaymentViewModel(
       amount: minor.value,
       concept: cleanConcept(concept.value),
     }
-    // A currency is always paid from its own sub-account here: paying from the euros is US-42.
+    // The origin is the server's choice in §21.2 — the euros are one since US-42.
     if (currency.value !== 'EUR') {
+      const serverQuote = quote.value
+      // Unreachable while `canContinue` holds; a quote without an origin cannot be sent.
+      if (serverQuote === null || serverQuote.source === null) return false
       draft.currency = currency.value
-      draft.source = 'subaccount'
+      draft.source = serverQuote.source
     }
     await dependencies.goToConfirm(draft)
     return true
@@ -361,6 +372,8 @@ function defaultDependencies(): SendPaymentDependencies {
       if (concept !== null) query.concept = concept
       if (currency !== undefined) query.currency = currency
       if (source !== undefined) query.source = source
+      // The draft carries only `to/amount/concept/currency/source`: «Confirmar» re-quotes
+      // and sends its own §21.2 charge, so no older figure rides along in the URL.
       return router.push({ name: 'confirm-payment', query })
     },
   }

@@ -69,6 +69,7 @@ test('IBP-08: a transfer from another bank reaches «Inici» and «Moviments»',
     const received = firstMovement(page)
     await expect(received).toContainText('Transferència rebuda · Maria Puig')
     await expect(received).toContainText('+120,00 €')
-    await expect(received.getByText('+120,00 €')).toHaveCSS('color', 'rgb(22, 163, 74)')
+    // Income amounts are text, so they use the AA green (#15803d, #444 and US-42).
+    await expect(received.getByText('+120,00 €')).toHaveCSS('color', 'rgb(21, 128, 61)')
   }
 })

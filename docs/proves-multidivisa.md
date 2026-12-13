@@ -259,7 +259,7 @@ Proves de la T28.1 (issue #310), escrites a partir de `docs/us/US-28.md`, `US-42
 | **PE-05** | CV-01 fet | El pagament de PE-02 amb `expectedCharge: 13841` | `409 QUOTE_CHANGED`, «El tipus de canvi ha canviat. Revisa l'import.», amb `details.quote` igual a la resposta de PE-01. No canvia res. |
 | **PE-06** | CV-01 fet | El quote de `400000` (4.000,00 $), i el pagament des dels euros amb `expectedCharge: 370394` | El quote: `eurAmount: 364920`, `commission: 5474`, `charge: 370394` i `source: null`. El pagament: `422 INSUFFICIENT_BALANCE`, abans que el límit diari. |
 | **PE-07** | CV-01 fet | Pagament des dels euros de `110000` (1.100,00 $) amb `expectedCharge: 101858` | `422 TRANSFER_LIMIT_EXCEEDED`, `details: { remainingToday: 100000 }`: compten `100353`. |
-| **PE-08** | CV-01 fet | Pagament des dels euros de `1000` (10,00 $) amb `expectedCharge: 962` | `201`, `commission: 50`, el mínim (l'1,5 % de `912` serien `14`). El servidor no mira que el subcompte en tenia prou (P149). |
+| **PE-08** | CV-01 fet | Pagament des dels euros de `1000` (10,00 $) amb `expectedCharge: 963` | `201`, `commission: 50`, el mínim (l'1,5 % de `913` serien `14`). L'`eurAmount` és `913`, l'arrodoniment cap amunt de la P162 (abans `912`). El servidor no mira que el subcompte en tenia prou (P149). |
 | **PE-09** | PE-02 fet | `GET /api/movements` | `mov-32` amb `fx` i `commission: 205`. Els 30 moviments del seed tenen `fx: null` i `commission: null`. |
 | **PE-10** | PE-02 fet | `GET /api/dev/outbox` | «Has enviat 150,00 $ a Izan.» i «Usuari demo t'ha enviat 150,00 $.». |
 
@@ -273,6 +273,7 @@ Proves de la T28.1 (issue #310), escrites a partir de `docs/us/US-28.md`, `US-42
 | **PEP-04** | Escriu `4000` en dòlars. | «No tens prou saldo.» en vermell, i «Continuar» desactivat. |
 | **PEP-05** | Com a client premium amb un subcompte en dòlars a 0, paga 150,00 $. | «Confirmar» diu «Sense comissió» en verd i «Se't descomptaran 136,85 €». |
 | **PEP-06** | Amb el quote de PEP-01 a la pantalla, fes que el servidor respongui `QUOTE_CHANGED` i toca «Confirmar enviament». | «El tipus de canvi ha canviat. Revisa l'import.» amb les xifres noves. No s'envia res fins que es torna a confirmar. |
+| **PEP-07** | Amb el resum de PEP-01 a la pantalla, atura el backend i toca «Confirmar enviament»; després torna a intentar-ho amb `SIMULATE_ERROR_RATE=1`. | «No hi ha connexió amb el servidor. Torna-ho a provar.» / «S'ha produït un error inesperat. Torna-ho a provar més tard.» sota del botó, amb «138,90 €» encara pintat; cap saldo canvia i es pot tornar a provar. |
 
 ---
 
@@ -330,6 +331,7 @@ Proves de la T28.1 (issue #310), escrites a partir de `docs/us/US-28.md`, `US-42
 | US-42 · Moviment en euros amb la divisa, el tipus i la comissió | PE-02, PE-09, PEP-03 |
 | US-42 · Qui rep, igual que a la US-28 | PE-03, PE-10 |
 | US-42 · El tipus o la comissió canvien entre «Continuar» i «Confirmar» | PE-05, PM-11, PEP-06 |
+| US-42 · Error del servidor o de xarxa: missatge sota el botó i cap saldo canviat | PEP-07 |
 | US-29 · Usuari premium al seed; fins a 5.000,00 € al mes sense comissió | PM-01, PM-02, PM-03 |
 | US-29 · Els pagaments des dels euros compten; els del subcompte, no | PM-09, PM-10 |
 | US-29 · «Sense comissió» i «Et queden X €» | PM-02, PMP-01 |

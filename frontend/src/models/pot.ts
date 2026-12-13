@@ -259,7 +259,8 @@ export function fromApiAutoContribution(json: AutoContributionJson): AutoContrib
 /** A history entry drawn with the same row as the account movements, with the pot icon. */
 export function potMovementAsMovement(entry: PotMovement): Movement {
   // Pot contributions have no category (US-33): only expenses of the main account do.
-  return { ...entry, icon: 'savings', category: null, commission: null }
+  // They are always euros, so no fx either (§21.4).
+  return { ...entry, icon: 'savings', category: null, commission: null, fx: null }
 }
 
 /** The ISO weekday (docs/api.md §19.1): Monday = 1, Sunday = 7. */

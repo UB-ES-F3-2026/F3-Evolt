@@ -213,7 +213,7 @@ onMounted(() => {
 
 /* Green of the mockup, «menys despesa» (US-34). */
 .variation.less {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .variation.same,

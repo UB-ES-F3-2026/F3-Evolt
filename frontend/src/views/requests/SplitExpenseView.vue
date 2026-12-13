@@ -73,7 +73,7 @@ onMounted(load)
 
 .notice {
   margin: 0 0 0.75rem;
-  color: var(--color-income);
+  color: var(--color-income-text);
   font-weight: 600;
 }
 
