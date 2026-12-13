@@ -23,6 +23,7 @@ const sent: Transfer = {
     type: 'expense',
     icon: 'transfer',
     category: 'other',
+    commission: null,
   },
   // Every 201 carries the origin account (docs/api.md §21.3); the euro one is `main`.
   from: { id: 'main', code: 'EUR', balance: 377521 },

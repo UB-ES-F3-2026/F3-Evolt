@@ -13,6 +13,7 @@ function movement(overrides: Partial<Movement> = {}): Movement {
     type: 'income',
     icon: 'salary',
     category: null,
+    commission: null,
     ...overrides,
   }
 }
@@ -62,5 +63,28 @@ describe('MovementRow', () => {
 
     expect(row.find('svg').exists()).toBe(true)
     expect(row.text()).toContain("Nòmina d'octubre")
+  })
+
+  it('PMP-03: shows «Comissió: 3,00 €» in grey under the date when the exchange had a commission', () => {
+    const row = mount(MovementRow, {
+      props: { movement: movement({ amount: 30300, type: 'expense', icon: 'transfer', commission: 300 }) },
+    })
+
+    expect(row.find('.commission').text()).toMatch(/^Comissió: 3,00\s€$/)
+  })
+
+  it('PMP-03: shows no commission line when it is 0 or null', () => {
+    const free = mount(MovementRow, { props: { movement: movement({ commission: 0 }) } })
+    const none = mount(MovementRow, { props: { movement: movement({ commission: null }) } })
+
+    expect(free.find('.commission').exists()).toBe(false)
+    expect(none.find('.commission').exists()).toBe(false)
+  })
+
+  it('US-29, criterion 6: hides the commission figure when amounts are hidden', () => {
+    const row = mount(MovementRow, { props: { movement: movement({ commission: 300 }), hidden: true } })
+
+    expect(row.find('.commission').text()).toContain('••••')
+    expect(row.find('.commission').text()).not.toContain('3,00')
   })
 })

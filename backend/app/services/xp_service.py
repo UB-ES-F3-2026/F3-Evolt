@@ -1,8 +1,8 @@
 """XP per les accions d'estalvi (US-23, docs/api.md §20.4) i nivells (US-24, §20.5).
 Un sol lloc per a les regles.
 
-Crear la primera guardiola, aportar, assolir l'objectiu i retirar fan servir
-aquest mòdul (skill `middle-services`). Cada acció ho fa en dos passos:
+Crear la primera guardiola, aportar, assolir l'objectiu, retirar i els pressupostos
+complerts (T35.1, §18.9) fan servir aquest mòdul (skill `middle-services`). Cada acció ho fa en dos passos:
 
 1. `plan_*` llegeix el que cal (el total de l'usuari i el seu historial) i decideix
    quins canvis toquen. Només llegeix: dins d'una transacció de Firestore, totes
@@ -21,6 +21,7 @@ from datetime import datetime, timedelta
 
 from app.models import (
     AUTOMATIC_CONTRIBUTION_CONCEPT,
+    BUDGET_MONTH_CONCEPT,
     CONTRIBUTION_CONCEPT,
     FIRST_POT_CONCEPT,
     GOAL_ACHIEVED_CONCEPT,
@@ -39,6 +40,7 @@ from app.models import (
     xp_rules,
 )
 from app.repositories import PotRepository, UserRepository, XpRepository
+from app.services.months import month_name
 from app.services.pot_progress import pot_progress
 
 
@@ -257,6 +259,24 @@ def plan_withdrawal(
         reverses=latest.id,
     )
     return replace(_empty_plan(user), changes=(change,))
+
+
+def plan_budget_months(user_id: int, months: list[str], users: UserRepository) -> XpPlan:
+    """+50 per cada mes complert, del més antic al més recent (§18.9, P119).
+
+    El concepte porta el nom del mes: «Pressupostos complerts a novembre». Quins mesos són
+    complerts ho decideix `budget_service`; aquí només hi ha el valor i el text.
+    """
+    changes = tuple(
+        XpChange(
+            amount=xp_rules.BUDGET_MONTH_XP,
+            type=XP_GAIN,
+            reason=XP_BUDGET_MONTH,
+            concept=BUDGET_MONTH_CONCEPT.format(month=month_name(month)),
+        )
+        for month in sorted(months)
+    )
+    return replace(_empty_plan(_user(user_id, users)), changes=changes)
 
 
 def apply(

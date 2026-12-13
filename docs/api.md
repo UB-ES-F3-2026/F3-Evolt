@@ -4367,7 +4367,7 @@ US-35, criteri 6. Com la resta d'avisos, van a la bústia simulada ([8.12](#812-
 | `budget_exceeded` | «Has superat el pressupost d'Oci: 96,30 € de 80,00 €.» |
 
 - El primer import és el gastat aquell mes, ja amb la despesa que ha fet saltar l'avís; el segon és el pressupost. Els imports porten el format de la pantalla (`1.000,00 €`), i la categoria va amb «de» o «d'» segons la taula de [18.1](#181-categories).
-- `to` i `channel` com a [13.7](#137-avisos-a-la-bústia-simulada). `date` és el moment de la despesa. Sense `code` ni `link`.
+- `to` i `channel` com a [13.7](#137-avisos-a-la-bústia-simulada). `date` és el moment de l'operació que l'envia: la despesa nova o el canvi de categoria. Sense `code` ni `link`.
 
 **Quan s'envien.** Es mira després de cada operació que afegeix una despesa del mes actual a una categoria amb pressupost:
 
@@ -4457,8 +4457,13 @@ Aquest apartat és per al backend. El frontend no en depèn.
   - Els arrodoniments de [18.5](#185-get-apianalysis) són a `services/analysis_service.py`, perquè només els fa servir l'anàlisi: el `percent` del pressupost es trunca (P117).
   - El format `YYYY-MM` del paràmetre `month` el comprova el tipus `Month` de `routers/schemas.py`, el mateix per a [18.5](#185-get-apianalysis) i [18.6](#186-objecte-budget-i-get-apibudgets).
 - **Pressupostos:** per usuari i categoria, els imports per mes, p. ex. `{"2026-11": 3000, "2026-12": null}` (`null` vol dir que s'ha tret). L'import d'un mes és el de l'entrada més recent d'aquell mes o d'abans. Posar, canviar o treure escriu l'entrada del mes actual.
+  - El percentatge, el color de la barra i l'import de cada mes són funcions pures de `models/budget.py`. Les rutes i els avisos són a `services/budget_service.py`.
+  - Qui afegeix una despesa (l'enviament i el canvi de categoria) crida `notice_for_expense` abans d'escriure res i `deliver_notice` al final, dins de la mateixa operació. Així, amb Firestore, totes les lectures de la transacció van abans de les escriptures.
 - **Avisos enviats:** per usuari, mes i categoria, si ja s'han enviat el `budget_warning` i el `budget_exceeded`.
 - **XP del mes complert:** per usuari, els mesos ja mirats, perquè cap no doni XP dues vegades. La comprovació va a la dependència que resol l'usuari de les rutes protegides, perquè passi a qualsevol ruta.
+  - Ho fa `give_budget_month_xp` de `services/budget_service.py`, que crida `current_user_id` després de les aportacions automàtiques.
+  - Mira els mesos acabats des del primer pressupost que encara no s'han mirat. Es marquen tots, donin XP o no.
+  - El valor (+50) i el concepte són a `xp_service.plan_budget_months`, l'únic lloc de les regles d'XP. Els noms dels mesos són a `services/months.py`.
 - **Amb Firestore:** el camp `manual_category` va al document del moviment, i hi ha tres col·leccions noves: `budgets` (un document per usuari i categoria), `budget_notices` (un per usuari, mes i categoria) i `budget_xp_months` (un per usuari i mes). Canviar la categoria, i la despesa amb el seu avís, van dins d'una transacció; en memòria, amb el pany.
 - **Seed** **[PROPOSTA — pendent de validar]** (P120): cap categoria triada a mà, cap pressupost i cap avís. `POST /api/dev/reset` ho esborra tot, i `app.data.firestore_seed` també ha d'esborrar les col·leccions noves (`COLLECTIONS`).
 - `Movement.kind` no canvia.

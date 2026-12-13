@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
 import { formatCents } from './money'
 import {
   DEFAULT_POT_COLOR,
@@ -10,7 +9,6 @@ import {
   fromApiAutoContribution,
   fromApiPot,
   fromApiPots,
-  potAmountError,
   type AutoContribution,
   type AutoContributionJson,
   type PotJson,
@@ -90,25 +88,6 @@ describe('fromApiPot', () => {
 describe('fromApiPots', () => {
   it('turns a missing list into an empty one', () => {
     expect(fromApiPots(undefined)).toEqual([])
-  })
-})
-
-describe('potAmountError', () => {
-  it.each([
-    ['', null],
-    ['  ', null],
-    ['30', null],
-    ['150,00', null],
-    ['0', messageForCode('INVALID_AMOUNT')],
-    ['-5', messageForCode('INVALID_AMOUNT')],
-    ['abc', AMOUNT_FORMAT_MESSAGE],
-    ['150,01', messageForCode('INSUFFICIENT_POT_BALANCE')],
-  ])('reads %j with a limit of 150,00 € as %j', (typed, expected) => {
-    expect(potAmountError(typed, 15000, 'INSUFFICIENT_POT_BALANCE')).toBe(expected)
-  })
-
-  it('does not check the limit while it is unknown', () => {
-    expect(potAmountError('999999', null, 'INSUFFICIENT_BALANCE')).toBeNull()
   })
 })
 

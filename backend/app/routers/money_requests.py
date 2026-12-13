@@ -8,6 +8,7 @@ from pydantic.alias_generators import to_camel
 
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
@@ -19,6 +20,7 @@ from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
     account_repository,
     atomic,
+    budget_repository,
     money_request_repository,
     movement_repository,
     outbox_repository,
@@ -204,11 +206,12 @@ def post_pay_money_request(
     requests: Annotated[MoneyRequestRepository, Depends(money_request_repository)],
     outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     subaccounts: Annotated[SubaccountRepository, Depends(subaccount_repository)],
+    budgets: Annotated[BudgetRepository, Depends(budget_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> PaymentResponse:
-    # L'enviament de la US-14 i el canvi a `paid`, en una sola operació (§15.8).
+    # L'enviament de la US-14, l'avís de pressupost (§18.8) i el canvi a `paid`, en una sola operació (§15.8).
     result = run.run(
-        lambda: pay_request(user_id, request_id, users, accounts, movements, requests, outbox, subaccounts)
+        lambda: pay_request(user_id, request_id, users, accounts, movements, requests, outbox, subaccounts, budgets)
     )
     return PaymentResponse.from_result(result)
 

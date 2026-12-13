@@ -17,6 +17,7 @@ from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
     AutoContributionRepository,
+    BudgetRepository,
     ClosedOutboxRepository,
     IdentifierChangeCodeRepository,
     MoneyRequestRepository,
@@ -25,6 +26,7 @@ from app.repositories import (
     OutboxRepository,
     PasswordResetTokenRepository,
     PotRepository,
+    PremiumUsageRepository,
     SessionRepository,
     SplitExpenseRepository,
     SubaccountRepository,
@@ -149,6 +151,14 @@ def money_request_repository(request: Request) -> MoneyRequestRepository:
     return MoneyRequestRepository(request.app.state.seed)
 
 
+def budget_repository(request: Request) -> BudgetRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreBudgetRepository
+
+        return FirestoreBudgetRepository(client)
+    return BudgetRepository(request.app.state.seed)
+
+
 def split_expense_repository(request: Request) -> SplitExpenseRepository:
     if client := _firestore(request):
         from app.repositories.firestore import FirestoreSplitExpenseRepository
@@ -163,6 +173,14 @@ def xp_repository(request: Request) -> XpRepository:
 
         return FirestoreXpRepository(client)
     return XpRepository(request.app.state.seed)
+
+
+def premium_usage_repository(request: Request) -> PremiumUsageRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestorePremiumUsageRepository
+
+        return FirestorePremiumUsageRepository(client)
+    return PremiumUsageRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:

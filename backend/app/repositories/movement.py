@@ -82,6 +82,7 @@ class MovementRepository:
         kind: str,
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
+        commission: int | None = None,
     ) -> Movement:
         """Crea i desa un moviment, i retorna l'objecte desat (T07.4).
 
@@ -108,6 +109,7 @@ class MovementRepository:
             counterparty=counterparty,
             status=status,
             reference=movement_reference(number),
+            commission=commission,
         )
         # Només després de construir-lo correctament es consumeixen els
         # comptadors i es desa: així una entrada invàlida no deixa forats.
@@ -116,11 +118,12 @@ class MovementRepository:
         self._seed.movements.append(movement)
         return movement
 
-    def set_manual_category(self, movement: Movement, category: str) -> None:
+    def set_manual_category(self, movement: Movement, category: str | None) -> None:
         """Desa la categoria triada a mà d'un moviment (T33.2, §18.3).
 
         `movement` és l'objecte viu que torna `get_by_account`. Quins moviments poden
-        tenir categoria ho comprova el servei abans.
+        tenir categoria ho comprova el servei abans. Amb `None` es desfà un canvi que
+        ha fallat a mig camí (T35.1).
         """
         movement.manual_category = category
 

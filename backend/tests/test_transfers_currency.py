@@ -23,8 +23,10 @@ from app.main import create_app
 from app.models import MADRID_TZ
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
+    PremiumUsageRepository,
     SubaccountRepository,
     UserRepository,
 )
@@ -314,7 +316,11 @@ def _seed_after_cv01() -> SeedData:
     seed = build_seed(now=T0)
     accounts, subaccounts, movements = AccountRepository(seed), SubaccountRepository(seed), MovementRepository(seed)
     subaccounts.add(user_id=DEMO_USER_ID, currency="USD")
-    exchange(DEMO_USER_ID, "EUR", "USD", 10000, accounts, subaccounts, movements, now=T0)
+    # La T29.1 (US-29) hi va afegir `users` i `usage`: el límit del client premium.
+    exchange(
+        DEMO_USER_ID, "EUR", "USD", 10000, accounts, subaccounts, movements,
+        users=UserRepository(seed), usage=PremiumUsageRepository(seed), now=T0,
+    )
     return seed
 
 
@@ -329,6 +335,7 @@ def _service(seed: SeedData, amount: int):
         MovementRepository(seed),
         OutboxRepository(seed),
         SubaccountRepository(seed),
+        BudgetRepository(seed),
         now=T0,
         currency="USD",
         source="subaccount",

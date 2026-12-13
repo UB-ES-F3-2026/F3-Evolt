@@ -143,15 +143,28 @@ onUnmounted(() => {
   if (opener.value !== null && document.contains(opener.value)) opener.value.focus()
 })
 
-// While busy the buttons are disabled, and a disabled button loses the focus. If the
-// window stays open after the answer (an error, US-40 criterion 6), the focus goes back
-// to it: otherwise Esc would not reach the window and could not close it.
+// While busy the buttons are disabled, and a disabled button loses the focus: the click
+// that started the request drops it on the body, where a screen reader cannot tell the
+// window is working, so the window takes it back (WCAG 4.1.3). If the window stays open
+// after the answer (an error, US-40 criterion 6), the focus goes back to the main button
+// (#431): otherwise Esc would not reach the window and could not close it.
 watch(
   () => props.busy,
   async (busy, wasBusy) => {
-    if (busy || !wasBusy) return
+    if (busy) {
+      await nextTick()
+      if (dialog.value !== null && !dialog.value.contains(document.activeElement)) dialog.value.focus()
+      return
+    }
+    if (!wasBusy) return
     await nextTick()
-    if (dialog.value?.contains(document.activeElement)) return
+    // The window itself may hold the focus (it took it while the request ran): only a control
+    // the person already chose inside the window keeps it; otherwise the main button takes it
+    // back (#431), so it can be tried again or left with Esc.
+    const active = document.activeElement
+    const onAControl =
+      active !== null && active.closest('[role="dialog"]') !== null && active.getAttribute('role') !== 'dialog'
+    if (onAControl) return
     confirmButton.value?.focus()
   },
 )
@@ -165,6 +178,7 @@ watch(
       tabindex="-1"
       role="dialog"
       aria-modal="true"
+      :aria-busy="busy"
       aria-labelledby="confirm-dialog-title"
       :aria-describedby="message ? 'confirm-dialog-message' : undefined"
     >
