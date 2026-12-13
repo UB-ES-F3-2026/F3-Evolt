@@ -776,7 +776,7 @@ def _main_state(seed: SeedData) -> tuple:
 @pytest.mark.parametrize(
     "repository, write, calls_before_failing",
     [
-        (PremiumUsageRepository, "add", 0),  # la fila del límit premium: es desa i es desfà
+        # L'usuari 1 és estàndard: des de la #444 no desa cap fila de `premium_usage`.
         (MovementRepository, "add", 1),  # el moviment en euros de qui rep
         (OutboxRepository, "add", 0),  # l'avís a qui envia
         (OutboxRepository, "add", 1),  # l'avís a qui rep: el de qui envia també es treu
@@ -1048,3 +1048,43 @@ def test_a_real_subaccount_payment_counts_the_12_1_figure(code: str, amount: int
     accounts, movements = AccountRepository(seed), MovementRepository(seed)
     assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == MAX_DAILY_TRANSFER - expected
 
+
+# --- US-42 amb les històries que ja són a develop -------------------------------------
+
+
+def test_us42_a_standard_payment_from_the_euros_writes_no_premium_usage(client: TestClient) -> None:
+    # #444 (Q4): només el client premium desa l'ús del mes; l'estàndard no en té cap fila,
+    # tampoc quan paga en divisa des dels euros (com al canvi de la US-29).
+    _cv01(client)
+
+    assert _pay_main(client).status_code == 201
+
+    since = datetime(2000, 1, 1, tzinfo=MADRID_TZ)
+    assert PremiumUsageRepository(_seed(client)).total_since(DEMO_USER_ID, since) == 0
+
+
+def test_us42_with_payments_off_only_the_recipient_is_notified(client: TestClient) -> None:
+    # US-38 (§22.7): amb «Pagaments» desactivat, qui envia no rep «Has enviat…», i el
+    # pagament des dels euros funciona igual (l'avís que no s'envia és None).
+    _cv01(client)
+    assert client.post("/api/profile/notifications", json={"payments": False}).status_code == 200
+
+    response = _pay_main(client)
+
+    assert response.status_code == 201
+    sent = client.get("/api/dev/outbox", params={"to": DEMO_IDENTIFIER}).json()["messages"]
+    received = client.get("/api/dev/outbox", params={"to": IZAN_IDENTIFIER}).json()["messages"]
+    assert not any(m["text"].startswith("Has enviat 150,00 $") for m in sent)
+    assert any("t'ha enviat 150,00 $" in m["text"] for m in received)
+
+
+def test_us42_a_payment_from_the_euros_counts_for_the_budget(client: TestClient) -> None:
+    # US-35 (§18.8): és una despesa nova del compte en euros amb la categoria automàtica
+    # («Transferència enviada» → Altres), i el càrrec sencer pot fer saltar l'avís.
+    _cv01(client)
+    assert client.post("/api/budgets/other", json={"amount": 100}).status_code == 200
+
+    assert _pay_main(client).status_code == 201
+
+    messages = client.get("/api/dev/outbox", params={"to": DEMO_IDENTIFIER}).json()["messages"]
+    assert [m["type"] for m in messages if m["type"].startswith("budget_")] == ["budget_exceeded"]

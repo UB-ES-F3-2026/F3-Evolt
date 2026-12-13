@@ -316,7 +316,7 @@ def send_money(
             if source == SOURCE_MAIN:
                 return _send_from_main(
                     sender_id, recipient, amount, clean_concept, currency, expected_charge, usage,
-                    users, accounts, movements, outbox, subaccounts, now,
+                    users, accounts, movements, outbox, subaccounts, budgets, now,
                 )
             if source != SOURCE_SUBACCOUNT:
                 # Pagar des dels euros (US-42, T42.1) o res: qualsevol altre valor no existeix (§21.3, pas 1).
@@ -521,6 +521,7 @@ def _send_from_main(
     movements: MovementRepository,
     outbox: OutboxRepository,
     subaccounts: SubaccountRepository,
+    budgets: BudgetRepository,
     now: datetime | None,
 ) -> TransferResult:
     """Pagament en divisa carregat als euros (US-42, §21.3 amb `source: "main"`).
@@ -576,6 +577,20 @@ def _send_from_main(
     recipient_name = display_name(recipient)
     # Saldos d'abans, copiats: en memòria, `set_balance` canvia l'objecte que tenim aquí.
     sender_balance = sender_account.balance
+    # És una despesa nova del compte en euros amb la categoria automàtica, com un
+    # enviament en euros: compta per al pressupost (§18.8) amb el càrrec sencer, que
+    # és el que surt del compte (§21.4).
+    sent_concept = clean_concept or TRANSFER_SENT_CONCEPT
+    budget_notice = notice_for_expense(
+        sender_id,
+        sender_account.id,
+        automatic_category(sent_concept, TRANSFER_ICON),
+        charge,
+        date,
+        date,
+        movements,
+        budgets,
+    )
 
     # Cada escriptura feta deixa aquí com es desfà. Si una falla, es desfan les
     # anteriors, de l'última a la primera, abans de deixar sortir l'error (com
@@ -589,7 +604,7 @@ def _send_from_main(
         sent = movements.add(
             account_id=sender_account.id,
             amount=charge,
-            concept=clean_concept or TRANSFER_SENT_CONCEPT,
+            concept=sent_concept,
             date=date,
             type=TYPE_EXPENSE,
             icon=TRANSFER_ICON,
@@ -616,13 +631,17 @@ def _send_from_main(
             accounts=accounts,
             undo=undo,
         )
-        # L'import en euros, per al límit del mes (§21.7): es desa sempre, també per
-        # a l'estàndard, com a `exchange_service.exchange`.
-        used = usage.add(user_id=sender_id, eur_amount=eur_amount, date=date)
-        undo.append(lambda: usage.remove(used))
+        # L'import en euros, per al límit del mes (§21.7): només el client premium en
+        # té, com a `exchange_service.exchange`. L'estàndard no en treu cap profit (la
+        # seva comissió no depèn del mes), així que no se li desa cap fila (#444).
+        if quote.premium is not None:
+            used = usage.add(user_id=sender_id, eur_amount=eur_amount, date=date)
+            undo.append(lambda: usage.remove(used))
         _notify_transfer(
             sender, recipient, sender_name, recipient_name, amount, clean_concept, date, currency, outbox, undo
         )
+        if budget_notice is not None:
+            deliver_notice(budget_notice, sender, date, budgets, outbox)
     except Exception:
         for undo_write in reversed(undo):
             undo_write()
@@ -740,7 +759,8 @@ def _notify_transfer(
     tot el que s'havia escrit.
     """
     notice = send_transfer_sent(sender, recipient_name, amount, date, outbox, currency=currency)
-    undo.append(lambda: outbox.remove(notice))
+    if notice is not None:  # None: qui envia té «Pagaments» desactivat (T38.1)
+        undo.append(lambda: outbox.remove(notice))
     send_transfer_received(recipient, sender_name, amount, clean_concept or None, date, outbox, currency=currency)
 
 
