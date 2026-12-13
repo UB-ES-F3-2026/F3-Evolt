@@ -91,8 +91,8 @@ develop ──┬─────────────────────
    there**, before it reaches `develop`.
 6. **PR story → `develop`** (skill `pr-conventions`): CI green, one approval,
    merge with a merge commit (no squash, so each task stays traceable).
-   `develop` deploys to pre-production; check it there (until pre-production
-   exists, see skill `ci-cd` → Environments).
+   `develop` deploys to pre-production by itself; check it there
+   (skill `ci-cd` → Environments).
 7. **End of sprint:** release PR `develop` → `main` after pre-production has
    been checked.
 
