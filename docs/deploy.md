@@ -3,6 +3,9 @@
 Hosting is **Render** (PRs #107/#108, both services live). **Today Render's native
 auto-deploy publishes `main`** on both services: merging the release PR is the deploy
 (see [Release with native auto-deploy](#release-with-native-auto-deploy-today)).
+**Pre-production** is a second copy of both services that publishes `develop`, with its
+own Firestore project (see [Environments](#environments) and
+[Pre-production](#pre-production-develop), TR06.5).
 
 The other path, deploy hooks behind CI, lives in
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml). It stays
@@ -11,6 +14,105 @@ runs on every push to `main` and stays green with all deploy jobs skipped while
 `DEPLOY_ENABLED` is unset. It must stay that way while native auto-deploy is on.
 
 ---
+
+## Environments
+
+Two deployed environments, identical except for their branch and their data. Only one
+of them is production: test on pre-production, fix there, then promote with the release PR.
+
+| Environment | Branch | Web | API | Firestore project | Updates when |
+|-------------|--------|-----|-----|-------------------|--------------|
+| **Production** | `main` | https://f3-evolt.onrender.com | https://evolt-api.onrender.com | Production's (set only on Render) | Every merge to `main`, that is, the release PR at the end of the sprint |
+| **Pre-production** | `develop` | https://f3-evolt-preprod.onrender.com | https://evolt-api-preprod.onrender.com | `evolt-preprod` | Every merge to `develop`: a whole story, a technical task or a fix |
+
+- Both use Render's native auto-deploy: a merge to the branch is the deploy, a few minutes
+  later. Nothing deploys a story branch or a PR.
+- The data never mix: pre-production writes only to `evolt-preprod`. Accounts, movements and
+  pots created there do not reach the demo.
+- On the free plan, both APIs sleep when idle: the first request after a while takes longer
+  (cold start). The two static sites never sleep.
+
+## Pre-production (`develop`)
+
+Same services as production ([`README.md`](../README.md) → Deploy), with these differences.
+Both pre-production services live in their own Render workspace (the DevOps one, not
+production's), connected to the organization's repo through the Render GitHub app, which
+the organization owner approved. Ask DevOps for access to its dashboard; the free instance
+type is enough.
+
+**Backend: Render Web Service `evolt-api-preprod`**
+
+| Render setting | Value |
+|----------------|-------|
+| Branch | `develop` |
+| Root directory, build, start, health check path | The same as production: `backend`, `pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `/api/health` |
+| Auto-deploy | On commit |
+| Secret file | `firestore-key.json`: the service-account key of `evolt-preprod` (Firebase → Project settings → Service accounts). Only on Render, never in the repo or the chat |
+
+| Variable on Render | Value |
+|--------------------|-------|
+| `STORAGE` | `firestore` |
+| `FIRESTORE_PROJECT_ID` | `evolt-preprod`, **never** production's project |
+| `GOOGLE_APPLICATION_CREDENTIALS` | `/etc/secrets/firestore-key.json` (where Render puts the secret file) |
+| `FRONTEND_ORIGINS` | `https://f3-evolt-preprod.onrender.com`, or the browser blocks every request (CORS) |
+| `FRONTEND_URL` | `https://f3-evolt-preprod.onrender.com`, so the password-reset link opens pre-production and not the demo |
+| `ENABLE_DEV_ROUTES` | `false`. With real Firestore they never turn on anyway (`backend/app/config.py`), so `POST /api/dev/reset` and `POST /api/dev/incoming-transfers` only exist locally |
+| `ENABLE_DEV_OUTBOX` | `true`, to read verification codes and notices in the acceptance tests |
+| `DEV_OUTBOX_KEY` | Secret: only on Render, shared inside the team, never in the repo, the chat or a URL (`docs/api.md` §8.12) |
+| `ALLOW_X_USER_ID`, `SIMULATE_*` | Unset |
+
+**Frontend: Render Static Site `f3-evolt-preprod`**
+
+| Render setting | Value |
+|----------------|-------|
+| Branch | `develop` |
+| Root directory, build, publish | The same as production: `frontend`, `npm ci && npm run build`, `dist` |
+| Rewrite rule | `/*` → `/index.html` (action **Rewrite**), so deep links and reloads do not 404 |
+| `VITE_API_URL` | `https://evolt-api-preprod.onrender.com` (no trailing slash) |
+| `VITE_USE_MOCKS` | `false` |
+
+**Do not touch `deploy.yml` or `DEPLOY_ENABLED` for pre-production.** That path is only for
+`main`; if it were switched on, production would deploy twice (see
+[Known technical debt](#known-technical-debt-native-auto-deploy-vs-deploy-hook)).
+
+**Check a deploy:** on Render, the service's **Events** tab shows the `develop` commit as
+**Live**. Then:
+
+```bash
+curl https://evolt-api-preprod.onrender.com/api/health     # {"status":"ok"}
+# The simulated mailbox (the key is in the team's secrets, never in the command history):
+curl -H "X-Dev-Key: $DEV_OUTBOX_KEY" "https://evolt-api-preprod.onrender.com/api/dev/outbox?to=demo@evolt.test"
+```
+
+**Seed.** The first time the backend starts on the empty `evolt-preprod`, it writes the seed
+by itself (`ensure_seeded`). Later seed changes do not arrive by themselves, as in
+production. To put the seed back (for example, before the regression or when a story changes
+`seed.py`), someone with the `evolt-preprod` key runs:
+
+```bash
+cd backend
+pip install -r requirements.txt
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/evolt-preprod-key.json   python -m app.data.firestore_seed --project evolt-preprod --confirm evolt-preprod
+```
+
+It deletes every collection of `evolt-preprod` and writes the seed again; tell the group
+first, because anyone testing there is logged out and loses what they created. Never run it
+with production's project id.
+
+**Firestore indexes.** Render does not deploy [`firestore.indexes.json`](../firestore.indexes.json).
+A query that filters by equality and by a range needs its composite index there, or it fails
+with `FAILED_PRECONDITION` on real Firestore (the tests in memory do not notice). Today there
+is one, from US-29 (#444): `premium_usage`, `user_id` ascending + `date` ascending, created on
+`evolt-preprod` on 13/12/2026. When a PR changes that file, deploy it to `evolt-preprod` as
+soon as the PR reaches `develop`, and to production's project at the release:
+
+```bash
+firebase deploy --only firestore:indexes --project evolt-preprod
+```
+
+Or create it by hand: Firebase console → Firestore → **Indexes** → **Create index**, with the
+same collection, fields and order, query scope **Collection**. The index takes a few minutes
+to go from **Building** to **Enabled**.
 
 ## Trigger and order
 
@@ -155,7 +257,9 @@ hook deploys.
    latest commit** on that service.
 3. `curl https://evolt-api.onrender.com/api/health` → `{"status":"ok"}`.
 4. If the release changes the seed, reseed production now
-   ([Release with seed changes](#release-with-seed-changes)).
+   ([Release with seed changes](#release-with-seed-changes)). If it changes
+   `firestore.indexes.json`, deploy the indexes to production's project too
+   ([Firestore indexes](#pre-production-develop)).
 5. Smoke test on `https://f3-evolt.onrender.com`: log in with the seed user and go
    through the release PR's checklist.
 6. Rollback: on Render, redeploy the previous `main` commit from the service's
@@ -246,6 +350,7 @@ Merging to `main` produces a real deploy through Render's native auto-deploy
 (checked on Render by Izan, 23/11/2026). The hook workflow is **ready** and
 dormant; the gate keeps `main` green while its secrets are missing.
 
-Pre-production (`develop` deployed with its own Firestore data) moved to **Sprint 3**
-(team decision, 23/11/2026). Until then, each story is checked on its branch before its
-PR to `develop` (skill `ci-cd` → Environments).
+Pre-production publishes `develop` on https://f3-evolt-preprod.onrender.com (API
+https://evolt-api-preprod.onrender.com) with its own Firestore project, `evolt-preprod`
+(TR06.5, Sprint 3). Each story is still checked on its branch before its PR to `develop`,
+and again on pre-production once it is merged.
