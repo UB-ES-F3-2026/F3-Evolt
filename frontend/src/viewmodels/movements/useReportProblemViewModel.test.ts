@@ -17,6 +17,7 @@ const restaurant: MovementDetail = {
   icon: 'food',
   category: 'food',
   commission: null,
+  fx: null,
   counterparty: null,
   status: 'pending',
   reference: 'EVT-000030',

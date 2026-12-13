@@ -2,9 +2,13 @@
   --color-bg: #f7f9fc;
   --color-surface: #ffffff;
   --color-text: #1a2233;
-  --color-muted: #6c7a96;
+  /* Text-grade grey: ≥4.5:1 on white and on --color-bg (WCAG AA for 1rem text);
+       --color-muted was 4.32:1 on white. */
+  --color-muted: #61708b;
   --color-border: #e6ebf4;
   --color-primary: #4f46e5;
+  /* Filled/hue green for icons and fills; --color-income-text below is the text-grade
+       green (#16a34a is 3.30:1 on white, under AA's 4.5:1 for 1rem text). */
   --color-income: #16a34a;
   /* The same green for text on white (AA 4,5:1); `--color-income` stays for fills and icons. */
   --color-income-text: #15803d;
@@ -60,4 +64,18 @@ body {
 a {
   color: var(--color-primary);
   text-decoration: none;
+}
+
+/* Screen-reader-only text: the summary's hidden «Nota» dt keeps the dl's content
+   model valid without painting anything. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

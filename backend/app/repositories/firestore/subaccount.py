@@ -117,7 +117,7 @@ class FirestoreSubaccountRepository:
         snapshots = _tx.query(self._entries.where(filter=FieldFilter("user_id", "==", user_id)))
         entries = [subaccount_movement_from_dict(s.id, s.to_dict()) for s in snapshots]
         return sum(
-            entry.eur_amount or 0
+            entry.limit_amount
             for entry in entries
             if entry.kind == KIND_TRANSFER_OUT and entry.date.astimezone(MADRID_TZ).date() == day
         )

@@ -66,14 +66,15 @@ async function open() {
     attachTo: document.body,
   })
   await flushPromises()
-  return view
+  // The router too: the US-42 tests read where «Continuar» leaves the draft.
+  return { view, router }
 }
 
 function plain(text: string): string {
   return text.replace(/[\u00a0\u202f]/g, ' ')
 }
 
-function key(view: Awaited<ReturnType<typeof open>>, label: string) {
+function key(view: Awaited<ReturnType<typeof open>>['view'], label: string) {
   const found = view.findAll('button.key').find((button) => button.text() === label)
   if (found === undefined) throw new Error(`No keypad button «${label}»`)
   return found
@@ -104,7 +105,7 @@ afterEach(() => {
 
 describe('SendPaymentView (US-28)', () => {
   it('PDP-01: with no currency subaccount the screen has no «Divisa» line and is the US-14 one', async () => {
-    const view = await open()
+    const { view } = await open()
 
     expect(view.find('.subaccount-picker').exists()).toBe(false)
     expect(view.find('#send-currency').exists()).toBe(false)
@@ -117,7 +118,7 @@ describe('SendPaymentView (US-28)', () => {
   it('PDP-02: with a currency subaccount «Divisa» sits under the recipient, offers EUR first and its own balance', async () => {
     mockAddSubaccount({ currency: 'USD' })
 
-    const view = await open()
+    const { view } = await open()
 
     // The order of the mockup: recipient, «Divisa», then the amount card.
     const order = view
@@ -136,9 +137,9 @@ describe('SendPaymentView (US-28)', () => {
     expect(plain(view.find('.amount').text())).toBe('0,00 €')
   })
 
-  it('PDP-03, PDP-06: with USD chosen the amount reads in dollars, the grey «Saldo en USD» line shows and a subaccount without enough says so', async () => {
+  it('PDP-03, PDP-06: with USD chosen the amount reads in dollars, the grey «Saldo en USD» line shows, and only an unpayable quote alerts', async () => {
     mockAddSubaccount({ currency: 'USD' })
-    const view = await open()
+    const { view } = await open()
 
     await view.get('#send-currency').setValue('USD')
     await flushPromises()
@@ -150,16 +151,34 @@ describe('SendPaymentView (US-28)', () => {
     await key(view, '0').trigger('click')
     await flushQuoteStatus()
 
-    // The mock subaccount starts empty, so the quote cannot be paid from it (criteri 4).
+    // The mock subaccount starts empty, but US-42 (AC-1) makes the euros a valid
+    // origin: the quote answers `source: 'main'`, so there is no alert and the
+    // screen can go on. (Pre-US-42 it said «No tens prou saldo en USD.» here.)
     expect(plain(view.find('.amount').text())).toBe('20,00 $')
     expect(plain(view.get('.balance').text())).toBe('Saldo en USD: 0,00 $')
-    expect(view.get('[role="alert"]').text()).toBe('No tens prou saldo en USD.')
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.get('button.button').attributes('disabled')).toBeUndefined()
+
+    // Clear «20», then 4.100,00 $ (US-42 AC-2): 4.100,00 $ are 3.740,43 € (× 0,9123)
+    // and with the 56,11 € commission the charge is 3.796,54 € — only 1,33 € more than
+    // the 3.795,21 € of the euros — so no origin can pay and the quote answers
+    // `source: null`. Brittle on purpose: a small raise of the mock seed balance would
+    // flip `source` back to 'main' and this test would silently stop proving AC-2.
+    await key(view, '⌫').trigger('click')
+    await key(view, '⌫').trigger('click')
+    await key(view, '4').trigger('click')
+    await key(view, '1').trigger('click')
+    await key(view, '0').trigger('click')
+    await key(view, '0').trigger('click')
+    await flushQuoteStatus()
+
+    expect(view.get('[role="alert"]').text()).toBe('No tens prou saldo.')
     expect(view.get('button.button').attributes('disabled')).toBeDefined()
   })
 
   it('PDP-02: the yen has no decimals, so the keypad offers no comma', async () => {
     mockAddSubaccount({ currency: 'JPY' })
-    const view = await open()
+    const { view } = await open()
 
     expect(key(view, ',')).toBeDefined()
 
@@ -185,7 +204,7 @@ describe('SendPaymentView (US-28)', () => {
   it('US-28 criteris 4/5: while the quote is in flight the screen says «Calculant el canvi…», and a failed quote offers to retry', async () => {
     mockAddSubaccount({ currency: 'USD' })
     quoteGate.active = true
-    const view = await open()
+    const { view } = await open()
 
     await view.get('#send-currency').setValue('USD')
     await key(view, '2').trigger('click')
@@ -222,5 +241,67 @@ describe('SendPaymentView (US-28)', () => {
     expect(view.find('[role="alert"]').exists()).toBe(false)
     expect(view.find('button.retry-quote').exists()).toBe(false)
     expect(view.get('button.button').attributes('disabled')).toBeUndefined()
+  })
+
+  it('US-42 AC-1: with an origin the euros can pay, «Continuar» goes to «Confirmar» carrying the origin', async () => {
+    mockAddSubaccount({ currency: 'USD' })
+    const { view, router } = await open()
+
+    await view.get('#send-currency').setValue('USD')
+    await key(view, '2').trigger('click')
+    await key(view, '0').trigger('click')
+    await flushQuoteStatus()
+
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.get('button.button').attributes('disabled')).toBeUndefined()
+    // The PO defined no commission or charge preview on «Enviar» (mockup US-42-sense-saldo-euros).
+    expect(plain(view.text())).not.toContain('Comissió')
+    expect(plain(view.text())).not.toContain("Se't descomptaran")
+
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    // The draft travels through the URL (§21.3): the origin does. The charge does not —
+    // «Confirmar» re-quotes and sends its own charge (§21.2).
+    expect(router.currentRoute.value.name).toBe('confirm-payment')
+    expect(router.currentRoute.value.query).toEqual({
+      to: 'usr-02',
+      amount: '2000',
+      currency: 'USD',
+      source: 'main',
+    })
+  })
+
+  it('US-42 AC-2: with no origin at all the alert shows, «Continuar» stays disabled and nothing leaves «Enviar»', async () => {
+    mockAddSubaccount({ currency: 'USD' })
+    const { view, router } = await open()
+
+    await view.get('#send-currency').setValue('USD')
+    // 4.100,00 $ are 3.796,54 € with the commission: 1,33 € more than the euros hold,
+    // so the quote answers `source: null` (the same brittle seed as the PDP-06 row).
+    for (const label of ['4', '1', '0', '0']) await key(view, label).trigger('click')
+    await flushQuoteStatus()
+
+    expect(view.get('[role="alert"]').text()).toBe('No tens prou saldo.')
+    expect(view.get('button.button').attributes('disabled')).toBeDefined()
+
+    await view.get('button.button').trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('send-payment')
+  })
+
+  it('US-42 AC-12: over the daily limit from the euros shows the limit message, not the balance one', async () => {
+    mockAddSubaccount({ currency: 'USD' })
+    const { view } = await open()
+
+    await view.get('#send-currency').setValue('USD')
+    // 1.100,00 $ are 1.003,53 €: the euros could pay them, but they pass the 1.000,00 € left today (§21.5).
+    for (const label of ['1', '1', '0', '0']) await key(view, label).trigger('click')
+    await flushQuoteStatus()
+
+    expect(view.get('[role="alert"]').text()).toMatch(/^Has superat el límit diari de 1\.000,00\s€\.$/)
+    expect(view.get('[role="alert"]').text()).not.toBe('No tens prou saldo.')
+    expect(view.get('button.button').attributes('disabled')).toBeDefined()
   })
 })

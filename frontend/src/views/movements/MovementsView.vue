@@ -322,7 +322,7 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 
 .type-option.income {
-  --option-color: var(--color-income);
+  --option-color: var(--color-income-text);
 }
 
 .type-option.expense {

@@ -72,6 +72,19 @@ def to_euro_cents(balance: int, code: str) -> int:
     return round_half_up(balance * rate_bps(code), EURO_RATE_BPS)
 
 
+def to_euro_cents_rounded_up(amount: int, code: str) -> int:
+    """El valor en cèntims d'euro d'un import en la unitat menor de `code`, arrodonit cap amunt.
+
+    `⌈amount × rateBps / 10000⌉` (§21.1, P162): el pagament des dels euros es cobra
+    amb aquesta xifra, així el que surt del compte en euros mai és menys del valor
+    exacte del que qui rep rep («charged ≥ delivered»). Amb l'arrodoniment mig cap
+    amunt de `to_euro_cents` es creava diners: 1 £ (1,168 ¢) es cobrava 1 ¢ i 6 $
+    (5,4738 ¢), 5 ¢. El saldo dels comptes i els canvis continuen amb `to_euro_cents`
+    (§12.1): allà l'arrodoniment el mana el contracte.
+    """
+    return -(-amount * rate_bps(code) // EURO_RATE_BPS)
+
+
 def total_in_euros(balances: list[tuple[int, str]]) -> int:
     """«Total ≈ … €» (US-25, §12.1): cada compte s'arrodoneix per separat i es suma.
 
@@ -144,6 +157,18 @@ class PremiumQuote:
     remaining_this_month: int
     over_limit: int
 
+    def as_wire_dict(self) -> dict[str, object]:
+        """L'objecte `premium` de §21.7 en camelCase: l'ÚNIC lloc on es construeix (P158).
+
+        El dict de la quote de §21.2 i la resposta de §21.8 el reben d'aquí, així
+        les tres claus no es poden desviar entre rutes.
+        """
+        return {
+            "monthlyLimit": self.monthly_limit,
+            "remainingThisMonth": self.remaining_this_month,
+            "overLimit": self.over_limit,
+        }
+
 
 def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
     """La comissió del client premium que ja ha gastat `used_this_month` del límit (§21.7, P157).
@@ -171,3 +196,20 @@ def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
         remaining_this_month=max(remaining - eur, 0),
         over_limit=over,
     )
+
+
+def premium_commission(
+    is_premium: bool, amount: int, code: str, used_this_month: int
+) -> tuple[int, PremiumQuote | None]:
+    """Quina comissió paga aquesta operació (§21.7), en la unitat menor de `code`.
+
+    Únic propietari de la regla: `app.services.premium.commission_for` és
+    l'embolcall que hi porta l'ús del mes, i el servei de canvi i el de
+    transferència el criden tots dos, així la regla viu en un sol lloc. Pura:
+    valors a dins, valors a fora, res de repositoris. Retorna la comissió i, si el
+    client és premium, l'objecte `premium` de la resposta (§21.7); si no, `None`.
+    """
+    if is_premium:
+        quote = premium_quote(amount, code, used_this_month)
+        return quote.commission, quote
+    return commission(amount, code), None

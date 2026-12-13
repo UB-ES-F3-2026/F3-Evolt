@@ -21,6 +21,7 @@ from app.models import (
     KIND_TRANSFER_OUT,
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
+    Fx,
     Movement,
     MovementFilters,
 )
@@ -78,6 +79,8 @@ class FirestoreMovementRepository:
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
         commission: int | None = None,
+        fx: Fx | None = None,
+        eur_amount: int | None = None,
     ) -> Movement:
         """Crea el moviment amb el següent número i `seq`.
 
@@ -97,6 +100,8 @@ class FirestoreMovementRepository:
             status=status,
             reference=movement_reference(0),
             commission=commission,
+            fx=fx,
+            eur_amount=eur_amount,
         )
         number = _tx.allocate(self._client, NUMBER_COUNTER)
         seq = _tx.allocate(self._client, SEQ_COUNTER)
@@ -129,7 +134,9 @@ class FirestoreMovementRepository:
     def sum_transfers_sent_on_day(self, account_id: int, day: date) -> int:
         """Enviaments fets en el dia natural de Madrid, com a la memòria (T14.1)."""
         return sum(
-            movement.amount
+            # Què compta per al límit ho decideix `Movement.limit_amount` (§21.5):
+            # un sol lloc per a la regla, igual que a la memòria.
+            movement.limit_amount
             for movement in self._by_account(account_id)
             if movement.kind == KIND_TRANSFER_OUT and movement.date.astimezone(MADRID_TZ).date() == day
         )
@@ -146,6 +153,16 @@ class FirestoreMovementRepository:
 
 
 def movement_to_dict(movement: Movement) -> dict:
+    # `fx` és part de l'API (§21.4). `eur_amount` és intern, però cal
+    # persistir-lo: amb `STORAGE=firestore`, si no, el límit diari (§21.5)
+    # comptaria malament després d'un reinici.
+    fx = None
+    if movement.fx is not None:
+        fx = {
+            "currency": movement.fx.currency,
+            "amount": movement.fx.amount,
+            "rate_bps": movement.fx.rate_bps,
+        }
     return {
         "account_id": movement.account_id,
         "amount": movement.amount,
@@ -160,6 +177,8 @@ def movement_to_dict(movement: Movement) -> dict:
         "reference": movement.reference,
         "commission": movement.commission,
         "manual_category": movement.manual_category,
+        "fx": fx,
+        "eur_amount": movement.eur_amount,
     }
 
 
@@ -181,4 +200,8 @@ def movement_from_dict(movement_id_: str, data: dict) -> Movement:
         commission=data.get("commission"),
         # Els documents d'abans de la T33.2 no porten el camp.
         manual_category=data.get("manual_category"),
+        # Els documents d'abans de la T42.1 (§21.4) no porten `fx` ni
+        # `eur_amount`: els vells són transferències en euros sense canvi.
+        fx=Fx(**data["fx"]) if data.get("fx") else None,
+        eur_amount=data.get("eur_amount"),
     )

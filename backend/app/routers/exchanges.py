@@ -58,11 +58,10 @@ class PremiumResponse(BaseModel):
     def from_quote(cls, quote: PremiumQuote | None) -> "PremiumResponse | None":
         if quote is None:
             return None
-        return cls(
-            monthly_limit=quote.monthly_limit,
-            remaining_this_month=quote.remaining_this_month,
-            over_limit=quote.over_limit,
-        )
+        # `model_validate` sobre el dict de `PremiumQuote.as_wire_dict`: les
+        # mateixes tres claus en camelCase que el `premium` de §21.2 (P158),
+        # construïdes en un sol lloc per a les dues rutes.
+        return cls.model_validate(quote.as_wire_dict())
 
 
 class ExchangeQuoteResponse(BaseModel):
