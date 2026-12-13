@@ -652,6 +652,7 @@ def test_pe04_the_daily_limit_counts_the_euro_amount_without_the_commission(clie
     assert client.get("/api/transfers/limit").json() == {"dailyLimit": 100000, "remainingToday": 86315}
 
 
+@pytest.mark.memory_only  # llegeix `app.state.seed`
 def test_pe05_a_changed_charge_is_quote_changed_and_nothing_moves(client: TestClient) -> None:
     # US-42 criteri 7: el càrrec confirmat ja no és el calculat ara → 409 amb
     # `details.quote` = la resposta de §21.2 amb les xifres noves. Amb els tipus fixos
@@ -670,6 +671,7 @@ def test_pe05_a_changed_charge_is_quote_changed_and_nothing_moves(client: TestCl
     assert _state(_seed(client)) == before
 
 
+@pytest.mark.memory_only  # llegeix `app.state.seed`
 def test_pe06_not_enough_euros_is_insufficient_balance_before_the_daily_limit(client: TestClient) -> None:
     # US-42 criteri 2: 4.000,00 $ són 364920 € més comissió: ni el subcompte ni
     # els euros en tenen prou. El pagament respon INSUFFICIENT_BALANCE (pas 6) i no
@@ -699,6 +701,7 @@ def test_pe06_not_enough_euros_is_insufficient_balance_before_the_daily_limit(cl
     assert _state(_seed(client)) == before
 
 
+@pytest.mark.memory_only  # llegeix `app.state.seed`
 def test_pe07_over_the_daily_limit_counts_the_euro_amount(client: TestClient) -> None:
     # §21.5 i US-28 criteri 5: 1.100,00 $ són 100353 € (sense comissió): passa el límit.
     # El límit salta ABANS del QUOTE_CHANGED (pas 7 abans del pas 8): amb un
@@ -1052,6 +1055,7 @@ def test_a_real_subaccount_payment_counts_the_12_1_figure(code: str, amount: int
 # --- US-42 amb les històries que ja són a develop -------------------------------------
 
 
+@pytest.mark.memory_only  # llegeix `app.state.seed`
 def test_us42_a_standard_payment_from_the_euros_writes_no_premium_usage(client: TestClient) -> None:
     # #444 (Q4): només el client premium desa l'ús del mes; l'estàndard no en té cap fila,
     # tampoc quan paga en divisa des dels euros (com al canvi de la US-29).
