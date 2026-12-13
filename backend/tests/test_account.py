@@ -117,10 +117,10 @@ def test_the_iban_never_changes(client: TestClient, seed: SeedData) -> None:
 
 
 def test_a_new_user_gets_an_iban_with_the_same_rule(client: TestClient, seed: SeedData) -> None:
-    # IB-05 i IB-06: usr-09, sense nom, té de titular l'@usuari.
+    # IB-05 i IB-06: usr-10 (el primer després dels 9 del seed), sense nom, té de titular l'@usuari.
     _register_and_verify(client, "anna@x.com")
 
-    assert _account(client, 9) == {"iban": "ES9621000418430200051340", "bic": "EVOLESB1XXX", "holder": "@anna"}
+    assert _account(client, 10) == {"iban": "ES5021000418480200051341", "bic": "EVOLESB1XXX", "holder": "@anna"}
 
 
 @pytest.fixture
@@ -167,6 +167,7 @@ def test_an_incoming_transfer_adds_to_the_balance(client: TestClient, seed: Seed
             "counterparty": "Maria Puig",
             "status": "completed",
             "reference": "EVT-000031",
+            "commission": None,
             # US-33 (§18.2): la clau sempre hi és, i un ingrés no té categoria.
             "category": None,
         },
@@ -205,9 +206,9 @@ def test_the_iban_can_be_lowercase_without_spaces(client: TestClient, seed: Seed
     assert _incoming(client, {**MARIA, "iban": DEMO_IBAN.lower()}).status_code == 201
 
 
-@pytest.mark.parametrize("iban", ["ES9621000418430200051340", "ES0000000000000000000000"])
+@pytest.mark.parametrize("iban", ["ES5021000418480200051341", "ES0000000000000000000000"])
 def test_an_iban_of_nobody_is_not_found(client: TestClient, seed: SeedData, iban: str) -> None:
-    # IB-12: el de l'usr-09, que encara no existeix, i un que no és d'Evolt.
+    # IB-12: el de l'usr-10, que encara no existeix, i un que no és d'Evolt.
     before = _state(seed)
 
     response = _incoming(client, {**MARIA, "iban": iban})
@@ -218,10 +219,10 @@ def test_an_iban_of_nobody_is_not_found(client: TestClient, seed: SeedData, iban
 
 
 def test_a_pending_user_cannot_receive(client: TestClient, seed: SeedData) -> None:
-    # IB-13: usr-09 registrat però sense verificar.
+    # IB-13: usr-10 registrat però sense verificar.
     _register(client, "anna@x.com")
 
-    response = _incoming(client, {**MARIA, "iban": iban_for(9)})
+    response = _incoming(client, {**MARIA, "iban": iban_for(10)})
 
     assert response.status_code == 404
     assert response.json()["code"] == "RECIPIENT_NOT_FOUND"

@@ -21,6 +21,12 @@ USERNAME_PATTERN = re.compile(r"[a-z0-9._-]+")
 # `@usuari` dels que no en tenen un que surti del correu: `usuari9` per a l'usuari 9.
 USERNAME_FALLBACK_PREFIX = "usuari"
 
+# Pla del client (US-29, docs/api.md §21.7): el premium té un límit mensual de canvi
+# sense comissió. Tots els usuaris neixen estàndard.
+PLAN_STANDARD = "standard"
+PLAN_PREMIUM = "premium"
+USER_PLANS = frozenset({PLAN_STANDARD, PLAN_PREMIUM})
+
 # Preferències de notificacions (US-38, docs/api.md §22.6): un interruptor per tipus
 # d'avís. «Seguretat» no hi és perquè sempre està activada (criteri 3).
 PREFERENCE_PAYMENTS = "payments"
@@ -67,6 +73,7 @@ class User:
     locked_until: datetime | None = None
     username: str = ""
     phone: str | None = None
+    plan: str = PLAN_STANDARD
     failed_password_changes: int = 0
     notification_preferences: dict[str, bool] = field(default_factory=default_notification_preferences)
 
@@ -93,8 +100,15 @@ class User:
             raise ValueError(f"username no vàlid: {self.username!r}")
         if self.phone is not None and not self.phone.startswith("+"):
             raise ValueError("phone ha d'estar normalitzat, amb el prefix (+34…)")
+        if self.plan not in USER_PLANS:
+            raise ValueError(f"plan desconegut: {self.plan!r}")
         if set(self.notification_preferences) != set(NOTIFICATION_PREFERENCES):
             raise ValueError("notification_preferences ha de tenir les quatre claus de la US-38")
+
+    @property
+    def is_premium(self) -> bool:
+        """Si té el límit mensual sense comissió de la US-29 (§21.7)."""
+        return self.plan == PLAN_PREMIUM
 
     @property
     def visible_username(self) -> str:

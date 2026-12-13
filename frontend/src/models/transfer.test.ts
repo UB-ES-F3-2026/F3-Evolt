@@ -132,6 +132,8 @@ describe('fromApiTransfer with currency (US-28, docs/api.md §21.3)', () => {
       type: 'expense',
       icon: 'transfer',
       category: 'other',
+      // T29.2 (US-29): `commission` is mapped on every movement, `null` when it is missing.
+      commission: null,
     })
     expect(transfer.from).toEqual({ id: 'main', code: 'EUR', balance: 355481 })
   })

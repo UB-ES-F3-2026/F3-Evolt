@@ -153,7 +153,7 @@ def test_asking_yourself_is_rejected(client: TestClient, seed: SeedData) -> None
 def test_unknown_or_pending_recipient_is_not_found(client: TestClient, seed: SeedData) -> None:
     # SO-08
     client.post("/api/auth/register", json={"identifier": "anna@x.com", "password": "Platja2026", "acceptedTerms": True})
-    pending_id = "usr-09"
+    pending_id = "usr-10"  # el primer després dels 9 del seed
 
     for to in ("usr-99", "3", pending_id):
         response = _create(client, {**DINNER, "toUserId": to})

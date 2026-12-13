@@ -6,6 +6,8 @@
   --color-border: #e6ebf4;
   --color-primary: #4f46e5;
   --color-income: #16a34a;
+  /* The same green for text on white (AA 4,5:1); `--color-income` stays for fills and icons. */
+  --color-income-text: #15803d;
   /* Goal badge «Objectiu assolit» (US-20). */
   --color-goal-badge-bg: #e8f6ee;
   --color-goal-badge-text: #166534;

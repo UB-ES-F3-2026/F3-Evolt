@@ -37,14 +37,14 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **IB-02** | Seed | Mirar la resposta d'IB-01 | Té exactament les claus `iban`, `bic` i `holder`. |
 | **IB-03** | Seed | `GET /api/account` amb cadascun dels vuit usuaris | Els IBAN de la taula de §16.2, tots diferents. Cadascun té 24 caràcters, els dos dígits de control del CCC correctes i residu 1 entre 97. |
 | **IB-04** | Seed | Demanar-lo dues vegades, i una altra després de `POST /api/dev/reset` | Sempre el mateix IBAN. |
-| **IB-05** | Seed | Registrar i verificar un usuari nou (US-01) i demanar-ne les dades | El seu IBAN és el de `n = 9`: `ES9621000418430200051340`. |
+| **IB-05** | Seed | Registrar i verificar un usuari nou (US-01) i demanar-ne les dades | El seu IBAN és el de `n = 10` (el seed té 9 usuaris des de la T29.1): `ES5021000418480200051341`. |
 | **IB-06** | IB-05 fet (usuari sense nom) | Mirar `holder` | `@` i el seu `username`. |
 | **IB-07** | Seed | `GET /api/account` sense sessió (backend amb `ALLOW_X_USER_ID=false`) | `401 UNAUTHENTICATED`. |
 | **IB-08** | Seed, T0 | `POST /api/dev/incoming-transfers` amb `{ "iban": "ES91 2100 0418 4502 0005 1332", "amount": 12000, "payer": "Maria Puig" }` | `201` amb `balance: 391521` i el `movement` de l'exemple de §16.3 (`mov-31`, «Transferència rebuda · Maria Puig», `income`, contrapart «Maria Puig»). |
 | **IB-09** | IB-08 fet | `GET /api/home` i `GET /api/movements?type=income` (usuari 1) | `balance` `391521`, i el moviment d'IB-08 surt el primer a les dues llistes. |
 | **IB-10** | IB-08 fet | `GET /api/dev/outbox?to=demo@evolt.test` | El primer missatge és `incoming_transfer`, «Has rebut 120,00 € de Maria Puig.», canal `email`, sense `code` ni `link`. |
 | **IB-11** | Seed | El mateix que IB-08 amb l'IBAN `"es9121000418450200051332"` | `201`: s'accepta en minúscules i sense espais. |
-| **IB-12** | Seed | IBAN `ES9621000418430200051340` (el de `n = 9`, que encara no existeix) i `ES0000000000000000000000` | `404 RECIPIENT_NOT_FOUND`. |
+| **IB-12** | Seed | IBAN `ES5021000418480200051341` (el de `n = 10`, que encara no existeix) i `ES0000000000000000000000` | `404 RECIPIENT_NOT_FOUND`. |
 | **IB-13** | Un usuari registrat i pendent de verificar | Una transferència al seu IBAN | `404 RECIPIENT_NOT_FOUND`. |
 | **IB-14** | Seed | `amount` `0` i `-100`; després `100000000` i `100000001` | `422 INVALID_AMOUNT` les dues primeres; `201` amb `100000000`; `422 AMOUNT_OVER_LIMIT` amb `100000001`. |
 | **IB-15** | Seed | `payer` `""`, `"   "` i de 71 caràcters; després de 70 i `"  Maria Puig  "` | `422 VALIDATION_ERROR` les tres primeres; `201` les altres dues, i el segon ordenant es desa com a «Maria Puig». |
