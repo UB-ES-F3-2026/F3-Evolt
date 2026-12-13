@@ -141,7 +141,7 @@ onMounted(load)
 }
 
 .income {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .expense {
@@ -229,7 +229,7 @@ onMounted(load)
   margin: 0 0 1rem;
   font-weight: 600;
   text-align: center;
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .category-error {

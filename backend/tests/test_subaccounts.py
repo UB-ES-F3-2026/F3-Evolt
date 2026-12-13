@@ -15,7 +15,15 @@ from fastapi.testclient import TestClient
 
 from app.data.seed import DEMO_IDENTIFIER, DEMO_USER_ID, EMPTY_USER_ID, SEED_PASSWORD, build_seed
 from app.main import create_app
-from app.models import CURRENCIES, Subaccount, rate_bps, total_in_euros
+from app.models import (
+    CURRENCIES,
+    KIND_TRANSFER_OUT,
+    Subaccount,
+    SubaccountMovement,
+    now_madrid,
+    rate_bps,
+    total_in_euros,
+)
 from app.repositories import SubaccountRepository
 from app.repositories.atomic import MemoryAtomic
 from app.services.errors import CURRENCY_EXISTS, ApiError
@@ -301,6 +309,37 @@ def _subaccount(**overrides: object) -> Subaccount:
 def test_subaccount_model_rejects_invalid_data(overrides: dict[str, object], error: type[Exception]) -> None:
     with pytest.raises(error):
         _subaccount(**overrides)
+
+
+def test_subaccount_movement_limit_amount_requires_eur_amount_on_transfer_out() -> None:
+    entry = SubaccountMovement(
+        id="smov-01",
+        subaccount_id="sub-01",
+        amount=2000,
+        concept="Pagament USD",
+        date=now_madrid().replace(microsecond=0),
+        type="expense",
+        seq=1,
+        kind=KIND_TRANSFER_OUT,
+        eur_amount=1825,
+    )
+
+    assert entry.limit_amount == 1825
+
+    trencada = SubaccountMovement(
+        id="smov-02",
+        subaccount_id="sub-01",
+        amount=2000,
+        concept="Pagament USD",
+        date=now_madrid().replace(microsecond=0),
+        type="expense",
+        seq=2,
+        kind=KIND_TRANSFER_OUT,
+    )
+
+    # Un pagament sense `eur_amount` és dada trencada: no pot comptar 0 en silenci (§21.5).
+    with pytest.raises(ValueError):
+        _ = trencada.limit_amount
 
 
 def test_repository_add_does_not_spend_an_id_when_the_model_fails() -> None:

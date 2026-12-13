@@ -24,6 +24,7 @@ const sent: Transfer = {
     icon: 'transfer',
     category: 'other',
     commission: null,
+    fx: null,
   },
   // Every 201 carries the origin account (docs/api.md §21.3); the euro one is `main`.
   from: { id: 'main', code: 'EUR', balance: 377521 },
@@ -55,6 +56,58 @@ const usdDraft: ConfirmPaymentQuery = {
   currency: 'USD',
   source: 'subaccount',
 }
+/** docs/api.md §21.2 for 150,00 $ paid from the euros (US-42 PE-01, exemple estàndard): 136,85 € + 2,05 €. */
+const mainQuote: TransferQuote = {
+  currency: 'USD',
+  amount: 15000,
+  rateBps: 9123,
+  eurAmount: 13685,
+  source: 'main',
+  subaccountBalance: 10961,
+  commission: 205,
+  charge: 13890,
+  premium: null,
+}
+/** The same payment as a premium client inside the monthly limit (US-42 PM-09). */
+const premiumQuote: TransferQuote = {
+  ...mainQuote,
+  commission: 0,
+  charge: 13685,
+  premium: { monthlyLimit: 500000, remainingThisMonth: 486315, overLimit: 0 },
+}
+/** Premium past the limit: only the excess pays, 0,55 € on 36,85 € (US-42 PM-11). */
+const premiumOverLimitQuote: TransferQuote = {
+  ...mainQuote,
+  commission: 55,
+  charge: 13740,
+  premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 3685 },
+}
+/** The same euro payment with a rate off the live table: 8000 bps, 150,00 $ → 120,00 € + 1,80 €. */
+const offTableQuote: TransferQuote = {
+  ...mainQuote,
+  rateBps: 8000,
+  eurAmount: 12000,
+  commission: 180,
+  charge: 12180,
+}
+/** The 201 of the euro origin (§21.3): the euros pay `charge`, so `movement` and `from: main` come back. */
+const sentMain: Transfer = {
+  balance: 365631, // 379521 − 13890
+  recipient: izan,
+  movement: {
+    id: 'mov-32',
+    amount: 13890,
+    concept: 'Transferència enviada',
+    date: '2026-11-28T18:00:00+01:00',
+    type: 'expense',
+    icon: 'transfer',
+    category: null,
+    commission: 205,
+    fx: { currency: 'USD', amount: 15000, rateBps: 9123 },
+  },
+  from: { id: 'main', code: 'EUR', balance: 365631 },
+}
+const mainDraft: ConfirmPaymentQuery = { to: 'usr-05', amount: '15000', currency: 'USD', source: 'main' }
 
 function setUp(overrides: Partial<ConfirmPaymentDependencies> = {}, query: ConfirmPaymentQuery = draft) {
   const dependencies = {
@@ -168,8 +221,8 @@ describe('useConfirmPaymentViewModel', () => {
     await viewModel.load()
 
     expect(viewModel.currency.value).toBe('USD')
-    // The figures are the server's (docs/api.md §21.2), asked for exactly this draft.
-    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 2000)
+    // The figures are the server's (docs/api.md §21.2), asked for exactly this draft and its origin.
+    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 2000, 'subaccount')
     // The euros play no role: no euro balance is read.
     expect(dependencies.getHome).not.toHaveBeenCalled()
     expect(viewModel.balance.value).toBeNull()
@@ -264,8 +317,224 @@ describe('useConfirmPaymentViewModel', () => {
     expect(viewModel.canConfirm.value).toBe(true)
   })
 
+  it('PEP-01 (US-42 criteri 1, exemple estàndard): a draft from the euros paints «Compte en euros», the rate, the red commission and «Se\'t descomptaran 138,90 €»', async () => {
+    const { viewModel, dependencies } = setUp(
+      { getUser: vi.fn(() => Promise.resolve(izan)), getTransferQuote: vi.fn(() => Promise.resolve(mainQuote)) },
+      mainDraft,
+    )
+
+    await viewModel.load()
+
+    // The figures are the server's quote of §21.2, asked for exactly this draft and its origin.
+    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 15000, 'main')
+    expect(viewModel.amountText.value).toMatch(/^150,00\s\$$/)
+    // US-42-confirmar-euros: es cobra de → tipus de canvi → comissió → «Se't descomptaran».
+    expect(viewModel.chargeLabel.value).toBe('Es cobra de')
+    expect(viewModel.chargeText.value).toBe('Compte en euros')
+    expect(viewModel.rateLabel.value).toBe('Tipus de canvi')
+    expect(viewModel.rateText.value).toMatch(/^1 € = 1,10\s\$$/)
+    expect(viewModel.commissionLabel.value).toBe('Comissió')
+    expect(viewModel.commissionText.value).toMatch(/^2,05\s€$/)
+    expect(viewModel.isCommissionFree.value).toBe(false)
+    expect(viewModel.premiumNote.value).toBeNull()
+    expect(viewModel.totalLabel.value).toBe("Se't descomptaran")
+    expect(viewModel.totalText.value).toMatch(/^138,90\s€$/)
+    // No sub-account row and no euro balance: the euros pay, the answer will say how much is left.
+    expect(viewModel.originLabel.value).toBeNull()
+    expect(viewModel.originText.value).toBeNull()
+    expect(viewModel.balance.value).toBeNull()
+    expect(viewModel.canConfirm.value).toBe(true)
+  })
+
+  it('US-42 (§21.2, P163): a euro draft asks the quote for its own origin, never an auto-selected one', async () => {
+    const { viewModel, dependencies } = setUp(
+      { getUser: vi.fn(() => Promise.resolve(izan)), getTransferQuote: vi.fn(() => Promise.resolve(mainQuote)) },
+      mainDraft,
+    )
+
+    await viewModel.load()
+
+    expect(dependencies.getTransferQuote).toHaveBeenCalledWith('USD', 15000, 'main')
+    expect(viewModel.canConfirm.value).toBe(true)
+  })
+
+  it('US-42 (§21.1, P149): a quote that names the sub-account still paints the euro rows from the draft', async () => {
+    // A response that reports the other origin with its own figures: painted as it
+    // arrives, but it must not take over the screen the draft chose.
+    const subaccountAnswer: TransferQuote = { ...mainQuote, source: 'subaccount', commission: 0, charge: 13685 }
+    const { viewModel } = setUp(
+      {
+        getUser: vi.fn(() => Promise.resolve(izan)),
+        getTransferQuote: vi.fn(() => Promise.resolve(subaccountAnswer)),
+      },
+      mainDraft,
+    )
+
+    await viewModel.load()
+
+    // The response's figures are painted as they arrive…
+    expect(viewModel.commissionText.value).toMatch(/^0,00\s€$/)
+    expect(viewModel.totalText.value).toMatch(/^136,85\s€$/)
+    // …but the origin rows are the euro draft's, never the sub-account's.
+    expect(viewModel.chargeLabel.value).toBe('Es cobra de')
+    expect(viewModel.chargeText.value).toBe('Compte en euros')
+    expect(viewModel.rateText.value).toMatch(/^1 € = 1,10\s\$$/)
+    expect(viewModel.originLabel.value).toBeNull()
+    expect(viewModel.originText.value).toBeNull()
+    expect(viewModel.balance.value).toBeNull()
+  })
+
+  it('US-42 criteri 1: the rate row reads the quote rateBps, not the live table', async () => {
+    const { viewModel } = setUp(
+      { getUser: vi.fn(() => Promise.resolve(izan)), getTransferQuote: vi.fn(() => Promise.resolve(offTableQuote)) },
+      mainDraft,
+    )
+
+    await viewModel.load()
+
+    // 8000 bps → «1 € = 1,25 $», and the rate follows the quote, not the live table.
+    expect(viewModel.rateText.value).toMatch(/^1 € = 1,25\s\$$/)
+    // The amount row keeps the currency's amount; the euro figures follow the same quote.
+    expect(viewModel.amountText.value).toMatch(/^150,00\s\$$/)
+    expect(viewModel.commissionText.value).toMatch(/^1,80\s€$/)
+    expect(viewModel.totalText.value).toMatch(/^121,80\s€$/)
+  })
+
+  it('PEP-02 (US-42 criteri 4): the tick reads «Has enviat 150,00 $ a Izan» with the euro balance that remains and returns to Inici after 1,5 s', async () => {
+    const { viewModel, dependencies } = setUp(
+      {
+        getUser: vi.fn(() => Promise.resolve(izan)),
+        getTransferQuote: vi.fn(() => Promise.resolve(mainQuote)),
+        sendTransfer: vi.fn(() => Promise.resolve(sentMain)),
+      },
+      mainDraft,
+    )
+    await viewModel.load()
+
+    const done = await viewModel.confirm()
+
+    expect(done).toBe(true)
+    // The euros send the charge the screen confirmed (§21.3), so the server can answer QUOTE_CHANGED.
+    expect(dependencies.sendTransfer).toHaveBeenCalledWith({
+      toUserId: 'usr-05',
+      amount: 15000,
+      concept: null,
+      currency: 'USD',
+      source: 'main',
+      expectedCharge: 13890,
+    })
+    expect(viewModel.confirmation.value).toMatch(/^Has enviat 150,00\s\$ a Izan$/)
+    // Criteri 4: the tick carries the euro balance of the answer, not a seeded sub-account figure.
+    expect(viewModel.balance.value).toBe(365631)
+    expect(viewModel.originBalanceText.value).toBeNull()
+    expect(dependencies.pause).toHaveBeenCalledWith(1500)
+    expect(dependencies.goHome).toHaveBeenCalledOnce()
+  })
+
+  it('PEP-05 (US-42 criteri 3): a premium client inside the limit paints «Sense comissió», the grey note and «Se\'t descomptaran 136,85 €»', async () => {
+    const { viewModel } = setUp(
+      { getUser: vi.fn(() => Promise.resolve(izan)), getTransferQuote: vi.fn(() => Promise.resolve(premiumQuote)) },
+      mainDraft,
+    )
+
+    await viewModel.load()
+
+    expect(viewModel.commissionText.value).toBe('Sense comissió')
+    expect(viewModel.isCommissionFree.value).toBe(true)
+    expect(viewModel.premiumNote.value).toMatch(/^Et queden 4\.863,15\s€ sense comissió aquest mes$/)
+    expect(viewModel.totalText.value).toMatch(/^136,85\s€$/)
+    // The rows of the origin and the rate stay: the premium only changes the commission.
+    expect(viewModel.chargeText.value).toBe('Compte en euros')
+    expect(viewModel.rateText.value).toMatch(/^1 € = 1,10\s\$$/)
+  })
+
+  it('PEP-05 (US-42 criteri 3): past the limit only the excess pays: the red commission on it and the over-limit note', async () => {
+    const { viewModel } = setUp(
+      {
+        getUser: vi.fn(() => Promise.resolve(izan)),
+        getTransferQuote: vi.fn(() => Promise.resolve(premiumOverLimitQuote)),
+      },
+      mainDraft,
+    )
+
+    await viewModel.load()
+
+    expect(viewModel.commissionText.value).toMatch(/^0,55\s€$/)
+    expect(viewModel.isCommissionFree.value).toBe(false)
+    expect(viewModel.premiumNote.value).toMatch(
+      /^Passes el límit en 36,85\s€: només pagues comissió d'aquesta part$/,
+    )
+    expect(viewModel.totalText.value).toMatch(/^137,40\s€$/)
+  })
+
+  it('PEP-06 (US-42 AC-7): on 409 QUOTE_CHANGED the message shows, the new figures repaint and nothing is sent until it is confirmed again', async () => {
+    // The premium month moved between the two screens: same payment, commission on the excess.
+    const freshQuote: TransferQuoteJson = {
+      currency: 'USD',
+      amount: 15000,
+      rateBps: 9123,
+      eurAmount: 13685,
+      source: 'main',
+      subaccountBalance: 10961,
+      commission: 55,
+      charge: 13740,
+      premium: { monthlyLimit: 500000, remainingThisMonth: 0, overLimit: 3685 },
+    }
+    let sends = 0
+    const sendTransfer = vi.fn(() => {
+      sends += 1
+      if (sends === 1) {
+        return Promise.reject({ code: 'QUOTE_CHANGED', message: 'x', details: { quote: freshQuote } })
+      }
+      return Promise.resolve(sentMain)
+    })
+    const { viewModel, dependencies } = setUp(
+      { getUser: vi.fn(() => Promise.resolve(izan)), getTransferQuote: vi.fn(() => Promise.resolve(mainQuote)), sendTransfer },
+      mainDraft,
+    )
+    await viewModel.load()
+
+    const done = await viewModel.confirm()
+
+    expect(done).toBe(false)
+    expect(viewModel.submitError.value).toBe("El tipus de canvi ha canviat. Revisa l'import.")
+    expect(viewModel.confirmation.value).toBeNull()
+    expect(sends).toBe(1)
+    // The screen paints the server's new numbers, which is what the next confirm sends.
+    expect(viewModel.commissionText.value).toMatch(/^0,55\s€$/)
+    expect(viewModel.premiumNote.value).toMatch(/^Passes el límit en 36,85\s€/)
+    expect(viewModel.totalText.value).toMatch(/^137,40\s€$/)
+    expect(viewModel.canConfirm.value).toBe(true)
+
+    expect(await viewModel.confirm()).toBe(true)
+    expect(dependencies.sendTransfer).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: 'main', expectedCharge: 13740 }),
+    )
+  })
+
+  it.each([
+    ['INSUFFICIENT_BALANCE', 'No tens prou saldo.'],
+    ['NETWORK_ERROR', messageForCode('NETWORK_ERROR')],
+  ])('US-42 criteri 8: %s shows its message under the button and moves no balance', async (code, text) => {
+    const { viewModel, dependencies } = setUp(
+      { getTransferQuote: vi.fn(() => Promise.resolve(mainQuote)), sendTransfer: rejectWith(code) },
+      mainDraft,
+    )
+    await viewModel.load()
+
+    const done = await viewModel.confirm()
+
+    expect(done).toBe(false)
+    expect(viewModel.submitError.value).toBe(text)
+    expect(viewModel.confirmation.value).toBeNull()
+    expect(viewModel.balance.value).toBeNull()
+    expect(dependencies.goHome).not.toHaveBeenCalled()
+    // A failed send touches nothing: the confirmed quote stays on screen.
+    expect(viewModel.totalText.value).toMatch(/^138,90\s€$/)
+  })
+
   it.each<[string, ConfirmPaymentQuery]>([
-    ['source=main is US-42', { to: 'usr-05', amount: '2000', currency: 'USD', source: 'main' }],
+    ['an unknown origin', { to: 'usr-05', amount: '2000', currency: 'USD', source: 'euros' }],
     ['an unknown currency', { to: 'usr-05', amount: '2000', currency: 'XYZ', source: 'subaccount' }],
     ['a currency draft with no source', { to: 'usr-05', amount: '2000', currency: 'USD' }],
     ['a euro draft that carries a source', { to: 'usr-05', amount: '2000', currency: 'EUR', source: 'subaccount' }],

@@ -95,7 +95,7 @@ onMounted(load)
 }
 
 .notice {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .alert {

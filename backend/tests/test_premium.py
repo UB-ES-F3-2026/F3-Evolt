@@ -33,17 +33,19 @@ from app.models import (
     PLAN_STANDARD,
     TYPE_EXPENSE,
     Movement,
+    PremiumQuote,
     PremiumUsage,
     SubaccountMovement,
     User,
     currency,
     euro_amount,
     month_start,
+    premium_commission,
     premium_quote,
 )
 from app.models.currency import PREMIUM_MONTHLY_LIMIT
 from app.repositories import PremiumUsageRepository
-from app.services import exchange_service
+from app.services import exchange_service, transfer_service
 
 PREMIUM = {"X-User-Id": str(PREMIUM_USER_ID)}
 DEMO = {"X-User-Id": str(DEMO_USER_ID)}
@@ -60,6 +62,8 @@ class Clock:
 def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
     clock = Clock()
     monkeypatch.setattr(exchange_service, "now_madrid", lambda: clock.now)
+    # Els pagaments des dels euros també daten i miren el mes amb `now_madrid` (§21.3).
+    monkeypatch.setattr(transfer_service, "now_madrid", lambda: clock.now)
     return clock
 
 
@@ -77,6 +81,25 @@ def _exchange(client: TestClient, from_currency: str, to_currency: str, amount: 
     return client.post("/api/exchanges", json=body, headers=headers)
 
 
+def _transfer_quote(client: TestClient, amount: int = 15000, headers: dict[str, str] = PREMIUM):
+    """El quote d'un pagament de `amount` en dòlars (§21.2), preguntat a l'API."""
+    return client.get("/api/transfers/quote", params={"currency": "USD", "amount": amount}, headers=headers)
+
+
+def _pay_from_euros(
+    client: TestClient, amount: int = 15000, *, expected_charge: int, headers: dict[str, str] = PREMIUM
+):
+    """Un pagament de `amount` en dòlars carregat als euros (§21.3 amb `source: "main"`)."""
+    body = {
+        "toUserId": "usr-05",
+        "amount": amount,
+        "currency": "USD",
+        "source": "main",
+        "expectedCharge": expected_charge,
+    }
+    return client.post("/api/transfers", json=body, headers=headers)
+
+
 def _premium(remaining: int, over: int) -> dict[str, int]:
     return {"monthlyLimit": 500000, "remainingThisMonth": remaining, "overLimit": over}
 
@@ -85,12 +108,17 @@ def _main_balance(client: TestClient, headers: dict[str, str] = PREMIUM) -> int:
     return client.get("/api/home", headers=headers).json()["balance"]
 
 
-def _pm03(client: TestClient) -> None:
-    """El premium canvia 4.900 € a dòlars sense comissió (PM-02 i PM-03)."""
-    _create_usd(client)
+def _pm03_exchange(client: TestClient) -> None:
+    """El canvi de PM-03: 4.900 € a dòlars sense comissió, amb el subcompte ja creat."""
     response = _exchange(client, "EUR", "USD", 490000)
     assert response.status_code == 201
     assert response.json()["commission"] == 0
+
+
+def _pm03(client: TestClient) -> None:
+    """El premium canvia 4.900 € a dòlars sense comissió (PM-02 i PM-03)."""
+    _create_usd(client)
+    _pm03_exchange(client)
 
 
 def _pm05(client: TestClient) -> None:
@@ -286,6 +314,137 @@ def test_a_quote_and_then_a_change_of_month_apply_what_is_due_without_error(clie
     assert response.json()["commission"] == 0
 
 
+# --- Els pagaments des dels euros (§21.3, T42.1 · PM-09 i PM-10) -------------------------------
+
+
+@pytest.mark.memory_only
+def test_pm09_a_payment_from_the_euros_within_the_limit_pays_no_commission_and_consumes_the_limit(
+    client: TestClient, clock: Clock
+) -> None:
+    _create_usd(client)
+
+    quote = _transfer_quote(client).json()
+
+    assert quote == {
+        "currency": "USD",
+        "amount": 15000,
+        "rateBps": 9123,
+        "eurAmount": 13685,
+        "source": "main",
+        "subaccountBalance": 0,
+        "commission": 0,
+        "charge": 13685,
+        "premium": _premium(486315, 0),
+    }
+
+    response = _pay_from_euros(client, expected_charge=13685)
+
+    assert response.status_code == 201
+    assert response.json()["balance"] == 986315
+    assert response.json()["movement"]["commission"] == 0
+    assert response.json()["movement"]["fx"] == {"currency": "USD", "amount": 15000, "rateBps": 9123}
+
+    # El límit del mes ja compta el pagament: el segon resum encara no cobra
+    # (13685 ≤ 486315), però ja no en queden 486315 sinó 472630.
+    second = _transfer_quote(client).json()
+
+    assert second["commission"] == 0
+    assert second["premium"] == _premium(472630, 0)
+    # US-29 criteri 2: el pagament des dels euros ha escrit la fila d'ús (§21.7).
+    seed = client.app.state.seed
+    assert PremiumUsageRepository(seed).total_since(PREMIUM_USER_ID, month_start(T0)) == 13685
+
+
+def test_pm10_a_payment_from_the_subaccount_does_not_touch_the_premium_limit(
+    client: TestClient, clock: Clock
+) -> None:
+    _create_usd(client)
+    exchange = _exchange(client, "EUR", "USD", 10000)
+
+    assert exchange.status_code == 201
+    assert exchange.json()["commission"] == 0
+    # El canvi de 100 € ha gastat 100 € del límit: el resum d'un altre canvi de
+    # 100 € ja mostra el que queda després de tornar-lo a gastar.
+    assert _quote(client, "EUR", "USD", 10000).json()["premium"] == _premium(480000, 0)
+
+    payment = client.post(
+        "/api/transfers",
+        json={"toUserId": "usr-05", "amount": 2000, "currency": "USD", "source": "subaccount", "concept": "De prova"},
+        headers=PREMIUM,
+    )
+
+    assert payment.status_code == 201
+    # El subcompte tenia 10961 $ del canvi; ara, 8961 $.
+    assert payment.json()["from"] == {"id": "sub-01", "currency": "USD", "balance": 8961, "isMain": False, "rateBps": 9123}
+
+    # El pagament des del subcompte no ha tocat el límit (§21.7).
+    quote = _quote(client, "EUR", "USD", 10000).json()
+
+    assert (quote["commission"], quote["premium"]) == (0, _premium(480000, 0))
+
+
+@pytest.mark.memory_only
+def test_pm11_a_charge_that_changed_is_quote_changed_with_the_new_premium_quote(
+    client: TestClient, clock: Clock
+) -> None:
+    _create_usd(client)
+
+    # La quote que la pantalla confirma: feta ABANS de PM-03, amb `sub-01` buit
+    # i el límit intacte, el càrrec és 13685 i surt dels euros.
+    quote = _transfer_quote(client).json()
+
+    assert quote == {
+        "currency": "USD",
+        "amount": 15000,
+        "rateBps": 9123,
+        "eurAmount": 13685,
+        "source": "main",
+        "subaccountBalance": 0,
+        "commission": 0,
+        "charge": 13685,
+        "premium": _premium(486315, 0),
+    }
+
+    _pm03_exchange(client)
+    # Ara el límit ja compta el canvi de PM-03: el pagament confirmat el passa en
+    # 3685 i la comissió és l'1,5 % d'això, 55; el càrrec confirmat ja no val.
+    seed = client.app.state.seed
+    before = (seed.accounts[PREMIUM_USER_ID].balance, len(seed.movements), list(seed.premium_usage))
+
+    response = _pay_from_euros(client, expected_charge=13685)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "code": "QUOTE_CHANGED",
+        "message": "El tipus de canvi ha canviat. Revisa l'import.",
+        "details": {
+            "quote": {
+                "currency": "USD",
+                "amount": 15000,
+                "rateBps": 9123,
+                "eurAmount": 13685,
+                "source": "main",
+                "subaccountBalance": 537104,
+                "commission": 55,
+                "charge": 13740,
+                "premium": _premium(0, 3685),
+            }
+        },
+    }
+    # Asimetria intencionada (§21.3 pas 8 / PM-11, P149): el GET, que tria origen
+    # ell sol, encara diu subcompte amb càrrec 13685; l'error, en canvi, re-cotitza
+    # el pagament que el client ha CONFIRMAT des dels euros. El servidor mai no
+    # canvia d'origen per compte seu.
+    auto = _transfer_quote(client).json()
+    assert (auto["source"], auto["charge"]) == ("subaccount", 13685)
+
+    # Tot o res: l'error no ha mogut res (§21.3, pas 8).
+    after = (seed.accounts[PREMIUM_USER_ID].balance, len(seed.movements), list(seed.premium_usage))
+    assert after == before
+    assert after[0] == 510000
+    assert PremiumUsageRepository(seed).total_since(PREMIUM_USER_ID, month_start(T0)) == 490000
+
+
 # --- La comissió als moviments dels canvis (§21.4, P154) -------------------------------------
 
 
@@ -314,6 +473,35 @@ def test_pm13_the_destination_has_no_commission(client: TestClient, clock: Clock
         ("expense", 20136, 136),
         ("income", 537104, None),
     ]
+
+
+def test_pm13_the_exchange_movements_carry_fx(client: TestClient, clock: Clock) -> None:
+    # §21.4: el costat en euros d'un canvi des dels euros porta `fx` amb la divisa
+    # de l'altre compte i el que n'ha rebut.
+    _pm05(client)
+
+    items = client.get("/api/movements", headers=PREMIUM).json()["items"]
+
+    assert [(m["type"], m["amount"], m["fx"], m["commission"]) for m in items] == [
+        (TYPE_EXPENSE, 30300, {"currency": "USD", "amount": 32884, "rateBps": 9123}, 300),
+        (TYPE_EXPENSE, 490000, {"currency": "USD", "amount": 537104, "rateBps": 9123}, 0),
+    ]
+
+
+def test_pm13_the_euro_income_of_a_dollar_exchange_carries_fx(client: TestClient, clock: Clock) -> None:
+    # §21.4: el costat en euros que és el DESTÍ d'un canvi també porta `fx`, i la
+    # comissió hi és `null` perquè es paga en la divisa de l'origen.
+    _pm03(client)
+    assert _exchange(client, "USD", "EUR", 20000).status_code == 201
+
+    [income, _] = client.get("/api/movements", headers=PREMIUM).json()["items"]
+
+    assert (income["type"], income["amount"], income["fx"], income["commission"]) == (
+        "income",
+        18246,
+        {"currency": "USD", "amount": 20000, "rateBps": 9123},
+        None,
+    )
 
 
 def test_the_standard_exchange_movement_also_shows_its_commission(client: TestClient) -> None:
@@ -471,6 +659,30 @@ def test_the_fee_of_premium_quote_is_decided_in_one_two_case_branch() -> None:
 
     assert len(decisions) == 1
     assert not any(isinstance(node, ast.If) for branch in decisions[0].orelse for node in ast.walk(branch))
+
+
+@pytest.mark.parametrize(
+    ("is_premium", "amount", "used", "commission", "premium"),
+    [
+        # L'estàndard paga sempre la comissió normal i no té objecte premium (§21.7).
+        (False, 10000, 0, 150, None),
+        # El premium dins del límit: 0 i l'objecte mostra el que queda després.
+        (True, 30000, 0, 0, (0, 500000, 470000, 0)),
+        # Passa el límit en 20000: la comissió és l'1,5 % d'aquesta part.
+        (True, 30000, 490000, 300, (300, 500000, 0, 20000)),
+        # Sense límit: la comissió normal, però l'objecte premium el porta igual.
+        (True, 10000, 500000, 150, (150, 500000, 0, 10000)),
+    ],
+)
+def test_premium_commission_returns_the_fee_and_the_premium_object(
+    is_premium: bool, amount: int, used: int, commission: int, premium: tuple[int, int, int, int] | None
+) -> None:
+    result = premium_commission(is_premium, amount, "EUR", used)
+
+    if premium is None:
+        assert result == (commission, None)
+    else:
+        assert result == (commission, PremiumQuote(*premium))
 
 
 def test_euro_amount_is_the_amount_in_euros_or_converted() -> None:

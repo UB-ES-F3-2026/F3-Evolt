@@ -9,6 +9,7 @@ import {
   MAIN_SUBACCOUNT_ID,
   currencyByCode,
   eurosFromMinor,
+  eurosFromMinorRoundedUp,
   fromApiSubaccount,
   isCurrencyCode,
   type CurrencyCode,
@@ -30,6 +31,7 @@ import { mockBalance, mockError, recordAccountMovement } from './index'
 import { mockRecordSubaccountMovement, mockSubaccounts } from './currencies'
 import { madridDayKey, toContractDate } from './madridTime'
 import { mockCurrentUser, onMockUserChange } from './mockUser'
+import { mockIsPremium, mockPremiumQuote, recordMockPremiumUsage } from './premium'
 import { mockUser, mockUserIdByEmail } from './users'
 
 /** 1.000,00 € a day (docs/api.md §13.5); the screens read it from `mockTransferLimit`. */
@@ -40,7 +42,9 @@ const INVALID_BODY_MESSAGE = 'Les dades de la petició no són vàlides.'
 
 /**
  * What was sent today, each entry in euro cents: a euro send stores its amount and a
- * payment in a currency its `eurAmount`, without the commission (§21.5).
+ * payment in a currency its `eurAmount`, without the commission (§21.5). That figure is
+ * the one of its own origin (P162): the ceiling from the euros, §12.1's half-up from the
+ * sub-account.
  */
 let sent: { at: number; amount: number }[] = []
 onMockUserChange(() => {
@@ -53,16 +57,21 @@ export function mockTransferLimit(now: Date = new Date()): TransferLimit {
 }
 
 /**
- * GET /api/transfers/quote?currency=&amount= (docs/api.md §21.2): the server's figures
- * for a payment in a foreign currency. Like every mock it answers the wire shape and
+ * GET /api/transfers/quote?currency=&amount=[&source=] (docs/api.md §21.2): the server's
+ * figures for a payment in a foreign currency. Like every mock it answers the wire shape and
  * the service maps it.
  *
  * Validations in the contract's order, stopped at the first error: the currency, then
  * the sub-account of this user, then the amount. An amount that is not a whole number
- * of minor units is a body fault, never coerced.
+ * of minor units is a body fault, never coerced; so is a `source` outside §21.1.
+ *
+ * With `source` (§21.2, P163) the answer always reports that origin and its figures —
+ * the server never re-chooses (P149) and never answers `null` for a pinned quote. Without
+ * it, the auto-selection of US-28 runs: the sub-account if it can pay, then the euros,
+ * then `null` when nobody can.
  */
-export function mockTransferQuote(params: { currency?: unknown; amount?: unknown }): TransferQuoteJson {
-  const { currency, amount } = params
+export function mockTransferQuote(params: { currency?: unknown; amount?: unknown; source?: unknown }): TransferQuoteJson {
+  const { currency, amount, source } = params
 
   // 1. A code of §12.1 other than EUR: EUR is the euro send of §13.4, which has no quote.
   if (typeof currency !== 'string' || !isCurrencyCode(currency) || currency === 'EUR') {
@@ -79,30 +88,54 @@ export function mockTransferQuote(params: { currency?: unknown; amount?: unknown
     throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
   }
   if (amount <= 0) throw mockError('INVALID_AMOUNT', messageForCode('INVALID_AMOUNT'))
+  // The pinned origin is a query parameter of §21.1: anything else is a body fault too.
+  if (source !== undefined && source !== 'subaccount' && source !== 'main') {
+    throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
+  }
 
-  // 4. The figures of §21.1, always in integer cents: the conversion rounds halves up and
-  //    the commission is the one of §12.7 with the EUR as the source. Paying from the
-  //    sub-account has none.
+  // 4. The figures of §21.1, always in integer cents: the conversion rounds UP (P162,
+  //    like the backend's `to_euro_cents_rounded_up`) and the commission is the one of
+  //    §12.7 with the EUR as the source. Paying from the sub-account has none.
   const { rateBps } = currencyByCode(currency)
   const subaccountBalance = row.balance
-  const eurAmount = eurosFromMinor(amount, rateBps)
-  const mainCommission = commissionSrcMinor(eurAmount, 'EUR')
+  const eurAmount = eurosFromMinorRoundedUp(amount, rateBps)
+  // The premium client's commission is «calculat com si es pagués des dels euros» (§21.2),
+  // whatever origin the quote ends up choosing.
+  const premiumQuote = mockIsPremium() ? mockPremiumQuote(eurAmount) : null
+  const mainCommission = premiumQuote ? premiumQuote.commission : commissionSrcMinor(eurAmount, 'EUR')
   const mainCharge = eurAmount + mainCommission
-  const source: TransferSource | null =
-    amount <= subaccountBalance ? 'subaccount' : mainCharge <= mockBalance() ? 'main' : null
-  const commission = source === 'subaccount' ? 0 : mainCommission
+
+  let quoteSource: TransferSource | null
+  let commission: number
+  let charge: number
+  if (source === 'subaccount') {
+    // Pinned: the sub-account's figures (the exact amount, no commission), even when its
+    // balance falls short — the send, not the quote, refuses it then (§21.3-6, P163).
+    quoteSource = 'subaccount'
+    commission = 0
+    charge = eurAmount
+  } else if (source === 'main') {
+    // Pinned: the euros' figures, with the commission, whatever the sub-account holds.
+    quoteSource = 'main'
+    commission = mainCommission
+    charge = mainCharge
+  } else {
+    quoteSource = amount <= subaccountBalance ? 'subaccount' : mainCharge <= mockBalance() ? 'main' : null
+    commission = quoteSource === 'subaccount' ? 0 : mainCommission
+    charge = eurAmount + commission
+  }
 
   return {
     currency,
     amount,
     rateBps,
     eurAmount,
-    source,
+    source: quoteSource,
     subaccountBalance,
     commission,
-    charge: eurAmount + commission,
-    // The premium object is US-29's: the standard client never has one (§21.2).
-    premium: null,
+    charge,
+    // US-29's premium object of §21.2; the standard client never has one.
+    premium: premiumQuote?.premium ?? null,
   }
 }
 
@@ -199,21 +232,25 @@ export function mockSendTransfer(
 ): TransferJson {
   const { toUserId, amount, concept = null, currency, source, expectedCharge } = body
 
-  // 1. Body format: the §13.4 fields, plus `currency` as a string (§21.3-1).
+  // 1. Body format: the §13.4 fields, plus `currency` as a string (§21.3-1) that is
+  //    never blank (PD-11: a blank one used to slip through as a foreign currency).
   if (
     typeof toUserId !== 'string' ||
     typeof amount !== 'number' ||
     !Number.isInteger(amount) ||
     (concept !== null && (typeof concept !== 'string' || concept.trim().length > MAX_TRANSFER_CONCEPT_LENGTH)) ||
-    (currency !== undefined && typeof currency !== 'string')
+    (currency !== undefined && (typeof currency !== 'string' || currency.trim() === ''))
   ) {
     throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
   }
   // The euro send takes neither `source` nor `expectedCharge`; a payment in a currency
   // always takes its origin, and the charge the screen showed when that origin is the euros.
-  // A charge, whenever it comes, is whole cents (§21.3-1).
+  // A charge, whenever it comes, is at least one whole cent (§21.3-1, PD-11: an impossible
+  // charge is a format fault, not a QUOTE_CHANGED loop).
   const foreignCurrency = currency === undefined || currency === 'EUR' ? null : currency
-  const malformedCharge = expectedCharge !== undefined && !Number.isSafeInteger(expectedCharge)
+  const malformedCharge =
+    expectedCharge !== undefined &&
+    (typeof expectedCharge !== 'number' || !Number.isSafeInteger(expectedCharge) || expectedCharge < 1)
   if (foreignCurrency === null) {
     if (source !== undefined || expectedCharge !== undefined) {
       throw mockError('VALIDATION_ERROR', INVALID_BODY_MESSAGE)
@@ -246,8 +283,20 @@ export function mockSendTransfer(
   // The figures of §21.1 on the balances before the send. Only a payment in a currency
   // reaches here: the euro send already left through `commitEuroSend`.
   const origin = fromApiSubaccount(row)
-  const eurAmount = eurosFromMinor(amount, currencyByCode(origin.code).rateBps)
-  const commission = source === 'main' ? commissionSrcMinor(eurAmount, 'EUR') : 0
+  const rateBps = currencyByCode(origin.code).rateBps
+  // The euro figure of the quote (§21.2): the ceiling, whichever the origin (P162).
+  const quoteEurAmount = eurosFromMinorRoundedUp(amount, rateBps)
+  // The euro figure THIS payment books and limits (§21.1, P162): two rounding rules on
+  // purpose. From the euros the payer is charged the ceiling (10,00 $ → 913 cents); from
+  // the sub-account the payer hands over the exact foreign amount, so its euro figure
+  // keeps §12.1's half-up (10,00 $ → 912 cents). The backend rounds the same way per
+  // origin (`_send_from_main` / `_send_from_subaccount`): never "unify" them back.
+  const eurAmount = source === 'main' ? quoteEurAmount : eurosFromMinor(amount, rateBps)
+  // The premium commission, «com si es pagués des dels euros» (§21.2): the balance check
+  // and the QUOTE_CHANGED comparison below use the quote's figures, premium or not.
+  const premiumQuote = mockIsPremium() ? mockPremiumQuote(quoteEurAmount) : null
+  const commission =
+    source === 'main' ? (premiumQuote ? premiumQuote.commission : commissionSrcMinor(quoteEurAmount, 'EUR')) : 0
   const charge = eurAmount + commission
 
   const now = new Date()
@@ -266,17 +315,20 @@ export function mockSendTransfer(
     throw mockError('INSUFFICIENT_BALANCE', 'No tens prou saldo.')
   }
 
-  // 7. The daily limit counts the euro equivalent, without the commission (§21.5).
+  // 7. The daily limit counts the euro equivalent, without the commission (§21.5), with
+  //    the figure of this payment's own origin (P162): 912 cents from the sub-account,
+  //    913 cents from the euros.
   const { remainingToday } = mockTransferLimit(now)
   if (eurAmount > remainingToday) {
     throw mockError('TRANSFER_LIMIT_EXCEEDED', "Has superat el límit diari d'enviament.", { remainingToday })
   }
 
   // 8. The charge the screen confirmed must still be the one calculated now (§21.3-8).
-  //    Only the euros origin sends it: the sub-account pays the exact amount.
+  //    Only the euros origin sends it: the sub-account pays the exact amount. The fresh
+  //    quote is re-quoted for the confirmed origin, never auto-chosen again (§21.3-8, P149).
   if (source === 'main' && charge !== expectedCharge) {
     throw mockError('QUOTE_CHANGED', messageForCode('QUOTE_CHANGED'), {
-      quote: mockTransferQuote({ currency: foreignCurrency, amount }),
+      quote: mockTransferQuote({ currency: foreignCurrency, amount, source }),
     })
   }
 
@@ -292,7 +344,8 @@ export function mockSendTransfer(
       type: 'expense',
       counterparty: recipient.name,
     })
-    // The daily limit is booked after the write, so a write that throws spends nothing (§21.5).
+    // The daily limit is booked after the write, so a write that throws spends nothing
+    // (§21.5), and with this origin's figure (§12.1's half-up, P162).
     sent.push({ at: now.getTime(), amount: eurAmount })
     return {
       balance: mockBalance(),
@@ -302,11 +355,19 @@ export function mockSendTransfer(
     }
   }
 
-  // TODO(US-42): T42.2 adds fx/commission to this movement (§21.4/P154).
   // Paid from the euros (`source: main`): the whole charge, commission included. The §13.4
-  // euro send never gets here — it wrote through `commitEuroSend` above, without commission.
-  const { balance, movement } = recordAccountMovement(cleaned, 'expense', 'transfer', charge, now)
+  // euro send never gets here — it wrote through `commitEuroSend` above, without commission
+  // and without the §21.4 fields.
+  // The movement carries the §21.4 fields (P154): the grey «150,00 $ · 1 € = 1,10 $» line
+  // and the commission that Inici, Moviments and the detail read (PE-02, PE-09).
+  const { balance, movement } = recordAccountMovement(cleaned, 'expense', 'transfer', charge, now, undefined, {
+    fx: { currency: origin.code, amount, rateBps: currencyByCode(origin.code).rateBps },
+    commission,
+  })
   sent.push({ at: now.getTime(), amount: eurAmount })
+  // Only the euro-origin payment counts for the premium monthly limit (§21.7): the
+  // sub-account one never books usage (PM-10).
+  recordMockPremiumUsage(eurAmount)
   return {
     balance,
     movement,

@@ -16,6 +16,7 @@ import {
   type TransferQuote,
   type TransferQuoteJson,
   type TransferRequest,
+  type TransferSource,
 } from '@/models/transfer'
 
 /** What can still be sent today (docs/api.md §13.5). */
@@ -26,11 +27,19 @@ export async function getTransferLimit(): Promise<TransferLimit> {
 /**
  * The server's figures of a payment in a foreign currency (docs/api.md §21.2): the euros
  * it is worth, the commission, the charge and which account can pay it. It changes nothing.
+ * An optional `source` (§21.2, P163) quotes for that origin instead of letting the server
+ * choose: «Confirmar» asks for the origin the draft carries.
  */
-export async function getTransferQuote(currency: CurrencyCode, amount: number): Promise<TransferQuote> {
-  const query = new URLSearchParams({ currency, amount: String(amount) }).toString()
+export async function getTransferQuote(
+  currency: CurrencyCode,
+  amount: number,
+  source?: TransferSource,
+): Promise<TransferQuote> {
+  const params = new URLSearchParams({ currency, amount: String(amount) })
+  if (source !== undefined) params.set('source', source)
+  const query = params.toString()
   const json = useMocks()
-    ? mockTransferQuote({ currency, amount })
+    ? mockTransferQuote({ currency, amount, source })
     : await apiGet<TransferQuoteJson>(`/api/transfers/quote?${query}`)
   return fromApiTransferQuote(json)
 }

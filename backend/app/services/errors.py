@@ -55,6 +55,10 @@ SELF_TRANSFER = "SELF_TRANSFER"
 TRANSFER_LIMIT_EXCEEDED = "TRANSFER_LIMIT_EXCEEDED"
 # Pagaments en divisa (docs/api.md §5 i §21.9).
 INSUFFICIENT_SUBACCOUNT_BALANCE = "INSUFFICIENT_SUBACCOUNT_BALANCE"
+# Aixequat per POST /api/transfers amb source: "main" quan el charge recalculat
+# ja no coincideix amb l'expectedCharge (US-42, §21.3 pas 8). El
+# details.quote porta la cotització fresca de §21.2.
+QUOTE_CHANGED = "QUOTE_CHANGED"
 # Sol·licituds (docs/api.md §5 i §14.7).
 SELF_REQUEST = "SELF_REQUEST"
 INVALID_CONCEPT = "INVALID_CONCEPT"
@@ -120,6 +124,7 @@ ERROR_STATUS: dict[str, int] = {
     SELF_TRANSFER: 422,
     TRANSFER_LIMIT_EXCEEDED: 422,
     INSUFFICIENT_SUBACCOUNT_BALANCE: 422,
+    QUOTE_CHANGED: 409,
     SELF_REQUEST: 422,
     INVALID_CONCEPT: 422,
     REQUEST_NOT_FOUND: 404,
@@ -193,6 +198,7 @@ ERROR_MESSAGES: dict[str, str] = {
     # Text de la US-28 (criteri 4). El servei hi posa sempre la divisa del pagament
     # («No tens prou saldo en USD.»); aquest és només el valor per defecte.
     INSUFFICIENT_SUBACCOUNT_BALANCE: "No tens prou saldo en aquesta divisa.",
+    QUOTE_CHANGED: "El tipus de canvi ha canviat. Revisa l'import.",
     SELF_REQUEST: "No et pots demanar diners a tu mateix.",
     INVALID_CONCEPT: "El concepte ha de tenir entre 1 i 140 caràcters.",
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",

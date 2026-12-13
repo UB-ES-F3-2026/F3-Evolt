@@ -45,9 +45,11 @@ from app.models import (  # noqa: E402
     AUTO_ACTIVE,
     FREQUENCY_MONTHLY,
     KIND_TOPUP,
+    KIND_TRANSFER_OUT,
     TYPE_EXPENSE,
     TYPE_INCOME,
     AutoContribution,
+    Fx,
     Movement,
     MovementFilters,
     OutboxMessage,
@@ -82,6 +84,7 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreVerificationCodeRepository,
     FirestoreXpRepository,
 )
+from app.repositories.firestore.movement import movement_from_dict, movement_to_dict  # noqa: E402
 from app.repositories.firestore.pot import POT_MEMBERS, POT_MOVEMENTS, POTS  # noqa: E402
 from app.services import auto_contribution_service  # noqa: E402
 from app.services.analysis_service import analyse_month  # noqa: E402
@@ -468,6 +471,34 @@ def test_manual_category_is_saved_and_read_back_like_memory(db, seed) -> None:
     assert movements.list_by_account(DEMO_USER_ID, 0, 50, leisure) == memory.list_by_account(DEMO_USER_ID, 0, 50, leisure)
 
 
+def test_fx_and_eur_amount_are_saved_and_read_back(db) -> None:
+    # T42.1 (§21.4 i §21.5): el costat en divisa i l'import en euros d'un pagament carregat
+    # als euros van al document del moviment, perquè el límit diari no es compti malament.
+    movements = FirestoreMovementRepository(db)
+    fx = Fx(currency="USD", amount=1096, rate_bps=9123)
+    saved = movements.add(
+        account_id=DEMO_USER_ID,
+        amount=1000,
+        concept="Pagament en dòlars",
+        date=NOW,
+        type=TYPE_EXPENSE,
+        icon="shopping",
+        kind=KIND_TRANSFER_OUT,
+        commission=50,
+        fx=fx,
+        eur_amount=950,
+    )
+
+    read_back = movements.get_by_account(DEMO_USER_ID, saved.id)
+    assert (read_back.commission, read_back.fx, read_back.eur_amount) == (50, fx, 950)
+    assert db.collection("movements").document(saved.id).get().to_dict()["fx"] == {
+        "currency": "USD",
+        "amount": 1096,
+        "rate_bps": 9123,
+    }
+    assert movement_from_dict(saved.id, movement_to_dict(saved)) == read_back
+
+
 def test_a_movement_saved_before_the_categories_has_no_manual_category(db) -> None:
     # Els documents d'abans de la T33.2 no porten `manual_category`: la categoria és l'automàtica.
     db.collection("movements").document("mov-10").update({"manual_category": firestore.DELETE_FIELD})
@@ -817,6 +848,16 @@ def test_documents_from_before_the_premium_are_read_with_the_defaults(db) -> Non
 
     assert FirestoreUserRepository(db).get(DEMO_USER_ID).is_premium is False
     assert FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-29").commission is None
+
+
+def test_documents_from_before_the_fx_are_read_with_the_defaults(db) -> None:
+    # §21.4: un moviment d'abans de la T42.1 no té `fx` ni `eur_amount`: cap canvi, cap pagament carregat als euros.
+    db.collection("movements").document("mov-29").update(
+        {"fx": firestore.DELETE_FIELD, "eur_amount": firestore.DELETE_FIELD}
+    )
+
+    movement = FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-29")
+    assert (movement.fx, movement.eur_amount) == (None, None)
 
 
 def test_a_premium_exchange_counts_in_the_same_transaction(app_client) -> None:

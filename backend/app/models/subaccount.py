@@ -104,6 +104,20 @@ class SubaccountMovement:
             raise ValueError("date ha de tenir precisió de segons (P7)")
         check_commission(self.commission, self.amount)
 
+    @property
+    def limit_amount(self) -> int:
+        """El que compta per al límit diari d'enviament (§21.5, P155).
+
+        L'`eur_amount` de l'entrada, que només duu un pagament enviat (T28.2).
+        A diferència de `Movement.limit_amount` no hi ha cap `amount` de reserva:
+        el de l'entrada és en la unitat menor de la divisa, no en cèntims d'euro.
+        Una entrada de pagament sense `eur_amount` és dada trencada: comptar-ne 0
+        en silenci deixaria el pagament fora del límit, així que es queixa.
+        """
+        if self.eur_amount is None:
+            raise ValueError("un pagament enviat ha de portar eur_amount (§21.5)")
+        return self.eur_amount
+
     def sort_key(self) -> tuple[datetime, int]:
         """Clau d'ordenació. Fes servir reverse=True: més recent primer."""
         return (self.date, self.seq)

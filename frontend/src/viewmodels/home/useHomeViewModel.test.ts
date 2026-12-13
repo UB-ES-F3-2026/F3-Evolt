@@ -20,6 +20,7 @@ const home = makeHome({
       icon: 'food',
       category: 'food',
       commission: null,
+      fx: null,
     },
   ],
 })

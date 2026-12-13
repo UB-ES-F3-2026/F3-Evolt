@@ -172,7 +172,7 @@ onMounted(load)
 }
 
 .amount.income {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .amount.expense {

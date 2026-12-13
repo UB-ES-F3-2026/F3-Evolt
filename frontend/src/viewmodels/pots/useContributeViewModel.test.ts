@@ -46,6 +46,7 @@ const done: Contribution = {
     icon: 'savings',
     category: null,
     commission: null,
+    fx: null,
   },
   xp: { changes: [contributionXp], total: 130, level: 2, levelUp: false },
 }
