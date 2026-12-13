@@ -1,8 +1,8 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { messageForCode, toUserMessage } from '@/models/errorMessages'
+import { amountErrorMessage, messageForCode, toUserMessage } from '@/models/errorMessages'
 import { eurosToCents, formatCents } from '@/models/money'
-import { potAmountError, type Pot, type Withdrawal } from '@/models/pot'
+import type { Pot, Withdrawal } from '@/models/pot'
 import type { XpChanges } from '@/models/xp'
 import { getPots, withdraw } from '@/services/pots/potsService'
 import { sessionGeneration } from '@/services/session'
@@ -54,12 +54,16 @@ export function useWithdrawViewModel(potId: string, dependencies: WithdrawDepend
   // Taking exactly all of the limit is allowed (US-19). Shown under the field, which turns red;
   // a server answer goes under the button instead (REP-03, REP-08).
   const amountError = computed(() =>
-    potAmountError(
+    amountErrorMessage(
       amount.value,
-      pot.value === null ? null : limit.value,
-      isShared.value ? 'WITHDRAWAL_OVER_CONTRIBUTION' : 'INSUFFICIENT_POT_BALANCE',
-      // The screen text carries the amount, which is the limit itself (§23.6).
-      isShared.value ? { contributed: limit.value } : undefined,
+      pot.value === null
+        ? null
+        : {
+            limit: limit.value,
+            overLimit: isShared.value ? 'WITHDRAWAL_OVER_CONTRIBUTION' : 'INSUFFICIENT_POT_BALANCE',
+            // The screen text carries the amount, which is the limit itself (§23.6).
+            details: isShared.value ? { contributed: limit.value } : undefined,
+          },
     ),
   )
 

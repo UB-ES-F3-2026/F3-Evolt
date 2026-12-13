@@ -13,7 +13,10 @@ Ordre de les validacions (s'aturen al primer error, P70 i §21.3):
 
 Tot o res: es valida tot abans d'escriure, i les escriptures (dos saldos, dos
 moviments o entrades d'historial i dos avisos) es fan totes o cap, com l'aportació
-(`pot_service.contribute`).
+(`pot_service.contribute`). Si un enviament en euros fa passar una categoria del 80 % o
+del 100 % del pressupost, l'avís de pressupost (T35.1, §18.8) va a la mateixa operació.
+Els pagaments des d'un subcompte no en tenen: només les despeses del compte principal
+tenen categoria (§18.11).
 """
 
 import threading
@@ -32,6 +35,7 @@ from app.models import (
     Movement,
     Subaccount,
     User,
+    automatic_category,
     commission,
     now_madrid,
     rate_bps,
@@ -39,11 +43,13 @@ from app.models import (
 from app.models.currency import to_euro_cents
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
     SubaccountRepository,
     UserRepository,
 )
+from app.services.budget_service import deliver_notice, notice_for_expense
 from app.services.errors import (
     INSUFFICIENT_BALANCE,
     INSUFFICIENT_SUBACCOUNT_BALANCE,
@@ -179,6 +185,7 @@ def send_money(
     movements: MovementRepository,
     outbox: OutboxRepository,
     subaccounts: SubaccountRepository,
+    budgets: BudgetRepository,
     now: datetime | None = None,
     currency: str = MAIN_CURRENCY,
     source: str | None = None,
@@ -191,6 +198,7 @@ def send_money(
     tests. Enviar o rebre no toca l'XP.
     """
     clean_concept = concept.strip() if concept else ""
+    sent_concept = clean_concept or TRANSFER_SENT_CONCEPT
     with _TRANSFER_LOCK:
         recipient = find_active_user(to_user_id, users)
         if recipient is None:
@@ -224,6 +232,18 @@ def send_money(
         recipient_name = display_name(recipient)
         sender_balance = sender_account.balance
         recipient_balance = recipient_account.balance
+        # L'enviament és una despesa nova, sense categoria triada a mà: la seva categoria
+        # és l'automàtica (§18.2). Es llegeix abans d'escriure res (§18.8).
+        budget_notice = notice_for_expense(
+            sender_id,
+            sender_account.id,
+            automatic_category(sent_concept, TRANSFER_ICON),
+            amount,
+            date,
+            date,
+            movements,
+            budgets,
+        )
 
         # Cada escriptura feta deixa aquí com es desfà. Si una falla, es desfan les
         # anteriors, de l'última a la primera, abans de deixar sortir l'error. Els avisos
@@ -234,7 +254,7 @@ def send_money(
             sent = movements.add(
                 account_id=sender_account.id,
                 amount=amount,
-                concept=clean_concept or TRANSFER_SENT_CONCEPT,
+                concept=sent_concept,
                 date=date,
                 type=TYPE_EXPENSE,
                 icon=TRANSFER_ICON,
@@ -260,7 +280,12 @@ def send_money(
             notice = send_transfer_sent(sender, recipient_name, amount, date, outbox)
             if notice is not None:  # None: qui envia té «Pagaments» desactivat (T38.1)
                 undo.append(lambda: outbox.remove(notice))
-            send_transfer_received(recipient, sender_name, amount, clean_concept or None, date, outbox)
+            received_notice = send_transfer_received(
+                recipient, sender_name, amount, clean_concept or None, date, outbox
+            )
+            undo.append(lambda: outbox.remove(received_notice))
+            if budget_notice is not None:
+                deliver_notice(budget_notice, sender, date, budgets, outbox)
         except Exception:
             for undo_write in reversed(undo):
                 undo_write()

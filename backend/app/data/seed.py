@@ -4,6 +4,8 @@
 - Usuari 2: compte sense moviments ni guardioles, saldo 0.
 - Usuaris 3 a 8: un per a cada membre de l'equip, amb el seu àlies com a `@usuari`
   (T13.2, docs/api.md §13.9). Compte a 0, sense moviments ni guardioles.
+- Usuari 9: el client premium de la demo de la US-29 (docs/api.md §21.7, P159), amb
+  10.000,00 € i sense moviments.
 - Tots estan actius i tenen credencials fictícies per iniciar sessió (T01.2,
   docs/api.md §8.13).
 
@@ -28,6 +30,7 @@ from app.models import (
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
     MOVEMENT_STATUS_PENDING,
+    PLAN_PREMIUM,
     POT_INITIAL_CONCEPT,
     REQUEST_PAID,
     REQUEST_PENDING,
@@ -51,6 +54,7 @@ from app.models import (
     Pot,
     PotMember,
     PotMovement,
+    PremiumUsage,
     Session,
     SplitExpense,
     Subaccount,
@@ -63,6 +67,8 @@ from app.models import (
 
 DEMO_USER_ID = 1
 EMPTY_USER_ID = 2
+# Client premium de la US-29 (docs/api.md §21.7, P159).
+PREMIUM_USER_ID = 9
 
 # Credencials fictícies del seed (docs/api.md §8.13, P13). No són secretes: surten
 # al contracte i serveixen per a la demo i les proves. El domini `.test` està
@@ -75,6 +81,13 @@ DEMO_USERNAME = "demo"
 DEMO_PHONE = "+34611223307"
 EMPTY_USERNAME = "buit"
 EMPTY_PHONE = "+34611223308"
+
+# Usuari 9, el client premium (docs/api.md §21.7, P159): 10.000,00 € al compte principal.
+PREMIUM_NAME = "Client premium"
+PREMIUM_IDENTIFIER = "premium@evolt.test"
+PREMIUM_USERNAME = "premium"
+PREMIUM_PHONE = "+34611223309"
+PREMIUM_BALANCE = 1000000
 
 # Usuaris 3 a 8: (nom, email, @usuari, telèfon). Àlies d'equip (decisió de PO) i
 # telèfons fictius que segueixen el mockup de US-13 («611 22 33 02» és Huabin).
@@ -234,6 +247,13 @@ class SeedData:
     # Canvi d'email o telèfon pendent de cada usuari, per user_id (T36.2, §22.10). El seed
     # no en té cap: reiniciar les dades els esborra.
     identifier_change_codes: dict[int, IdentifierChangeCode] = field(default_factory=dict)
+    # Pressupostos (T35.1, docs/api.md §18.12): per (user_id, categoria), l'import de cada
+    # mes en què s'ha posat, canviat o tret (`None`). El seed no en té cap (P120).
+    budgets: dict[tuple[int, str], dict[str, int | None]] = field(default_factory=dict)
+    # Avisos de pressupost ja enviats, per (user_id, mes, categoria) (§18.8).
+    budget_notices: dict[tuple[int, str, str], frozenset[str]] = field(default_factory=dict)
+    # Mesos acabats que ja s'han mirat per a l'XP del mes complert, per (user_id, mes) (§18.9).
+    budget_xp_months: set[tuple[int, str]] = field(default_factory=set)
     # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
     # té cap.
     auto_contributions: list[AutoContribution] = field(default_factory=list)
@@ -245,6 +265,10 @@ class SeedData:
     # continuen la numeració del seed: xp-09, xp-10…
     xp_entries: list[XpEntry] = field(default_factory=list)
     next_xp_number: int = field(default=1)
+    # Import en euros de cada canvi i pagament des dels euros, per al límit mensual del
+    # client premium (T29.1, §21.7). Buit al seed: l'usuari 9 no ha gastat res del límit.
+    premium_usage: list[PremiumUsage] = field(default_factory=list)
+    next_premium_usage_number: int = field(default=1)
 
 
 def _days_ago_at(now: datetime, days_ago: int, hhmm: str) -> datetime:
@@ -308,6 +332,11 @@ def subaccount_movement_id(number: int) -> str:
     return f"smov-{number:02d}"
 
 
+def premium_usage_id(number: int) -> str:
+    """Id intern de l'import que compta per al límit premium (§21.7). No surt a l'API."""
+    return f"pusg-{number:02d}"
+
+
 def build_seed(now: datetime | None = None) -> SeedData:
     """Crea les dades inicials. `now` permet fixar la data als tests."""
     now = now or now_madrid()
@@ -349,6 +378,18 @@ def build_seed(now: datetime | None = None) -> SeedData:
             phone=phone,
         )
 
+    users[PREMIUM_USER_ID] = User(
+        id=PREMIUM_USER_ID,
+        name=PREMIUM_NAME,
+        identifier=PREMIUM_IDENTIFIER,
+        identifier_type=IDENTIFIER_EMAIL,
+        password_hash=SEED_PASSWORD_HASH,
+        status=STATUS_ACTIVE,
+        username=PREMIUM_USERNAME,
+        phone=PREMIUM_PHONE,
+        plan=PLAN_PREMIUM,
+    )
+
     movements: list[Movement] = []
     for number, (days_ago, hhmm, concept, mov_type, icon, amount) in enumerate(
         _USER1_MOVEMENTS, start=1
@@ -377,9 +418,11 @@ def build_seed(now: datetime | None = None) -> SeedData:
     # El saldo es calcula a partir dels moviments, així sempre és coherent.
     demo_balance = sum(m.signed_amount for m in movements)
 
-    # Tots els usuaris tenen el seu compte principal; només el de l'usuari 1 té saldo.
+    # Tots els usuaris tenen el seu compte principal; només els de l'usuari 1 i del
+    # premium (usuari 9) tenen saldo.
+    initial_balances = {DEMO_USER_ID: demo_balance, PREMIUM_USER_ID: PREMIUM_BALANCE}
     accounts = {
-        user_id: Account(id=user_id, user_id=user_id, balance=demo_balance if user_id == DEMO_USER_ID else 0)
+        user_id: Account(id=user_id, user_id=user_id, balance=initial_balances.get(user_id, 0))
         for user_id in users
     }
 

@@ -22,6 +22,7 @@ from app.models import (
     IDENTIFIER_PHONE,
     IDENTIFIER_TYPES,
     NOTIFICATION_PREFERENCES,
+    PLAN_STANDARD,
     STATUS_ACTIVE,
     USER_STATUSES,
     User,
@@ -172,6 +173,7 @@ def user_to_dict(user: User) -> dict:
         "locked_until": user.locked_until,
         "username": user.username,
         "phone": user.phone,
+        "plan": user.plan,
         "failed_password_changes": user.failed_password_changes,
         "notification_preferences": dict(user.notification_preferences),
     }
@@ -193,6 +195,8 @@ def user_from_dict(data: dict) -> User:
         # Els usuaris desats abans de la T13.2 no tenen aquests camps.
         username=data.get("username", ""),
         phone=data.get("phone"),
+        # Els usuaris desats abans de la T29.1 no tenen pla: són estàndard (§21.7).
+        plan=data.get("plan", PLAN_STANDARD),
         # Els usuaris desats abans de la T37.1 no el tenen.
         failed_password_changes=data.get("failed_password_changes", 0),
         # Els usuaris desats abans de la T38.1 no en tenen: els tenen tots activats.

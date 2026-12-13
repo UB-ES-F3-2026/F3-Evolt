@@ -42,6 +42,8 @@ const ICON_COMPONENTS: Record<MovementIcon, LucideIcon> = {
 
 // fromApiMovement already maps unknown icons to `other`; the row still guards itself.
 const iconComponent = computed(() => ICON_COMPONENTS[props.movement.icon] ?? ICON_COMPONENTS.other)
+// An exchange's commission (US-29, criterion 6): no line when there is none or it is 0.
+const hasCommission = computed(() => (props.movement.commission ?? 0) > 0)
 const isIncome = computed(() => props.movement.type === 'income')
 </script>
 
@@ -54,6 +56,9 @@ const isIncome = computed(() => props.movement.type === 'income')
       <div class="details">
         <p class="concept">{{ movement.concept }}</p>
         <time class="date" :datetime="movement.date">{{ formatDateTime(movement.date) }}</time>
+        <p v-if="hasCommission" class="commission">
+          Comissió: <MoneyAmount :cents="movement.commission ?? 0" :hidden="hidden" />
+        </p>
       </div>
       <MoneyAmount
         class="amount"
@@ -103,6 +108,12 @@ const isIncome = computed(() => props.movement.type === 'income')
 }
 
 .date {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+
+.commission {
+  margin: 0;
   font-size: 0.8125rem;
   color: var(--color-muted);
 }

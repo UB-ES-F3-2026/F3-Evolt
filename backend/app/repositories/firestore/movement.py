@@ -77,6 +77,7 @@ class FirestoreMovementRepository:
         kind: str,
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
+        commission: int | None = None,
     ) -> Movement:
         """Crea el moviment amb el següent número i `seq`.
 
@@ -95,6 +96,7 @@ class FirestoreMovementRepository:
             counterparty=counterparty,
             status=status,
             reference=movement_reference(0),
+            commission=commission,
         )
         number = _tx.allocate(self._client, NUMBER_COUNTER)
         seq = _tx.allocate(self._client, SEQ_COUNTER)
@@ -102,7 +104,7 @@ class FirestoreMovementRepository:
         _tx.create(self._movements.document(draft.id), movement_to_dict(draft))
         return draft
 
-    def set_manual_category(self, movement: Movement, category: str) -> None:
+    def set_manual_category(self, movement: Movement, category: str | None) -> None:
         """Desa la categoria triada a mà al document del moviment (T33.2, §18.12)."""
         _tx.update(self._movements.document(movement.id), {"manual_category": category})
         movement.manual_category = category
@@ -156,6 +158,7 @@ def movement_to_dict(movement: Movement) -> dict:
         "counterparty": movement.counterparty,
         "status": movement.status,
         "reference": movement.reference,
+        "commission": movement.commission,
         "manual_category": movement.manual_category,
     }
 
@@ -174,6 +177,8 @@ def movement_from_dict(movement_id_: str, data: dict) -> Movement:
         counterparty=data.get("counterparty"),
         status=data["status"],
         reference=data["reference"],
+        # Els moviments desats abans de la T29.1 no en tenen: `None` (§21.4).
+        commission=data.get("commission"),
         # Els documents d'abans de la T33.2 no porten el camp.
         manual_category=data.get("manual_category"),
     )

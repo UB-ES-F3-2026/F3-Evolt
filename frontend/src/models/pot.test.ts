@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
 import {
   DEFAULT_POT_COLOR,
   autoContributionSubtitle,
@@ -10,7 +9,6 @@ import {
   fromApiPotInvitations,
   fromApiPots,
   fromApiPotsPage,
-  potAmountError,
   type AutoContribution,
   type AutoContributionJson,
   type PotJson,
@@ -256,40 +254,6 @@ describe('fromApiLeave (docs/api.md §23.7)', () => {
     const xp = { changes: [], total: 0, level: 1, levelUp: false }
 
     expect(fromApiLeave({ balance: 379521, movement: null, xp })).toEqual({ balance: 379521, movement: null, xp })
-  })
-})
-
-describe('potAmountError', () => {
-  it.each([
-    ['', null],
-    ['  ', null],
-    ['30', null],
-    ['150,00', null],
-    ['0', messageForCode('INVALID_AMOUNT')],
-    ['-5', messageForCode('INVALID_AMOUNT')],
-    ['abc', AMOUNT_FORMAT_MESSAGE],
-    ['150,01', messageForCode('INSUFFICIENT_POT_BALANCE')],
-  ])('reads %j with a limit of 150,00 € as %j', (typed, expected) => {
-    expect(potAmountError(typed, 15000, 'INSUFFICIENT_POT_BALANCE')).toBe(expected)
-  })
-
-  it('does not check the limit while it is unknown', () => {
-    expect(potAmountError('999999', null, 'INSUFFICIENT_BALANCE')).toBeNull()
-  })
-
-  it('adds how much can be withdrawn when the answer brings the amount (US-32, criterion 6)', () => {
-    expect(
-      potAmountError('250,00', 20000, 'WITHDRAWAL_OVER_CONTRIBUTION', { contributed: 20000 }),
-    ).toBe('Només pots retirar el que has aportat (200,00\u00a0€).')
-  })
-
-  it('keeps the short text when the amount is unknown, and the 3-argument calls unchanged', () => {
-    expect(potAmountError('250,00', 20000, 'WITHDRAWAL_OVER_CONTRIBUTION')).toBe(
-      messageForCode('WITHDRAWAL_OVER_CONTRIBUTION'),
-    )
-    expect(potAmountError('150,01', 15000, 'INSUFFICIENT_POT_BALANCE')).toBe(
-      messageForCode('INSUFFICIENT_POT_BALANCE'),
-    )
   })
 })
 

@@ -247,7 +247,8 @@ def test_gc11_invalid_invitees_create_nothing(client: TestClient) -> None:
         "/api/auth/register", json={"identifier": "nou@evolt.test", "password": "Platja2026", "acceptedTerms": True}
     )
     assert (registered.status_code, registered.json()["status"]) == (201, "pending")
-    cases = [[], None, ["usr-05", "usr-05"], ["usr-01"], ["usr-99"], ["usr-09"]]
+    # El compte pendent és usr-10, el primer després dels 9 del seed.
+    cases = [[], None, ["usr-05", "usr-05"], ["usr-01"], ["usr-99"], ["usr-10"]]
 
     responses = [_create(client, {**LISBON, "inviteeIds": invitees}) for invitees in cases]
 
@@ -492,6 +493,7 @@ def test_gc21_leaving_gives_back_my_contribution(client: TestClient) -> None:
                 "counterparty": None,
                 "status": "completed",
                 "reference": "EVT-000036",
+                "commission": None,
                 "category": None,
             },
         },

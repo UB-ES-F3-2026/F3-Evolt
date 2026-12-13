@@ -165,6 +165,7 @@ describe('mockPostExchange (§12.7 response, US-27)', () => {
       amount: 10000,
       commission: 150,
       received: 10961,
+      premium: null,
     })
     // The next read of the list reports the same two balances.
     expect(appSubaccounts()).toEqual([result.from, result.to])
@@ -219,6 +220,7 @@ describe('mockPostExchange (§12.7 response, US-27)', () => {
       amount: 10000,
       commission: 150,
       received: 9123,
+      premium: null,
     })
     expect(mockHome().lastMovements[0]).toMatchObject({
       concept: 'Canvi USD → EUR',

@@ -38,6 +38,7 @@ const done: Withdrawal = {
     type: 'income',
     icon: 'savings',
     category: null,
+    commission: null,
   },
   xp: { changes: [withdrawalXp], total: 120, level: 2, levelUp: false },
 }

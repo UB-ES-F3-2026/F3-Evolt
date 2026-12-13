@@ -6,10 +6,7 @@
  * - `color` is a closed list; an unknown value falls back to the default one.
  */
 
-import type { ApiError, ApiErrorCode } from './apiError'
 import { formatDay } from './date'
-import { AMOUNT_FORMAT_MESSAGE, messageForCode } from './errorMessages'
-import { eurosToCents } from './money'
 import { fromApiMovement, type Movement, type MovementJson, type MovementType } from './movement'
 import { fromApiUser, type UserSummary, type UserSummaryJson } from './user'
 import { fromApiXpChanges, type XpChanges, type XpChangesJson } from './xp'
@@ -399,36 +396,10 @@ export function fromApiLeave(json: PotLeaveJson): PotLeave {
   }
 }
 
-/**
- * Why an amount typed in euros cannot move between the account and a pot, or null if it can.
- * The backend owns these rules (docs/api.md §9.4 and §11.2); the screens repeat them only to
- * answer before sending. `limit` is the most that can move (the main balance to contribute,
- * the pot balance or `myContribution` to withdraw), null while it is unknown; going over it
- * reads as `overLimit`, and `overLimitDetails` lets that text carry the amount from the
- * answer (`WITHDRAWAL_OVER_CONTRIBUTION`, §23.6). An empty field is not an error yet: the
- * button just stays disabled.
- */
-export function potAmountError(
-  typed: string,
-  limit: number | null,
-  overLimit: ApiErrorCode,
-  overLimitDetails?: ApiError['details'],
-): string | null {
-  const text = typed.trim()
-  if (text === '') return null
-  // eurosToCents only reads digits, so a minus sign would read as a format error: US-18 asks for this text.
-  if (text.startsWith('-')) return messageForCode('INVALID_AMOUNT')
-  const cents = eurosToCents(text)
-  if (cents === null) return AMOUNT_FORMAT_MESSAGE
-  if (cents <= 0) return messageForCode('INVALID_AMOUNT')
-  if (limit !== null && cents > limit) return messageForCode(overLimit, overLimitDetails)
-  return null
-}
-
 /** A history entry drawn with the same row as the account movements, with the pot icon. */
 export function potMovementAsMovement(entry: PotMovement): Movement {
   // Pot contributions have no category (US-33): only expenses of the main account do.
-  return { ...entry, icon: 'savings', category: null }
+  return { ...entry, icon: 'savings', category: null, commission: null }
 }
 
 /** The ISO weekday (docs/api.md §19.1): Monday = 1, Sunday = 7. */

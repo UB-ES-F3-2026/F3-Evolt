@@ -33,6 +33,8 @@ export interface Movement {
   type: MovementType
   icon: MovementIcon
   category: MovementCategory | null
+  /** Commission charged by an exchange, in cents of euro (§21.4); null when the movement has none. */
+  commission: number | null
 }
 
 /** What the «Detall del moviment» screen adds to a row of the list (US-11, docs/api.md §10.1). */
@@ -53,6 +55,8 @@ export interface MovementJson {
   type: string
   icon: string
   category: string | null
+  /** Absent on older answers: reads as null. */
+  commission?: number | null
   counterparty: string | null
   status: string
   reference: string
@@ -136,6 +140,7 @@ export function fromApiMovement(json: MovementJson): Movement {
     type: isOneOf(TYPES, json.type) ? json.type : 'expense',
     icon: isOneOf(ICONS, json.icon) ? json.icon : 'other',
     category: toCategory(json.category),
+    commission: typeof json.commission === 'number' ? json.commission : null,
   }
 }
 

@@ -38,12 +38,26 @@ MOVEMENT_STATUS_PENDING = "pending"
 MOVEMENT_STATUSES = frozenset({MOVEMENT_STATUS_COMPLETED, MOVEMENT_STATUS_PENDING})
 
 
+def check_commission(commission: int | None, amount: int) -> None:
+    """La comissió d'un moviment o d'una entrada de subcompte (§21.4): `None` o un enter
+    entre 0 i l'`amount`, que ja la inclou."""
+    if commission is None:
+        return
+    if not isinstance(commission, int) or isinstance(commission, bool):
+        raise TypeError("commission ha de ser None o un enter")
+    if not 0 <= commission <= amount:
+        raise ValueError("commission ha d'anar de 0 a l'amount")
+
+
 @dataclass
 class Movement:
     """Moviment del compte principal.
 
     Camps de l'API: id, amount, concept, date, type, icon, counterparty, status,
-    reference i category (calculada, §18.2).
+    reference, commission i category (calculada, §18.2).
+      - commission: la comissió en cèntims d'euro inclosa a l'`amount`, al moviment
+        d'un canvi que surt dels euros (§21.4, P154, T29.1): `0` si el premium no
+        n'ha pagat. `None` a la resta, també a tots els moviments d'abans.
     Camps interns (mai a les respostes):
       - account_id: compte al qual pertany.
       - kind: "topup" a les recàrregues, "transfer_out" i "transfer_in" als
@@ -69,6 +83,7 @@ class Movement:
     counterparty: str | None
     status: str
     reference: str
+    commission: int | None = None
     manual_category: str | None = None
 
     def __post_init__(self) -> None:
@@ -98,6 +113,7 @@ class Movement:
             raise ValueError(f"status no vàlid: {self.status!r}")
         if not isinstance(self.reference, str) or not self.reference:
             raise TypeError("reference ha de ser un string no buit")
+        check_commission(self.commission, self.amount)
         if self.manual_category is not None:
             if self.manual_category not in CATEGORIES:
                 raise ValueError(f"manual_category no vàlida: {self.manual_category!r}")

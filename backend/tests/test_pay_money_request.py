@@ -21,6 +21,7 @@ from app.main import create_app
 from app.models import MADRID_TZ
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MoneyRequestRepository,
     MovementRepository,
     OutboxRepository,
@@ -100,6 +101,8 @@ def test_paying_a_pending_request_sends_the_money(client: TestClient, seed: Seed
             "counterparty": "Alicia",
             "status": "completed",
             "reference": "EVT-000031",
+            # Cap comissió: només els canvis des dels euros en porten (§21.4).
+            "commission": None,
             # «sopar» és una paraula clau de Menjar (US-33, §18.2).
             "category": "food",
         },
@@ -271,6 +274,7 @@ def test_two_payments_at_once_move_the_money_once(monkeypatch: pytest.MonkeyPatc
         MoneyRequestRepository(seed),
         OutboxRepository(seed),
         SubaccountRepository(seed),
+        BudgetRepository(seed),
     )
     barrier = threading.Barrier(2)
     outcomes: list[str] = []

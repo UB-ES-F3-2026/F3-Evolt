@@ -31,7 +31,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 
 ## Dades de partida
 
-- Seed acabat de carregar (`POST /api/dev/reset` o un client nou de pytest), amb els vuit usuaris de [`api.md` §13.9](api.md#139-model-intern):
+- Seed acabat de carregar (`POST /api/dev/reset` o un client nou de pytest), amb els vuit usuaris de [`api.md` §13.9](api.md#139-model-intern) i el client premium de la US-29 (P159, T29.1):
 
   | `id` | Nom | `username` | Email | Telèfon | Saldo |
   |---|---|---|---|---|---|
@@ -43,6 +43,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
   | `usr-06` | Jiajun | `yayuuun` | `jiajun@evolt.test` | `+34611223304` | 0,00 € |
   | `usr-07` | Junhao | `junhaozhang` | `junhao@evolt.test` | `+34611223305` | 0,00 € |
   | `usr-08` | Martí | `sudo-itramplay` | `marti@evolt.test` | `+34611223306` | 0,00 € |
+  | `usr-09` | Client premium | `premium` | `premium@evolt.test` | `+34611223309` | 10.000,00 € (`1000000`) |
 
 - Cap enviament fet avui: el límit diari d'enviament comença a 1.000,00 € (`100000`).
 - Sol·licituds enviades per l'usuari 1 (US-15, [`api.md` §14.8](api.md#148-model-intern)): `req-01` a Huabin, 42,00 €, «Pizza del diumenge», fa 9 dies (caducada), i `req-02` a Alicia, 25,00 €, «El sopar de divendres», ahir a les 19:30 (pendent). La resta d'usuaris no n'han enviat cap, excepte les quatre que ha rebut l'usuari 1.
@@ -57,7 +58,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 
 | Id | Situació inicial | Acció | Resultat esperat |
 |---|---|---|---|
-| **CU-01** | Seed (usuari 1) | `GET /api/users` | `200` amb 7 usuaris en aquest ordre: Alicia, Huabin, Izan, Jiajun, Junhao, Martí, Usuari nou. L'usuari 1 no hi surt. |
+| **CU-01** | Seed (usuari 1) | `GET /api/users` | `200` amb 8 usuaris en aquest ordre: Alicia, Client premium, Huabin, Izan, Jiajun, Junhao, Martí, Usuari nou. L'usuari 1 no hi surt. |
 | **CU-02** | Seed | Mirar cada element de CU-01 | Té exactament les claus `id`, `name` i `username`: cap saldo, ni email, ni telèfon, ni XP. |
 | **CU-03** | Seed | `GET /api/users?q=` i `GET /api/users?q=%20%20` | La mateixa llista que CU-01. |
 | **CU-04** | Seed | `q=hua`, `q=@hua` i `q=@123HUABIN123` | `items` només amb Huabin (`usr-04`) les tres vegades: coincidència per `@usuari`. |
@@ -79,13 +80,13 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **CU-20** | L'usuari pendent de CU-15 | `GET /api/users/<el seu id>` | `404 RECIPIENT_NOT_FOUND`. |
 | **CU-21** | Seed | `GET /api/users` i `GET /api/users/usr-04` sense sessió (backend amb `ALLOW_X_USER_ID=false`) | `401 UNAUTHENTICATED` totes dues. |
 | **CU-22** | Seed | Registrar `Anna.Puig+evolt@x.com`, després `anna.puigevolt@y.com`, i verificar tots dos | Els seus `username` són `anna.puigevolt` i `anna.puigevolt2`. |
-| **CU-23** | Seed | Registrar el telèfon `600 11 22 33` i verificar-lo | El seu `username` és `usuari` seguit del seu id (p. ex. `usuari9`), i `GET /api/users?q=600112233` el troba. |
+| **CU-23** | Seed | Registrar el telèfon `600 11 22 33` i verificar-lo | El seu `username` és `usuari` seguit del seu id (p. ex. `usuari10`, el primer després dels 9 del seed), i `GET /api/users?q=600112233` el troba. |
 
 ### Pantalla (T13.3)
 
 | Id | Què fas | Què has de veure |
 |---|---|---|
-| **CUP-01** | A Inici, toca «Enviar diners». | S'obre «Enviar diners» (`/pagaments`) amb la barra «@usuari, telèfon o email» i la llista inicial: Alicia, Huabin, Izan, Jiajun, Junhao, Martí i Usuari nou. |
+| **CUP-01** | A Inici, toca «Enviar diners». | S'obre «Enviar diners» (`/pagaments`) amb la barra «@usuari, telèfon o email» i la llista inicial: Alicia, Client premium, Huabin, Izan, Jiajun, Junhao, Martí i Usuari nou. |
 | **CUP-02** | Mira les files. | Cada fila té les inicials, el nom i l'`@usuari` en gris. Cap import ni cap saldo. |
 | **CUP-03** | Escriu `611 22 33 02`. | Sense sortir de la pantalla, la llista es queda només amb Huabin. |
 | **CUP-04** | Escriu `612 34 56 78`. | Surt «No hi ha resultats». |

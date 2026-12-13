@@ -64,6 +64,7 @@ def test_detail_is_the_whole_movement(client: TestClient, seed: SeedData) -> Non
         "counterparty": "Núria Soler",
         "status": "completed",
         "reference": "EVT-000029",
+        "commission": None,
         "category": "other",
     }
 

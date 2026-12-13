@@ -1,8 +1,9 @@
 """Mesos naturals a Madrid (docs/api.md §18.5, §18.6 i §18.12).
 
 Un mes és el text `YYYY-MM` de l'API. Ho fan servir l'anàlisi (T34.1 · US-34) i els
-pressupostos (T35.1 · US-35): quin mes és una data, el mes anterior, els dies d'un mes i
-quins mesos es poden demanar. Són funcions pures: «ara» el passa qui les crida.
+pressupostos (T35.1 · US-35): quin mes és una data, el mes anterior i el següent, els dies
+d'un mes, el seu nom i quins mesos es poden demanar. Són funcions pures: «ara» el passa qui
+les crida.
 """
 
 import calendar
@@ -12,6 +13,22 @@ from app.models import MADRID_TZ
 
 # Es pot demanar el mes actual i els 5 anteriors (US-34, assumptes; P114).
 MONTHS_BEFORE_CURRENT = 5
+
+# En minúscula, com van dins d'una frase: «Pressupostos complerts a novembre» (§18.9).
+MONTH_NAMES = (
+    "gener",
+    "febrer",
+    "març",
+    "abril",
+    "maig",
+    "juny",
+    "juliol",
+    "agost",
+    "setembre",
+    "octubre",
+    "novembre",
+    "desembre",
+)
 
 
 def month_of(moment: datetime) -> str:
@@ -28,6 +45,15 @@ def months_before(month: str, count: int) -> str:
 
 def previous_month(month: str) -> str:
     return months_before(month, 1)
+
+
+def next_month(month: str) -> str:
+    return months_before(month, -1)
+
+
+def month_name(month: str) -> str:
+    """El nom del mes en català i en minúscula: `"2026-11"` → `"novembre"`."""
+    return MONTH_NAMES[_parts(month)[1] - 1]
 
 
 def oldest_month(current: str) -> str:
