@@ -66,6 +66,9 @@ class FirestoreXpRepository:
     def set_notified(self, entry_id: str, notified: bool) -> None:
         _tx.update(self._entries.document(entry_id), {"notified": notified})
 
+    def set_level_up(self, entry_id: str, level_up: bool) -> None:
+        _tx.update(self._entries.document(entry_id), {"level_up": level_up})
+
 
 def xp_entry_to_dict(entry: XpEntry) -> dict:
     return {

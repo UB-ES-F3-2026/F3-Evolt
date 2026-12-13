@@ -28,6 +28,7 @@ from app.main import create_app
 from app.models import MADRID_TZ
 from app.repositories import (
     AccountRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
     SubaccountRepository,
@@ -78,6 +79,7 @@ def _service(seed: SeedData, sender_id: int, to: str, amount: int, now: datetime
         MovementRepository(seed),
         OutboxRepository(seed),
         SubaccountRepository(seed),
+        BudgetRepository(seed),
         now=now,
     )
 

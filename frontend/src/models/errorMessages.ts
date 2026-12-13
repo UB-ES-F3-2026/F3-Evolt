@@ -5,7 +5,7 @@
  */
 
 import { isApiError, type ApiError, type ApiErrorCode } from './apiError'
-import { formatCents } from './money'
+import { eurosToCents, formatCents } from './money'
 import { MAX_REPORT_LENGTH } from './movementReport'
 import { MAX_TOPUP_CENTS } from './topup'
 
@@ -68,6 +68,13 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   SPLIT_NOT_FOUND: 'No hem trobat aquesta despesa dividida.',
   PART_NOT_FOUND: 'Aquest usuari no forma part de la despesa.',
   PART_NOT_RESENDABLE: 'Només es pot tornar a enviar una part rebutjada o caducada.',
+  // Editing the profile (US-36, docs/api.md §22.8).
+  INVALID_NAME: 'El nom no pot estar buit.',
+  SAME_IDENTIFIER: 'Aquest ja és el teu email o telèfon.',
+  // Changing the password (US-37, docs/api.md §22.8).
+  WRONG_CURRENT_PASSWORD: 'La contrasenya actual no és correcta.',
+  SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
+  TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
 }
 
 export function messageForCode(code: ApiErrorCode, details?: ApiError['details']): string {
@@ -87,8 +94,49 @@ export function toUserMessage(failure: unknown): string {
   return isApiError(failure) ? messageForCode(failure.code, failure.details) : MESSAGES.INTERNAL_ERROR
 }
 
+/**
+ * The text under the buttons of a save dialog (docs/api.md §18.10): each dialog passes the
+ * few codes with its own text (`ownCodes`); every other failure — `VALIDATION_ERROR`
+ * included — reads as an unexpected error, so the screen never distinguishes codes it
+ * cannot act on. Decided by `code`, never by the message the server sent.
+ */
+export function dialogMessage(failure: unknown, ownCodes: readonly ApiErrorCode[]): string {
+  if (isApiError(failure) && ownCodes.includes(failure.code)) {
+    return messageForCode(failure.code, failure.details)
+  }
+  return messageForCode('INTERNAL_ERROR')
+}
+
 /** An amount typed in euros that is not a number with at most 2 decimals (top-up, pot target). */
 export const AMOUNT_FORMAT_MESSAGE = 'Escriu un import en euros, amb 2 decimals com a màxim.'
+
+/** The most that can move out of an account, and the code whose text explains going over it. */
+export interface AmountLimit {
+  /** In cents. */
+  limit: number
+  /** `INSUFFICIENT_BALANCE` for the main account, `INSUFFICIENT_POT_BALANCE` for a pot. */
+  overLimit: ApiErrorCode
+}
+
+/**
+ * Why an amount typed in euros cannot be used, or null if it can. The backend owns the
+ * rule (docs/api.md §9.4, §11.2 and §18.7); the screens repeat it only to answer before
+ * sending. A screen with no maximum (budget, auto contribution) just omits the
+ * constraint; otherwise `limit` is the most that can move (the main balance to
+ * contribute, the pot balance to withdraw) and going over it reads as `overLimit`.
+ * An empty field is not an error yet: the button just stays disabled.
+ */
+export function amountErrorMessage(typed: string, limit?: AmountLimit | null): string | null {
+  const text = typed.trim()
+  if (text === '') return null
+  // eurosToCents only reads digits, so a minus sign would read as a format error: US-18 asks for this text.
+  if (text.startsWith('-')) return messageForCode('INVALID_AMOUNT')
+  const cents = eurosToCents(text)
+  if (cents === null) return AMOUNT_FORMAT_MESSAGE
+  if (cents <= 0) return messageForCode('INVALID_AMOUNT')
+  if (limit !== undefined && limit !== null && cents > limit.limit) return messageForCode(limit.overLimit)
+  return null
+}
 
 /**
  * The exchange's own shortfall text (US-27): the shared `INSUFFICIENT_BALANCE`

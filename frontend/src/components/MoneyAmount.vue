@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import HiddenAmount from '@/components/HiddenAmount.vue'
 import { computed } from 'vue'
-import { formatCents, formatSignedCents, type AmountSign } from '@/models/money'
+import { formatCents, formatCentsPlain, formatSignedCents, type AmountSign } from '@/models/money'
 
 const props = withDefaults(
   defineProps<{
@@ -11,11 +11,21 @@ const props = withDefaults(
     hidden?: boolean
     /** Adds `+` or `−` in front, for amounts with a direction (income / expense). */
     sign?: AmountSign
+    /**
+     * Drops the currency symbol: for an amount that shares one symbol with a neighbour
+     * («238,10 / 280,00 €»), so the pair reads with a single € at the end.
+     */
+    plain?: boolean
   }>(),
-  { hidden: false, sign: undefined },
+  { hidden: false, sign: undefined, plain: false },
 )
 
-const text = computed(() => (props.sign ? formatSignedCents(props.cents, props.sign) : formatCents(props.cents)))
+// The mask wins over everything: a hidden amount shows no figure at all, whatever
+// shape the visible one would take.
+const text = computed(() => {
+  if (props.plain) return formatCentsPlain(props.cents)
+  return props.sign ? formatSignedCents(props.cents, props.sign) : formatCents(props.cents)
+})
 </script>
 
 <template>

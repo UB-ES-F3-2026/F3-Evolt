@@ -54,6 +54,7 @@ from app.models import (  # noqa: E402
 from app.repositories import (  # noqa: E402
     AccountRepository,
     AutoContributionRepository,
+    BudgetRepository,
     MovementRepository,
     OutboxRepository,
     PotRepository,
@@ -66,6 +67,8 @@ from app.repositories.atomic import FirestoreAtomic  # noqa: E402
 from app.repositories.firestore import (  # noqa: E402
     FirestoreAccountRepository,
     FirestoreAutoContributionRepository,
+    FirestoreBudgetRepository,
+    FirestoreIdentifierChangeCodeRepository,
     FirestoreMovementReportRepository,
     FirestoreMovementRepository,
     FirestoreOutboxRepository,
@@ -81,6 +84,7 @@ from app.repositories.firestore import (  # noqa: E402
 from app.services import auto_contribution_service  # noqa: E402
 from app.services.analysis_service import analyse_month  # noqa: E402
 from app.services.auto_schedule import paused_for_goal  # noqa: E402
+from app.services.budget_service import give_budget_month_xp  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
@@ -388,6 +392,46 @@ def test_sessions_of_one_user_close_together(db) -> None:
 
     assert [sessions.get(t) for t in mine] == [None, None]
     assert sessions.get(other) is not None
+
+
+def test_sessions_of_one_user_close_except_the_kept_one(db) -> None:
+    # T37.1: la sessió es desa pel hash del token; `keep` és el token en clar.
+    sessions = FirestoreSessionRepository(db)
+    kept, closed = (sessions.create(DEMO_USER_ID, NOW).token for _ in range(2))
+
+    sessions.delete_for_user(DEMO_USER_ID, keep=kept)
+
+    assert sessions.get(kept) is not None
+    assert sessions.get(closed) is None
+
+
+def test_failed_password_changes_are_stored(db) -> None:
+    users = FirestoreUserRepository(db)
+    assert users.get(DEMO_USER_ID).failed_password_changes == 0
+
+    users.set_failed_password_changes(DEMO_USER_ID, 3)
+
+    assert users.get(DEMO_USER_ID).failed_password_changes == 3
+    assert users.get(DEMO_USER_ID).failed_logins == 0
+
+
+def test_notification_preferences_are_stored(db) -> None:
+    users = FirestoreUserRepository(db)
+    preferences = {"payments": False, "requests": True, "savings": True, "budgets": True}
+
+    users.set_notification_preferences(DEMO_USER_ID, preferences)
+
+    assert users.get(DEMO_USER_ID).notification_preferences == preferences
+    with pytest.raises(ValueError):
+        users.set_notification_preferences(DEMO_USER_ID, {"payments": False})
+
+
+def test_users_saved_before_t38_1_have_every_preference_on(db) -> None:
+    db.collection("users").document(str(EMPTY_USER_ID)).update({"notification_preferences": firestore.DELETE_FIELD})
+
+    preferences = FirestoreUserRepository(db).get(EMPTY_USER_ID).notification_preferences
+
+    assert preferences == {"payments": True, "requests": True, "savings": True, "budgets": True}
 
 
 def test_verification_failures_are_counted(db) -> None:
@@ -773,6 +817,196 @@ def test_a_standard_exchange_writes_no_premium_usage_row(app_client) -> None:
     assert list(firestore_client.collection("premium_usage").list_documents()) == []
 
 
+# --- Perfil (T36.2, docs/api.md §22.10) -----------------------------------------------
+
+
+def test_identifier_change_codes_are_stored(db) -> None:
+    codes = FirestoreIdentifierChangeCodeRepository(db)
+    codes.replace(DEMO_USER_ID, "usuari.demo@evolt.test", "email", "012345", NOW)
+
+    assert [codes.record_failure(DEMO_USER_ID) for _ in range(2)] == [1, 2]
+    change = codes.get(DEMO_USER_ID)
+    assert (change.new_identifier, change.code, change.created_at) == ("usuari.demo@evolt.test", "012345", NOW)
+    codes.delete(DEMO_USER_ID)
+    assert codes.get(DEMO_USER_ID) is None
+
+
+def test_name_and_phone_match_memory(db, seed) -> None:
+    users, memory = FirestoreUserRepository(db), UserRepository(seed)
+    users.set_name(DEMO_USER_ID, "Huabin Fu")
+    memory.set_name(DEMO_USER_ID, "Huabin Fu")
+
+    assert users.get(DEMO_USER_ID) == memory.get(DEMO_USER_ID)
+    assert users.find_by_phone("+34611223302").id == memory.find_by_phone("+34611223302").id == 4
+    assert users.find_by_phone("+34600000000") is None
+
+
+def test_change_identifier_moves_the_index(db) -> None:
+    users = FirestoreUserRepository(db)
+
+    FirestoreAtomic(db).run(lambda: users.change_identifier(DEMO_USER_ID, "+34612345678", "phone"))
+
+    user = users.get(DEMO_USER_ID)
+    assert (user.identifier, user.identifier_type, user.phone) == ("+34612345678", "phone", "+34612345678")
+    assert users.find_by_identifier("+34612345678").id == DEMO_USER_ID
+    assert users.find_by_identifier(DEMO_IDENTIFIER) is None
+
+
+def test_change_identifier_fails_if_someone_took_it(db) -> None:
+    users = FirestoreUserRepository(db)
+
+    with pytest.raises(Exception):  # noqa: B017  (el `create` falla en fer el commit)
+        FirestoreAtomic(db).run(lambda: users.change_identifier(DEMO_USER_ID, "huabin@evolt.test", "email"))
+
+    assert users.get(DEMO_USER_ID).identifier == DEMO_IDENTIFIER
+    assert users.find_by_identifier(DEMO_IDENTIFIER).id == DEMO_USER_ID
+    assert users.find_by_identifier("huabin@evolt.test").id == 4
+
+
+def test_profile_change_of_email_with_the_api(app_client) -> None:
+    headers = _login(app_client)
+    asked = app_client.post("/api/profile/identifier/code", json={"identifier": "usuari.demo@evolt.test"}, headers=headers)
+    code = app_client.get("/api/dev/outbox", params={"to": "usuari.demo@evolt.test"}).json()["messages"][0]["code"]
+
+    changed = app_client.post(
+        "/api/profile/identifier", json={"identifier": "usuari.demo@evolt.test", "code": code}, headers=headers
+    )
+
+    assert asked.status_code == 200
+    assert changed.status_code == 200
+    login = app_client.post("/api/auth/login", json={"identifier": "usuari.demo@evolt.test", "password": SEED_PASSWORD})
+    assert login.status_code == 200
+
+
+# --- Pressupostos (T35.1, §18.12) -----------------------------------------------------
+
+
+def test_budgets_and_notices_match_memory(db, seed) -> None:
+    budgets, memory = FirestoreBudgetRepository(db), BudgetRepository(seed)
+    for repository in (budgets, memory):
+        repository.set_amounts(DEMO_USER_ID, "food", {"2026-11": 3000, "2026-12": None})
+        repository.set_amounts(DEMO_USER_ID, "leisure", {"2026-11": 900})
+        repository.set_notices_sent(DEMO_USER_ID, "2026-11", "food", frozenset({"budget_warning"}))
+
+    for repository in (budgets, memory):
+        assert repository.get_amounts(DEMO_USER_ID, "food") == {"2026-11": 3000, "2026-12": None}
+        assert repository.get_amounts(DEMO_USER_ID, "home") == {}
+        assert repository.list_amounts(DEMO_USER_ID) == {
+            "food": {"2026-11": 3000, "2026-12": None},
+            "leisure": {"2026-11": 900},
+        }
+        assert repository.list_amounts(EMPTY_USER_ID) == {}
+        assert repository.notices_sent(DEMO_USER_ID, "2026-11", "food") == frozenset({"budget_warning"})
+        assert repository.notices_sent(DEMO_USER_ID, "2026-12", "food") == frozenset()
+    assert db.collection("budgets").document(f"{DEMO_USER_ID}-food").get().to_dict()["user_id"] == DEMO_USER_ID
+
+
+def test_checked_months_match_memory(db, seed) -> None:
+    # §18.9: els mesos ja mirats per a l'XP del mes complert, un document per usuari i mes.
+    budgets, memory = FirestoreBudgetRepository(db), BudgetRepository(seed)
+    for repository in (budgets, memory):
+        repository.set_xp_checked(DEMO_USER_ID, "2026-10", True)
+        repository.set_xp_checked(DEMO_USER_ID, "2026-11", True)
+        repository.set_xp_checked(DEMO_USER_ID, "2026-10", False)
+
+    for repository in (budgets, memory):
+        assert repository.xp_checked_months(DEMO_USER_ID) == frozenset({"2026-11"})
+        assert repository.xp_checked_months(EMPTY_USER_ID) == frozenset()
+
+
+def test_budget_month_xp_is_given_once_in_a_transaction(db) -> None:
+    # La T35.1 dona els XP i marca el mes a la mateixa transacció (§18.12).
+    budgets, users = FirestoreBudgetRepository(db), FirestoreUserRepository(db)
+    budgets.set_amounts(DEMO_USER_ID, "food", {"2026-11": 3000})
+    repositories = {
+        "accounts": FirestoreAccountRepository(db),
+        "movements": FirestoreMovementRepository(db),
+        "budgets": budgets,
+        "users": users,
+        "pots": FirestorePotRepository(db),
+        "xp_entries": FirestoreXpRepository(db),
+    }
+    december = datetime(2026, 12, 1, 9, 0, 0, tzinfo=MADRID_TZ)
+    xp_before = users.get(DEMO_USER_ID).xp
+
+    given = [give_budget_month_xp(DEMO_USER_ID, atomic=FirestoreAtomic(db), now=december, **repositories) for _ in range(2)]
+
+    assert given == [1, 0]
+    assert users.get(DEMO_USER_ID).xp == xp_before + 50
+    assert budgets.xp_checked_months(DEMO_USER_ID) == frozenset({"2026-11"})
+    concepts = [entry.concept for entry in repositories["xp_entries"].list_by_user(DEMO_USER_ID)]
+    assert concepts.count("Pressupostos complerts a novembre") == 1
+
+
+def _budget_notices(client: TestClient) -> list[str]:
+    messages = client.get("/api/dev/outbox", params={"to": DEMO_IDENTIFIER}).json()["messages"]
+    return [message["type"] for message in messages if message["type"].startswith("budget_")]
+
+
+def _food_budget_near_the_warning(client: TestClient, headers: dict[str, str]) -> None:
+    """Pressupost de Menjar 10,00 € per sobre del gastat aquest mes.
+
+    El seed es construeix amb el dia d'avui, així que el gastat depèn del dia. Abans, un
+    sopar de 30,00 € sense pressupost (no envia cap avís) fa que n'hi hagi almenys 30,00 €:
+    així, amb 5,00 € més ja es passa del 80 %, i amb 10,00 € més encara no se supera.
+    """
+    assert _send_dinner(client, headers, 3000) == 201
+    items = client.get("/api/budgets", headers=headers).json()["items"]
+    spent = next(item["spent"] for item in items if item["category"] == "food")
+    response = client.post("/api/budgets/food", json={"amount": spent + 1000}, headers=headers)
+    assert (response.status_code, response.json()["level"]) == (200, "normal" if spent < 4000 else "warning")
+
+
+def _send_dinner(client: TestClient, headers: dict[str, str], amount: int) -> int:
+    body = {"toUserId": "usr-02", "amount": amount, "concept": "Sopar"}
+    return client.post("/api/transfers", json=body, headers=headers).status_code
+
+
+def test_budget_warning_is_sent_once(app_client) -> None:
+    headers = _login(app_client)
+    _food_budget_near_the_warning(app_client, headers)
+
+    assert _send_dinner(app_client, headers, 500) == 201
+    assert _budget_notices(app_client) == ["budget_warning"]
+    assert _send_dinner(app_client, headers, 10) == 201
+    assert _budget_notices(app_client) == ["budget_warning"]
+
+
+def test_simultaneous_expenses_send_one_budget_warning(app_client) -> None:
+    headers = _login(app_client)
+    _food_budget_near_the_warning(app_client, headers)
+    barrier = threading.Barrier(2)
+    codes: list[int] = []
+
+    def attempt() -> None:
+        barrier.wait()
+        codes.append(_send_dinner(app_client, headers, 500))
+
+    threads = [threading.Thread(target=attempt) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert codes == [201, 201]
+    assert _budget_notices(app_client) == ["budget_warning"]
+
+
+def test_budgets_survive_a_restart_and_reset_removes_them(project) -> None:
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        assert client.post("/api/budgets/food", json={"amount": 3000}, headers=headers).status_code == 200
+    with TestClient(create_app()) as client:
+        headers = _login(client)
+        kept = next(i for i in client.get("/api/budgets", headers=headers).json()["items"] if i["category"] == "food")
+        client.post("/api/dev/reset")
+        headers = _login(client)
+        after_reset = client.get("/api/budgets", headers=headers).json()["items"]
+
+    assert kept["amount"] == 3000
+    assert all(item["amount"] is None for item in after_reset)
+
+
 # --- Aportació automàtica (T21.2, §19.11) ----------------------------------------------
 
 
@@ -816,3 +1050,31 @@ def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkey
     assert scheduled.status_code == 201
     assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
     assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"
+
+
+# --- Despeses dividides (US-30 i US-31) amb Firestore ------------------------------------
+
+
+def test_split_expense_and_resend_work_in_a_transaction(app_client) -> None:
+    # Dividir i «Tornar a enviar» escriuen dins d'una transacció, i la resposta porta els
+    # participants. Abans, la vista els llegia després d'escriure i Firestore responia 500
+    # (ReadAfterWriteError): els tests de memòria no ho podien veure.
+    headers = _login(app_client)
+    body = {
+        "concept": "Sopar d'aniversari",
+        "total": 4500,
+        "myShare": 1500,
+        "parts": [{"toUserId": "usr-05", "amount": 1500}, {"toUserId": "usr-03", "amount": 1500}],
+    }
+
+    created = app_client.post("/api/split-expenses", json=body, headers=headers)
+    assert created.status_code == 201, created.text
+    split = created.json()
+    izan_request = next(part["requestId"] for part in split["parts"] if part["to"]["id"] == "usr-05")
+    # Izan la rebutja (US-40), i qui l'ha dividida la hi torna a enviar (US-31).
+    assert app_client.post(f"/api/money-requests/{izan_request}/reject", headers={"X-User-Id": "5"}).status_code == 200
+    resent = app_client.post(f"/api/split-expenses/{split['id']}/parts/usr-05/resend", headers=headers)
+
+    assert resent.status_code == 201, resent.text
+    izan_part = next(part for part in resent.json()["parts"] if part["to"]["id"] == "usr-05")
+    assert (izan_part["status"], izan_part["requestId"] != izan_request) == ("pending", True)

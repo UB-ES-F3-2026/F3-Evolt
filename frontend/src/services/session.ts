@@ -7,7 +7,7 @@
 const TOKEN_KEY = 'evolt.session.token'
 const INACTIVITY_MS = 5 * 60 * 1000
 
-export type SessionEndReason = 'inactivity' | 'unauthenticated'
+export type SessionEndReason = 'inactivity' | 'unauthenticated' | 'too-many-password-attempts'
 
 let inactivityTimer: ReturnType<typeof setTimeout> | null = null
 let sessionEndedListener: ((reason: SessionEndReason) => void) | null = null

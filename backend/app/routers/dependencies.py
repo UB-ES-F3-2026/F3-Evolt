@@ -17,7 +17,9 @@ from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
     AutoContributionRepository,
+    BudgetRepository,
     ClosedOutboxRepository,
+    IdentifierChangeCodeRepository,
     MoneyRequestRepository,
     MovementReportRepository,
     MovementRepository,
@@ -106,6 +108,14 @@ def verification_code_repository(request: Request) -> VerificationCodeRepository
     return VerificationCodeRepository(request.app.state.seed)
 
 
+def identifier_change_code_repository(request: Request) -> IdentifierChangeCodeRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreIdentifierChangeCodeRepository
+
+        return FirestoreIdentifierChangeCodeRepository(client)
+    return IdentifierChangeCodeRepository(request.app.state.seed)
+
+
 def outbox_repository(request: Request) -> OutboxRepository:
     if not request.app.state.settings.dev_outbox_enabled:
         # Ningú no la pot llegir: no s'hi desa res, ni en memòria ni a Firestore.
@@ -139,6 +149,14 @@ def money_request_repository(request: Request) -> MoneyRequestRepository:
 
         return FirestoreMoneyRequestRepository(client)
     return MoneyRequestRepository(request.app.state.seed)
+
+
+def budget_repository(request: Request) -> BudgetRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreBudgetRepository
+
+        return FirestoreBudgetRepository(client)
+    return BudgetRepository(request.app.state.seed)
 
 
 def split_expense_repository(request: Request) -> SplitExpenseRepository:

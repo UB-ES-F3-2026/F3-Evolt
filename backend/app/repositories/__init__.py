@@ -2,6 +2,8 @@
 
 from app.repositories.account import AccountRepository
 from app.repositories.auto_contribution import AutoContributionRepository
+from app.repositories.budget import BudgetRepository
+from app.repositories.identifier_change_code import IdentifierChangeCodeRepository
 from app.repositories.money_request import MoneyRequestRepository
 from app.repositories.movement import MovementRepository
 from app.repositories.movement_report import MovementReportRepository
@@ -18,9 +20,11 @@ from app.repositories.xp import XpRepository
 
 __all__ = [
     "AutoContributionRepository",
+    "IdentifierChangeCodeRepository",
     "MoneyRequestRepository",
     "ClosedOutboxRepository",
     "AccountRepository",
+    "BudgetRepository",
     "MovementReportRepository",
     "MovementRepository",
     "OutboxRepository",

@@ -12,27 +12,31 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, StrictStr
 from pydantic.alias_generators import to_camel
 
 from app.models import (
-    CATEGORY_FOOD,
-    CATEGORY_HOME,
-    CATEGORY_LEISURE,
-    CATEGORY_OTHER,
-    CATEGORY_SHOPPING,
-    CATEGORY_TRANSPORT,
     TYPE_EXPENSE,
     TYPE_INCOME,
     MovementFilters,
     MovementReport,
 )
-from app.repositories import AccountRepository, MovementReportRepository, MovementRepository
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementReportRepository,
+    MovementRepository,
+    OutboxRepository,
+    UserRepository,
+)
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
     account_repository,
     atomic,
+    budget_repository,
     movement_report_repository,
     movement_repository,
+    outbox_repository,
+    user_repository,
 )
-from app.routers.schemas import MovementResponse
+from app.routers.schemas import Category, MovementResponse
 from app.services.movement_service import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -60,17 +64,6 @@ def _parse_day(value: object) -> date:
 
 
 Day = Annotated[date, BeforeValidator(_parse_day)]
-
-# Les categories de §18.1. Un valor que no hi és, també el text buit, és un 422 VALIDATION_ERROR.
-Category = Literal[
-    CATEGORY_FOOD,
-    CATEGORY_TRANSPORT,
-    CATEGORY_SHOPPING,
-    CATEGORY_HOME,
-    CATEGORY_LEISURE,
-    CATEGORY_OTHER,
-]
-
 
 class MovementsPageResponse(BaseModel):
     """Cos de `GET /api/movements`: `{ items, nextOffset }`."""
@@ -174,10 +167,17 @@ def post_movement_category(
     movement_id: str,
     body: MovementCategoryRequest,
     user_id: Annotated[int, Depends(current_user_id)],
+    users: Annotated[UserRepository, Depends(user_repository)],
     accounts: Annotated[AccountRepository, Depends(account_repository)],
     movements: Annotated[MovementRepository, Depends(movement_repository)],
+    budgets: Annotated[BudgetRepository, Depends(budget_repository)],
+    outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
     run: Annotated[Atomic, Depends(atomic)],
 ) -> MovementResponse:
-    # Atòmic perquè l'avís de pressupost de la T35.1 (§18.8) anirà amb el canvi.
-    movement = run.run(lambda: set_movement_category(user_id, movement_id, body.category, accounts, movements))
+    # Atòmic: el canvi i l'avís de pressupost (§18.8) van junts.
+    movement = run.run(
+        lambda: set_movement_category(
+            user_id, movement_id, body.category, users, accounts, movements, budgets, outbox
+        )
+    )
     return MovementResponse.from_movement(movement)
