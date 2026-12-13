@@ -14,7 +14,17 @@ import { resetXpNoticesForTests, useXpNotices } from '@/viewmodels/useXpNotices'
 import { showXpAnswer } from '@/viewmodels/useXpOutcome'
 import { useContributeViewModel, type ContributeDependencies } from './useContributeViewModel'
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const home = makeHome({ balance: 379521, totalSaved: 30000 })
 const contributionXp: XpEntry = {
   id: 'xp-09',

@@ -231,7 +231,7 @@ export function useAutoContributionViewModel(
 function defaultDependencies(potId: string): AutoContributionDependencies {
   const router = useRouter()
   return {
-    getPots,
+    getPots: () => getPots().then((page) => page.items),
     scheduleAutoContribution,
     getAutoContribution,
     editAutoContribution,

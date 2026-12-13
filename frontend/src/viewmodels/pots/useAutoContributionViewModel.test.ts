@@ -8,7 +8,17 @@ import {
   type AutoContributionDependencies,
 } from './useAutoContributionViewModel'
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const scheduled: AutoContribution = {
   potId: 'pot-01',
   amount: 2500,

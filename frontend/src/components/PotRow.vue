@@ -27,6 +27,8 @@ withDefaults(
       </span>
       <div class="row-name-col">
         <span class="name">{{ pot.name }}</span>
+        <!-- US-32 criterion 3: a shared pot says so; a normal one paints exactly as before. -->
+        <span v-if="pot.shared" class="badge-shared">Compartida</span>
         <PotProgress :pot="pot" compact />
       </div>
       <MoneyAmount class="balance" :cents="pot.balance" :hidden="hidden" />
@@ -70,6 +72,18 @@ withDefaults(
 .name {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pill of «Compartida» (US-32): a tint of the app's primary colour, like the icon. */
+.badge-shared {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+  color: var(--color-primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 

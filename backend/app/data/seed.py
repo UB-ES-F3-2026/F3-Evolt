@@ -52,6 +52,7 @@ from app.models import (
     OutboxMessage,
     PasswordResetToken,
     Pot,
+    PotMember,
     PotMovement,
     PremiumUsage,
     Session,
@@ -256,6 +257,10 @@ class SeedData:
     # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
     # té cap.
     auto_contributions: list[AutoContribution] = field(default_factory=list)
+    # Membres i convidats de les guardioles compartides (T32.2, docs/api.md §23.12). El seed
+    # no té cap guardiola compartida (P188): les proves la creen per l'API.
+    pot_members: list[PotMember] = field(default_factory=list)
+    next_pot_member_seq: int = field(default=1)
     # Historial d'XP de tots els usuaris (T23.2, docs/api.md §20.13). Les entrades noves
     # continuen la numeració del seed: xp-09, xp-10…
     xp_entries: list[XpEntry] = field(default_factory=list)

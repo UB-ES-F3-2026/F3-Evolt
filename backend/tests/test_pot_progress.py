@@ -11,7 +11,19 @@ from fastapi.testclient import TestClient
 
 from app.services.pot_progress import GOAL_ACHIEVED, GOAL_IN_PROGRESS, pot_progress
 
-POT_KEYS = {"id", "name", "balance", "target", "color", "percentage", "goalStatus"}
+POT_KEYS = {
+    "id",
+    "name",
+    "balance",
+    "target",
+    "color",
+    "percentage",
+    "goalStatus",
+    "shared",
+    "isCreator",
+    "myContribution",
+    "members",
+}
 
 
 def _pots(client: TestClient) -> dict[str, dict]:

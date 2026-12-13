@@ -58,6 +58,16 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   // Auto contribution (US-21 and US-41, docs/api.md §19).
   AUTO_CONTRIBUTION_EXISTS: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
   AUTO_CONTRIBUTION_NOT_FOUND: "S'ha produït un error inesperat. Torna-ho a provar més tard.",
+  // Shared pots (US-32, docs/api.md §23.10). `TOO_MANY_MEMBERS` uses the screen text
+  // of «Nova guardiola» (the same one the user search shows), not §5's longer prose.
+  // The 5 is `MAX_POT_MEMBERS` of `pot.ts`.
+  TOO_MANY_MEMBERS: 'Màxim 5 membres',
+  INVALID_INVITEES: 'Revisa els convidats.',
+  INVITATION_NOT_FOUND: 'Aquesta invitació ja no existeix.',
+  WITHDRAWAL_OVER_CONTRIBUTION: 'Només pots retirar el que has aportat.',
+  // No screen shows it: whoever created the pot never gets «Abandonar» (criterion 8).
+  CREATOR_CANNOT_LEAVE: 'Qui ha creat la guardiola no la pot abandonar.',
+  AUTO_CONTRIBUTION_NOT_ALLOWED: 'Una guardiola compartida no pot tenir aportació automàtica.',
   // Split expenses (US-30, docs/api.md §17.8).
   INVALID_SHARE: 'Cada part ha de ser més gran que 0.',
   SHARES_DO_NOT_MATCH: 'La suma de les parts ha de ser igual al total.',
@@ -81,6 +91,11 @@ export function messageForCode(code: ApiErrorCode, details?: ApiError['details']
   const remainingToday = details?.remainingToday
   if (code === 'DAILY_LIMIT_EXCEEDED' && remainingToday !== undefined) {
     return `${MESSAGES.DAILY_LIMIT_EXCEEDED} Avui encara pots recarregar ${formatCents(remainingToday)}.`
+  }
+  // The screen says how much can come out, from the amount the backend sent (§23.6).
+  const contributed = details?.contributed
+  if (code === 'WITHDRAWAL_OVER_CONTRIBUTION' && contributed !== undefined) {
+    return `Només pots retirar el que has aportat (${formatCents(contributed)}).`
   }
   const currency = details?.currency
   if (code === 'INSUFFICIENT_SUBACCOUNT_BALANCE' && currency !== undefined) {
@@ -114,8 +129,13 @@ export const AMOUNT_FORMAT_MESSAGE = 'Escriu un import en euros, amb 2 decimals 
 export interface AmountLimit {
   /** In cents. */
   limit: number
-  /** `INSUFFICIENT_BALANCE` for the main account, `INSUFFICIENT_POT_BALANCE` for a pot. */
+  /**
+   * `INSUFFICIENT_BALANCE` for the main account, `INSUFFICIENT_POT_BALANCE` for a pot,
+   * `WITHDRAWAL_OVER_CONTRIBUTION` for a shared one.
+   */
   overLimit: ApiErrorCode
+  /** What the text of `overLimit` shows, e.g. `contributed` (docs/api.md §23.6). */
+  details?: ApiError['details']
 }
 
 /**
@@ -134,7 +154,9 @@ export function amountErrorMessage(typed: string, limit?: AmountLimit | null): s
   const cents = eurosToCents(text)
   if (cents === null) return AMOUNT_FORMAT_MESSAGE
   if (cents <= 0) return messageForCode('INVALID_AMOUNT')
-  if (limit !== undefined && limit !== null && cents > limit.limit) return messageForCode(limit.overLimit)
+  if (limit !== undefined && limit !== null && cents > limit.limit) {
+    return messageForCode(limit.overLimit, limit.details)
+  }
   return null
 }
 

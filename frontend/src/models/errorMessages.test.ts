@@ -24,6 +24,22 @@ describe('amountErrorMessage (US-18 and US-35)', () => {
   it('reads every positive amount as over a limit of 0', () => {
     expect(amountErrorMessage('0,01', { limit: 0, overLimit: 'INSUFFICIENT_BALANCE' })).toBe('No tens prou saldo.')
   })
+
+  it('adds how much can be withdrawn when the limit brings the amount (US-32, criterion 6)', () => {
+    expect(
+      amountErrorMessage('250,00', {
+        limit: 20000,
+        overLimit: 'WITHDRAWAL_OVER_CONTRIBUTION',
+        details: { contributed: 20000 },
+      }),
+    ).toBe('Només pots retirar el que has aportat (200,00 €).')
+  })
+
+  it('keeps the short text of a shared pot when the amount is unknown (US-32)', () => {
+    expect(amountErrorMessage('250,00', { limit: 20000, overLimit: 'WITHDRAWAL_OVER_CONTRIBUTION' })).toBe(
+      'Només pots retirar el que has aportat.',
+    )
+  })
 })
 
 describe('toUserMessage', () => {
@@ -93,6 +109,27 @@ describe('toUserMessage', () => {
     expect(messageForCode('CATEGORY_NOT_ALLOWED')).toBe(
       "S'ha produït un error inesperat. Torna-ho a provar més tard.",
     )
+  })
+
+  it.each([
+    ['TOO_MANY_MEMBERS', 'Màxim 5 membres'],
+    ['INVALID_INVITEES', 'Revisa els convidats.'],
+    ['INVITATION_NOT_FOUND', 'Aquesta invitació ja no existeix.'],
+    ['WITHDRAWAL_OVER_CONTRIBUTION', 'Només pots retirar el que has aportat.'],
+    ['CREATOR_CANNOT_LEAVE', 'Qui ha creat la guardiola no la pot abandonar.'],
+    ['AUTO_CONTRIBUTION_NOT_ALLOWED', 'Una guardiola compartida no pot tenir aportació automàtica.'],
+  ])('gives the shared-pot code %s the text of docs/api.md §23.10', (code, text) => {
+    expect(toUserMessage({ code, message: 'x' })).toBe(text)
+  })
+
+  it('says how much can be withdrawn, from details (US-32, criterion 6)', () => {
+    const failure = { code: 'WITHDRAWAL_OVER_CONTRIBUTION', message: 'x', details: { contributed: 20000 } }
+
+    expect(toUserMessage(failure)).toBe('Només pots retirar el que has aportat (200,00\u00a0€).')
+  })
+
+  it('still explains the withdrawal limit when details are missing', () => {
+    expect(messageForCode('WITHDRAWAL_OVER_CONTRIBUTION')).toBe('Només pots retirar el que has aportat.')
   })
 
   it('says how much can still be topped up today, from details', () => {
