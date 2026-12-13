@@ -42,22 +42,29 @@ from app.repositories.atomic import Atomic
 from app.services.auto_schedule import first_date, is_pending, next_period, pause_for_goal, reaches_goal
 from app.services.errors import (
     AUTO_CONTRIBUTION_EXISTS,
+    AUTO_CONTRIBUTION_NOT_ALLOWED,
     AUTO_CONTRIBUTION_NOT_FOUND,
     INVALID_AMOUNT,
     POT_NOT_FOUND,
     ApiError,
 )
 from app.services.notifications import send_auto_contribution_failed
-from app.services.pot_service import ContributionWrite, money_lock, write_contribution
+from app.services.pot_service import ContributionWrite, money_lock, visible_pot, write_contribution
 from app.services.xp_service import apply, plan_contribution
 
 
 def get_auto_contribution(
     user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributionRepository
 ) -> AutoContribution | None:
-    """L'aportació automàtica d'una guardiola de l'usuari, o `None` si no en té (§19.2)."""
-    if pots.get_by_user(user_id, pot_id) is None:
+    """L'aportació automàtica d'una guardiola de l'usuari, o `None` si no en té (§19.2).
+
+    Una compartida no en pot tenir (P187): els seus membres sempre reben `None`.
+    """
+    pot = visible_pot(user_id, pot_id, pots)
+    if pot is None:
         raise ApiError(POT_NOT_FOUND)
+    if pot.shared:
+        return None
     return autos.get(pot_id)
 
 
@@ -72,8 +79,11 @@ def schedule(
     now: datetime | None = None,
 ) -> AutoContribution:
     """Programa l'aportació automàtica d'una guardiola, activa i amb la primera data (§19.3)."""
-    if pots.get_by_user(user_id, pot_id) is None:
+    pot = visible_pot(user_id, pot_id, pots)
+    if pot is None:
         raise ApiError(POT_NOT_FOUND)
+    if pot.shared:
+        raise ApiError(AUTO_CONTRIBUTION_NOT_ALLOWED)
     if amount <= 0:
         raise ApiError(INVALID_AMOUNT)
     if autos.get(pot_id) is not None:
@@ -147,7 +157,7 @@ def edit(
     Activa: la propera es torna a calcular amb la regla del primer dia, encara que només
     canviï l'import. Pausada: continua pausada i amb el mateix motiu; editar no la reprèn.
     """
-    if pots.get_by_user(user_id, pot_id) is None:
+    if visible_pot(user_id, pot_id, pots) is None:
         raise ApiError(POT_NOT_FOUND)
     if amount <= 0:
         raise ApiError(INVALID_AMOUNT)
@@ -179,8 +189,11 @@ def delete(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributi
 
 def _scheduled(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributionRepository) -> AutoContribution:
     """L'aportació d'una guardiola de l'usuari. Primer es mira la guardiola i després
-    l'aportació (§19.4): POT_NOT_FOUND i després AUTO_CONTRIBUTION_NOT_FOUND."""
-    if pots.get_by_user(user_id, pot_id) is None:
+    l'aportació (§19.4): POT_NOT_FOUND i després AUTO_CONTRIBUTION_NOT_FOUND.
+
+    Per a un membre d'una compartida la guardiola existeix (§23.6) però no en pot tenir cap.
+    """
+    if visible_pot(user_id, pot_id, pots) is None:
         raise ApiError(POT_NOT_FOUND)
     auto = autos.get(pot_id)
     if auto is None:

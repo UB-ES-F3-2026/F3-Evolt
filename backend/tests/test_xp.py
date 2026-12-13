@@ -126,6 +126,11 @@ def test_xp02_the_first_pot_of_a_user_gives_fifty_xp(client: TestClient) -> None
         "color": "purple",
         "percentage": 0,
         "goalStatus": "in_progress",
+        # Els camps de les compartides (§23.1), amb els valors d'una normal.
+        "shared": False,
+        "isCreator": True,
+        "myContribution": None,
+        "members": None,
     }
     assert _changes(body) == [("xp-09", 50, "gain", "first_pot", "Primera guardiola")]
     assert body["xp"]["changes"][0]["date"][-6:] in {"+01:00", "+02:00"}

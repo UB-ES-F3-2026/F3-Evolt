@@ -31,7 +31,17 @@ vi.mock('vue-router', async (importOriginal) => ({
   useRoute: () => route,
 }))
 
-const vacances: Pot = { id: 'pot-01', name: 'Vacances', balance: 15000, target: 100000, color: 'blue' }
+const vacances: Pot = {
+  id: 'pot-01',
+  name: 'Vacances',
+  balance: 15000,
+  target: 100000,
+  color: 'blue',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
 const scheduled: AutoContribution = {
   potId: 'pot-01',
   amount: 2500,
@@ -49,7 +59,7 @@ beforeEach(() => {
   vi.mocked(getAutoContribution).mockReset()
   vi.mocked(editAutoContribution).mockReset()
   router.replace.mockClear()
-  vi.mocked(getPots).mockResolvedValue([vacances])
+  vi.mocked(getPots).mockResolvedValue({ items: [vacances], invitations: [] })
   // Back to create mode: a test that wants US-41 edit mode sets the query itself.
   setRouteQuery({})
 })

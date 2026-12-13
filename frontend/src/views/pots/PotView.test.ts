@@ -1,24 +1,27 @@
 // @vitest-environment jsdom
-import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { formatCents } from '@/models/money'
-import type { AutoContribution, Pot } from '@/models/pot'
+import type { AutoContribution, Pot, PotMember } from '@/models/pot'
 import {
   deleteAutoContribution,
   getAutoContribution,
   getPotMovements,
   getPots,
+  leavePot,
   pauseAutoContribution,
   resumeAutoContribution,
 } from '@/services/pots/potsService'
 import PotView from './PotView.vue'
 
 // The view is thin over usePotViewModel, so the services it talks to are mocked and
-// the real viewmodel runs: mount triggers `load` onMounted (US-20, US-21).
+// the real viewmodel runs: mount triggers `load` onMounted (US-20, US-21, US-32).
 vi.mock('@/services/pots/potsService', () => ({
   getPots: vi.fn(),
   getPotMovements: vi.fn(),
   getAutoContribution: vi.fn(),
+  leavePot: vi.fn(),
   pauseAutoContribution: vi.fn(),
   resumeAutoContribution: vi.fn(),
   deleteAutoContribution: vi.fn(),
@@ -32,6 +35,10 @@ const vacances: Pot = {
   color: 'blue',
   percentage: 15,
   goalStatus: 'in_progress',
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
 }
 const emergencies: Pot = {
   id: 'pot-02',
@@ -41,6 +48,55 @@ const emergencies: Pot = {
   color: 'blue',
   percentage: null,
   goalStatus: null,
+  shared: false,
+  isCreator: true,
+  myContribution: null,
+  members: null,
+}
+const members: PotMember[] = [
+  {
+    user: { id: 'usr-05', name: 'Izan', username: 'izanfarreny47' },
+    status: 'member',
+    contributed: 15000,
+    isCreator: true,
+    isMe: false,
+  },
+  { user: { id: 'usr-01', name: 'Usuari demo', username: 'demo' }, status: 'member', contributed: 20000, isCreator: false, isMe: true },
+  {
+    user: { id: 'usr-08', name: 'Martí', username: 'sudo-itramplay' },
+    status: 'pending',
+    contributed: 0,
+    isCreator: false,
+    isMe: false,
+  },
+]
+// Someone else's shared pot: the only kind that can be left (US-32 criterion 8).
+const lisboa: Pot = {
+  id: 'pot-04',
+  name: 'Viatge a Lisboa',
+  balance: 45000,
+  target: 120000,
+  color: 'teal',
+  percentage: 38,
+  goalStatus: 'in_progress',
+  shared: true,
+  isCreator: false,
+  myContribution: 20000,
+  members,
+}
+
+function makeRouter(): Router {
+  const empty = { template: '<div />' }
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: empty },
+      { path: '/guardioles', name: 'pots', component: empty },
+      { path: '/guardioles/:potId', name: 'pot', component: empty },
+      { path: '/guardioles/:potId/aportar', name: 'contribute', component: empty },
+      { path: '/guardioles/:potId/retirar', name: 'withdraw', component: empty },
+    ],
+  })
 }
 
 // The fixture of the mockup US-21-programada: «25,00 € cada mes», next on 1 December.
@@ -65,6 +121,7 @@ const pausedByPerson: AutoContribution = {
 beforeEach(() => {
   vi.mocked(getPots).mockReset()
   vi.mocked(getPotMovements).mockReset()
+  vi.mocked(leavePot).mockReset()
   vi.mocked(getAutoContribution).mockReset()
   vi.mocked(pauseAutoContribution).mockReset()
   vi.mocked(resumeAutoContribution).mockReset()
@@ -78,14 +135,18 @@ async function mountView(
   pot: Pot,
   autoContribution: AutoContribution | null = null,
   attachToBody = false,
-): Promise<VueWrapper> {
-  vi.mocked(getPots).mockResolvedValue([pot])
+) {
+  vi.mocked(getPots).mockResolvedValue({ items: [pot], invitations: [] })
   vi.mocked(getAutoContribution).mockResolvedValue(autoContribution)
+  const router = makeRouter()
+  await router.push(`/guardioles/${pot.id}`)
+  await router.isReady()
   const wrapper = mount(PotView, {
     props: { potId: pot.id },
     // Only the tests that read the document's focus need the screen inside the page.
     ...(attachToBody ? { attachTo: document.body } : {}),
     global: {
+      plugins: [router],
       stubs: {
         // The shell only provides layout; its slot is what the view renders.
         AppShell: { template: '<div><slot /></div>' },
@@ -94,11 +155,15 @@ async function mountView(
     },
   })
   await flushPromises()
-  return wrapper
+  return { wrapper, router }
+}
+
+function plain(text: string): string {
+  return text.replace(/[\u00a0\u202f]/g, ' ')
 }
 
 /** The card's link to the form, only present while no plan is scheduled. */
-function cardLink(wrapper: VueWrapper) {
+function cardLink(wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) {
   return wrapper
     .findAllComponents(RouterLinkStub)
     .find((link) => link.text().includes('Aportació automàtica'))
@@ -106,16 +171,17 @@ function cardLink(wrapper: VueWrapper) {
 
 describe('PotView', () => {
   it('shows the goal progress for a pot with a target (OP-01)', async () => {
-    const wrapper = await mountView(vacances)
+    const { wrapper } = await mountView(vacances)
 
     expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     expect(wrapper.find('.progress-percent').text()).toContain('15\u00A0%')
     expect(wrapper.text()).toContain('Objectiu:')
     expect(wrapper.text()).toContain('Aportar')
+    expect(wrapper.text()).toContain('Saldo de la guardiola')
   })
 
   it('shows no progress for a pot without a target, but keeps «Aportar» (OP-02)', async () => {
-    const wrapper = await mountView(emergencies)
+    const { wrapper } = await mountView(emergencies)
 
     expect(wrapper.find('[role="progressbar"]').exists()).toBe(false)
     expect(wrapper.find('.progress-percent').exists()).toBe(false)
@@ -124,7 +190,7 @@ describe('PotView', () => {
   })
 
   it('AUP-01: with no plan the whole card invites to program one and opens the form (US-21 criteri 1)', async () => {
-    const wrapper = await mountView(vacances)
+    const { wrapper } = await mountView(vacances)
 
     const card = wrapper.find('.auto-card')
     expect(card.text()).toContain('Aportació automàtica')
@@ -134,7 +200,7 @@ describe('PotView', () => {
   })
 
   it('AUP-05: a running plan paints its amount, its next day and the «Activa» badge, with no link (US-21 criteri 3)', async () => {
-    const wrapper = await mountView(vacances, monthly)
+    const { wrapper } = await mountView(vacances, monthly)
 
     const card = wrapper.find('.auto-card')
     expect(card.find('.line').text()).toContain('25,00\u00A0€')
@@ -149,7 +215,7 @@ describe('PotView', () => {
   })
 
   it('AC-1 GAP-01: an active plan carries «Pausar», «Editar» and an outlined red «Eliminar» (US-41)', async () => {
-    const wrapper = await mountView(vacances, monthly)
+    const { wrapper } = await mountView(vacances, monthly)
 
     const card = wrapper.find('.auto-card')
     const buttons = card.findAll('button.action')
@@ -168,7 +234,7 @@ describe('PotView', () => {
   })
 
   it('AUP-08: a plan paused by the reached goal says «Pausada» and «Objectiu assolit» (US-21 criteri 8)', async () => {
-    const wrapper = await mountView(vacances, {
+    const { wrapper } = await mountView(vacances, {
       ...monthly,
       status: 'paused',
       pausedReason: 'goal_achieved',
@@ -182,7 +248,7 @@ describe('PotView', () => {
   })
 
   it('AC-3 GAP-09: a plan paused by the reached goal also offers «Reprendre» (US-41)', async () => {
-    const wrapper = await mountView(vacances, {
+    const { wrapper } = await mountView(vacances, {
       ...monthly,
       status: 'paused',
       pausedReason: 'goal_achieved',
@@ -196,7 +262,7 @@ describe('PotView', () => {
   })
 
   it('AC-2 GAP-02: a plan paused by the person paints «Pausada», the day line and «Reprendre» (US-41)', async () => {
-    const wrapper = await mountView(vacances, pausedByPerson)
+    const { wrapper } = await mountView(vacances, pausedByPerson)
 
     const card = wrapper.find('.auto-card')
     expect(card.find('.badge').text()).toBe('Pausada')
@@ -209,8 +275,8 @@ describe('PotView', () => {
 
   describe('«Eliminar» (US-41 AC-5)', () => {
     /** «Eliminar» on the plan card only opens the dialog; nothing is sent yet. */
-    async function openDeleteDialog(): Promise<VueWrapper> {
-      const wrapper = await mountView(vacances, monthly)
+    async function openDeleteDialog(): Promise<Awaited<ReturnType<typeof mountView>>['wrapper']> {
+      const { wrapper } = await mountView(vacances, monthly)
       await wrapper.find('.auto-card button.danger').trigger('click')
       return wrapper
     }
@@ -278,7 +344,7 @@ describe('PotView', () => {
         answer = resolve
       }),
     )
-    const wrapper = await mountView(vacances, monthly)
+    const { wrapper } = await mountView(vacances, monthly)
 
     await wrapper.find('.auto-card button.action').trigger('click')
 
@@ -310,7 +376,7 @@ describe('PotView', () => {
         answer = resolve
       }),
     )
-    const wrapper = await mountView(vacances, monthly)
+    const { wrapper } = await mountView(vacances, monthly)
 
     await wrapper.find('.auto-card button.danger').trigger('click')
     await wrapper.find('button.confirm').trigger('click')
@@ -332,7 +398,7 @@ describe('PotView', () => {
         answer = resolve
       }),
     )
-    const wrapper = await mountView(vacances, monthly, true)
+    const { wrapper } = await mountView(vacances, monthly, true)
 
     const toggle = wrapper.find('.auto-card button.action')
     ;(toggle.element as HTMLElement).focus()
@@ -357,7 +423,7 @@ describe('PotView', () => {
 
   it('AC-5: after a delete the focus lands on the card and the empty state is announced (ux F1, ux F5)', async () => {
     vi.mocked(deleteAutoContribution).mockResolvedValue(undefined)
-    const wrapper = await mountView(vacances, monthly, true)
+    const { wrapper } = await mountView(vacances, monthly, true)
 
     await wrapper.find('.auto-card button.danger').trigger('click')
     await wrapper.find('button.confirm').trigger('click')
@@ -372,7 +438,7 @@ describe('PotView', () => {
 
   it('AC-6 GAP-10: a failed «Pausar» paints the error under the buttons and the plan stays active', async () => {
     vi.mocked(pauseAutoContribution).mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'x' })
-    const wrapper = await mountView(vacances, monthly)
+    const { wrapper } = await mountView(vacances, monthly)
 
     await wrapper.find('.auto-card button.action').trigger('click')
     await flushPromises()
@@ -385,5 +451,73 @@ describe('PotView', () => {
     expect(card.find('.badge').text()).toBe('Activa')
     expect(card.findAll('button.action')[0].text()).toBe('Pausar')
     wrapper.unmount()
+  })
+
+  it('a normal pot has no «Aportacions», no «Abandonar» and keeps its label', async () => {
+    const { wrapper } = await mountView(vacances)
+
+    expect(wrapper.text()).not.toContain('Aportacions')
+    expect(wrapper.find('.leave').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Saldo de la guardiola')
+  })
+
+  it('US-32 criteria 1 and 4: a shared pot shows «Total de la guardiola · Compartida» and one row per member', async () => {
+    const { wrapper } = await mountView(lisboa)
+
+    expect(wrapper.text()).toContain('Total de la guardiola · Compartida')
+    expect(wrapper.text()).toContain('Aportacions')
+    expect(wrapper.findAll('.member-row')).toHaveLength(members.length)
+    expect(wrapper.text()).toContain('Jo')
+    expect(wrapper.text()).toContain('Pendent')
+    expect(plain(wrapper.text())).toContain('0,00 €')
+    expect(plain(wrapper.text())).toContain('200,00 €')
+  })
+
+  it('P187: a shared pot has no «Aportació automàtica» card', async () => {
+    const { wrapper } = await mountView(lisboa)
+
+    expect(wrapper.find('.auto-card').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Aportació automàtica')
+  })
+
+  it('US-32 criterion 8: whoever created the pot has no «Abandonar la guardiola»', async () => {
+    const { wrapper } = await mountView({ ...lisboa, isCreator: true })
+
+    expect(wrapper.find('.leave').exists()).toBe(false)
+  })
+
+  it('US-32 criterion 7: «Abandonar la guardiola» asks first, with the amount that goes back', async () => {
+    const { wrapper } = await mountView(lisboa)
+
+    await wrapper.get('.leave').trigger('click')
+
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.text()).toContain('Abandonar la guardiola')
+    expect(plain(dialog.text())).toContain(
+      'Sortiràs de «Viatge a Lisboa» i els 200,00 € que hi has aportat tornaran al teu saldo principal.',
+    )
+    expect(vi.mocked(leavePot)).not.toHaveBeenCalled()
+  })
+
+  it('«Cancel·lar» closes the window without leaving the pot', async () => {
+    const { wrapper } = await mountView(lisboa)
+    await wrapper.get('.leave').trigger('click')
+
+    await wrapper.get('[role="dialog"] .cancel').trigger('click')
+
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(vi.mocked(leavePot)).not.toHaveBeenCalled()
+  })
+
+  it('US-32 criterion 7: «Abandonar» leaves the pot and goes back to the list', async () => {
+    vi.mocked(leavePot).mockResolvedValue({ balance: 382521, movement: null, xp: { changes: [], total: 0, level: 1, levelUp: false } })
+    const { wrapper, router } = await mountView(lisboa)
+    await wrapper.get('.leave').trigger('click')
+
+    await wrapper.get('[role="dialog"] .confirm').trigger('click')
+    await flushPromises()
+
+    expect(vi.mocked(leavePot)).toHaveBeenCalledWith('pot-04')
+    expect(router.currentRoute.value.name).toBe('pots')
   })
 })

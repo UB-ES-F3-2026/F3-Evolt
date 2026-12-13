@@ -9,6 +9,7 @@ import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import MovementRow from '@/components/MovementRow.vue'
+import PotMemberRow from '@/components/PotMemberRow.vue'
 import PotProgress from '@/components/PotProgress.vue'
 import { AUTO_CONTRIBUTION_NONE_TEXT, autoContributionDeleteMessage } from '@/models/pot'
 import { useBalanceVisibility } from '@/viewmodels/useBalanceVisibility'
@@ -22,7 +23,15 @@ const {
   autoContribution,
   title,
   hasHistory,
+  isShared,
+  members,
+  summaryLabel,
   canWithdraw,
+  canLeave,
+  leaveMessage,
+  isLeaveDialogOpen,
+  isLeaving,
+  leaveError,
   isLoading,
   error,
   isActionPending,
@@ -31,6 +40,9 @@ const {
   deleteError,
   isDeleting,
   load,
+  openLeave,
+  closeLeave,
+  confirmLeave,
   toggleAutoContribution,
   askToDeleteAutoContribution,
   keepAutoContribution,
@@ -72,7 +84,7 @@ onMounted(load)
         <span class="icon">
           <PiggyBank :size="24" />
         </span>
-        <h2 class="label">Saldo de la guardiola</h2>
+        <h2 class="label">{{ summaryLabel }}</h2>
         <MoneyAmount class="balance" :cents="pot.balance" :hidden="isHidden" />
         <p v-if="pot.target !== null" class="target">
           Objectiu:
@@ -93,11 +105,22 @@ onMounted(load)
           <!-- A real disabled button: an empty pot has nothing to take out and it cannot get focus. -->
           <button v-else type="button" class="action withdraw" disabled>Retirar</button>
         </div>
+        <!-- Only the people who joined someone else's pot can leave it (criterion 8). -->
+        <button v-if="canLeave" type="button" class="leave" @click="openLeave">Abandonar la guardiola</button>
+      </section>
+
+      <!-- What each member has put in, creator first and invited people still «Pendent» (mockup US-32-detall). -->
+      <section v-if="isShared" class="card">
+        <h2 class="label section-title">Aportacions</h2>
+        <ul class="members">
+          <PotMemberRow v-for="member in members" :key="member.user.id" :member="member" :hidden="isHidden" />
+        </ul>
       </section>
 
       <!-- Its own card under the actions, as the US-21 mockups draw it. The host is focusable so
-           a finished delete can move the focus here once its own button is gone (ux F1). -->
-      <div ref="autoCardHost" class="auto-card-host" tabindex="-1">
+           a finished delete can move the focus here once its own button is gone (ux F1).
+           A shared pot cannot have an automatic contribution (US-32, P187). -->
+      <div v-if="!isShared" ref="autoCardHost" class="auto-card-host" tabindex="-1">
         <!-- A pause or a delete both wait: while either runs, the whole card is in flight. -->
         <AutoContributionCard
           :pot-id="pot.id"
@@ -134,6 +157,19 @@ onMounted(load)
         @confirm="confirmDelete"
       />
     </template>
+
+    <!-- The backend answer replaces the question, so the reason stays on screen (criterion 7). -->
+    <ConfirmDialog
+      v-if="isLeaveDialogOpen"
+      title="Abandonar la guardiola"
+      :message="leaveError ?? leaveMessage"
+      confirm-label="Abandonar"
+      cancel-label="Cancel·lar"
+      danger
+      :busy="isLeaving"
+      @confirm="confirmLeave"
+      @cancel="closeLeave"
+    />
   </AppShell>
 </template>
 
@@ -172,6 +208,10 @@ onMounted(load)
   margin: 0;
   font-size: 0.875rem;
   color: var(--color-muted);
+}
+
+.section-title {
+  font-weight: 700;
 }
 
 .balance {
@@ -241,6 +281,20 @@ onMounted(load)
   white-space: nowrap;
 }
 
+.leave {
+  /* Mockup US-32-detall: «Abandonar la guardiola» is red text, not a button with a frame. */
+  align-self: center;
+  margin-top: 1rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-error);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.members,
 .history {
   margin: 0.5rem 0 0;
   padding: 0;
