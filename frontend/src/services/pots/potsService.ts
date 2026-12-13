@@ -6,11 +6,15 @@ import {
   mockAcceptInvitation,
   mockContribute,
   mockCreatePot,
+  mockDeleteAutoContribution,
+  mockEditAutoContribution,
   mockGetAutoContribution,
   mockLeavePot,
+  mockPauseAutoContribution,
   mockPotMovements,
   mockPots,
   mockRejectInvitation,
+  mockResumeAutoContribution,
   mockScheduleAutoContribution,
   mockWithdraw,
 } from '@/mocks/pots'
@@ -97,6 +101,40 @@ export async function scheduleAutoContribution(
     ? mockScheduleAutoContribution(potId, request)
     : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution`, request)
   return fromApiAutoContribution(json)
+}
+
+/** POST /api/pots/{potId}/auto-contribution/pause (docs/api.md §19.4, US-41): the plan stays, it stops firing. */
+export async function pauseAutoContribution(potId: string): Promise<AutoContribution> {
+  const json = useMocks()
+    ? mockPauseAutoContribution(potId)
+    : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution/pause`, undefined)
+  return fromApiAutoContribution(json)
+}
+
+/** POST /api/pots/{potId}/auto-contribution/resume (docs/api.md §19.4, US-41): the paused plan fires again. */
+export async function resumeAutoContribution(potId: string): Promise<AutoContribution> {
+  const json = useMocks()
+    ? mockResumeAutoContribution(potId)
+    : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution/resume`, undefined)
+  return fromApiAutoContribution(json)
+}
+
+/** POST /api/pots/{potId}/auto-contribution/edit (docs/api.md §19.5, US-41): same body shape as schedule (§19.3). */
+export async function editAutoContribution(
+  potId: string,
+  request: ScheduleAutoContributionRequest,
+): Promise<AutoContribution> {
+  const json = useMocks()
+    ? mockEditAutoContribution(potId, request)
+    : await apiPost<AutoContributionJson>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution/edit`, request)
+  return fromApiAutoContribution(json)
+}
+
+/** POST /api/pots/{potId}/auto-contribution/delete (docs/api.md §19.5, US-41): removes the plan, moves no money. */
+export async function deleteAutoContribution(potId: string): Promise<void> {
+  if (useMocks()) mockDeleteAutoContribution(potId)
+  // The delete has no body (docs/api.md §19.5) and answers { status: 'ok' }, which the screen ignores.
+  else await apiPost<{ status: string }>(`/api/pots/${encodeURIComponent(potId)}/auto-contribution/delete`, undefined)
 }
 
 /**
