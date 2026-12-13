@@ -106,11 +106,11 @@ them production**: test on pre-production, fix there, then promote.
 | Environment | Branch | Status |
 |-------------|--------|--------|
 | **Production** | `main` | Live on Render: web `https://f3-evolt.onrender.com`, API `https://evolt-api.onrender.com`, Firestore. Render's native auto-deploy publishes every merge to `main`; the `Deploy` workflow stays dormant (`DEPLOY_ENABLED` unset) so it never deploys twice (`docs/deploy.md`) |
-| **Pre-production** | `develop` | **Not created yet** (DevOps; moved to Sprint 3 on 23/11/2026). Same setup as production, with its own Firestore data, never production's |
+| **Pre-production** | `develop` | Live on Render (TR06.5): web `https://f3-evolt-preprod.onrender.com`, API `https://evolt-api-preprod.onrender.com`, its own Firestore project `evolt-preprod`, never production's. Render's native auto-deploy publishes every merge to `develop`; it never uses `deploy.yml` (`docs/deploy.md` → Pre-production) |
 
-Until pre-production exists, check a story before its PR to `develop` by running
-it locally from the story branch, with `STORAGE=firestore` on the Firestore
-emulator (`backend/tests/test_firestore.py` explains how).
+Before its PR to `develop`, check a story locally from the story branch, with
+`STORAGE=firestore` on the Firestore emulator (`backend/tests/test_firestore.py`
+explains how). Once it is merged, check it again on pre-production.
 
 ## Quality gates
 

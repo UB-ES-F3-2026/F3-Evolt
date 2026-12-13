@@ -12,6 +12,7 @@ function movement(n: number): Movement {
     type: n % 2 ? 'expense' : 'income',
     icon: 'other',
     category: n % 2 ? 'other' : null,
+    commission: null,
   }
 }
 

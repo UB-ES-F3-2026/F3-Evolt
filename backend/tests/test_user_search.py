@@ -19,7 +19,8 @@ EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
 SUMMARY_KEYS = {"id", "name", "username"}
 PASSWORD = "Platja2026"
 # Llista inicial de l'usuari 1 (CU-01): tots els altres, pel nom visible.
-INITIAL_LIST = ["Alicia", "Huabin", "Izan", "Jiajun", "Junhao", "Martí", "Usuari nou"]
+# El client premium (usuari 9, T29.1) hi surt després d'Alicia (§21.7, P159).
+INITIAL_LIST = ["Alicia", "Client premium", "Huabin", "Izan", "Jiajun", "Junhao", "Martí", "Usuari nou"]
 HUABIN = {"id": "usr-04", "name": "Huabin", "username": "123huabin123"}
 NOT_FOUND_BODY = {"code": "RECIPIENT_NOT_FOUND", "message": "No hem trobat aquest destinatari."}
 
@@ -184,7 +185,7 @@ def test_at_most_10_results_by_name(client: TestClient) -> None:
 
     names = _names(_search(client))
 
-    assert names == INITIAL_LIST + ["Zoe 00", "Zoe 01", "Zoe 02"]
+    assert names == INITIAL_LIST + ["Zoe 00", "Zoe 01"]
 
 
 # --- Comptes pendents i usuaris sense nom ---------------------------------------------------
@@ -203,7 +204,7 @@ def test_a_verified_user_without_name_has_null_name(client: TestClient) -> None:
     # CU-16: la pantalla mostra l'@usuari com a nom.
     _register_and_verify(client, "anna@x.com")
 
-    assert _search(client, "anna") == [{"id": "usr-09", "name": None, "username": "anna"}]
+    assert _search(client, "anna") == [{"id": "usr-10", "name": None, "username": "anna"}]
 
 
 def test_usernames_come_from_the_email_and_never_repeat(client: TestClient) -> None:
@@ -220,19 +221,19 @@ def test_a_phone_user_is_usuari_and_its_id(client: TestClient) -> None:
     # CU-23: no es fa servir el telèfon per a l'@usuari.
     _register_and_verify(client, "600 11 22 33")
 
-    assert _search(client, "600112233") == [{"id": "usr-09", "name": None, "username": "usuari9"}]
+    assert _search(client, "600112233") == [{"id": "usr-10", "name": None, "username": "usuari10"}]
 
 
 def test_no_two_users_can_share_a_username(client: TestClient) -> None:
     # §13.9 (#212c): l'@usuari és únic, també amb la forma de reserva `usuari<id>`
     # i amb el número que afegeix `first_free`.
-    _register_and_verify(client, "600 11 22 33")  # usr-09: sense @usuari desat → usuari9
-    _register_and_verify(client, "usuari9@x.com")  # usr-10 → usuari9_, mai usuari9
-    _register_and_verify(client, "usuari9_@x.com")  # usr-11 → usuari9_2, perquè usuari9_ ja hi és
+    _register_and_verify(client, "600 11 22 33")  # usr-10: sense @usuari desat → usuari10
+    _register_and_verify(client, "usuari10@x.com")  # usr-11 → usuari10_, mai usuari10
+    _register_and_verify(client, "usuari10_@x.com")  # usr-12 → usuari10_2, perquè usuari10_ ja hi és
 
-    usernames = [client.get(f"/api/users/usr-{user_id:02d}").json()["username"] for user_id in range(1, 12)]
+    usernames = [client.get(f"/api/users/usr-{user_id:02d}").json()["username"] for user_id in range(1, 13)]
 
-    assert usernames[8:] == ["usuari9", "usuari9_", "usuari9_2"]
+    assert usernames[9:] == ["usuari10", "usuari10_", "usuari10_2"]
     assert len(set(usernames)) == len(usernames)
 
 
@@ -274,7 +275,7 @@ def test_a_pending_user_is_not_found(client: TestClient) -> None:
 
 @pytest.mark.memory_only
 def test_seed_users_have_their_team_alias_and_phone(client: TestClient) -> None:
-    # CU-01 i §13.9: vuit usuaris actius, i el telèfon del mockup de US-13 és Huabin.
+    # CU-01 i §13.9: vuit usuaris actius més el premium (§21.7), i el telèfon del mockup de US-13 és Huabin.
     users = {user.id: (user.name, user.username, user.phone) for user in _seed(client).users.values()}
 
     assert users == {
@@ -286,6 +287,7 @@ def test_seed_users_have_their_team_alias_and_phone(client: TestClient) -> None:
         6: ("Jiajun", "yayuuun", "+34611223304"),
         7: ("Junhao", "junhaozhang", "+34611223305"),
         8: ("Martí", "sudo-itramplay", "+34611223306"),
+        9: ("Client premium", "premium", "+34611223309"),
     }
     assert all(user.status == STATUS_ACTIVE for user in _seed(client).users.values())
 

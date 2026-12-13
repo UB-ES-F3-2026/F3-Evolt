@@ -253,6 +253,7 @@ def test_history_is_newest_first_and_a_tie_goes_to_the_one_created_later(client:
         "type": "income",
         # Camp nou de la T28.2 (§21.4, P153): els canvis no tenen contrapart.
         "counterparty": None,
+        "commission": None,
     }
 
 

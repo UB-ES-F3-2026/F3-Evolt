@@ -133,6 +133,8 @@ The frontend runs on [Render](https://render.com) as a free **Static Site**
 (it never sleeps) and talks to the deployed backend:
 
 - **Public URL:** https://f3-evolt.onrender.com
+- **Pre-production:** https://f3-evolt-preprod.onrender.com publishes `develop`
+  ([`docs/deploy.md`](docs/deploy.md#pre-production-develop)).
 - **Branch:** `main` (the demo line). Render's native auto-deploy is on, so
   every merge to `main` deploys by itself (release steps in
   [`docs/deploy.md`](docs/deploy.md#release-with-native-auto-deploy-today)).
@@ -292,15 +294,20 @@ python -m pytest
 Install the new dependency first (`pip install -r requirements.txt`) and keep the
 emulator running in another terminal.
 
-**Real project:** the queries only filter by one field, so no composite index is
-needed (`firestore.indexes.json` is empty on purpose). The service-account key goes
-in `GOOGLE_APPLICATION_CREDENTIALS`, outside the repo.
+**Real project:** the queries only filter by one field, except the premium monthly
+sum, which needs the composite index declared in `firestore.indexes.json`
+(`premium_usage`: `user_id` + `date`). Render does not deploy that file: each project
+needs it deployed once ([`docs/deploy.md`](docs/deploy.md#pre-production-develop) →
+Firestore indexes). The service-account key goes in
+`GOOGLE_APPLICATION_CREDENTIALS`, outside the repo.
 
 ### Deploy (TR06.1)
 
 The backend runs on [Render](https://render.com) (free plan) as a Web Service:
 
 - **Public URL:** https://evolt-api.onrender.com (e.g. [`/api/health`](https://evolt-api.onrender.com/api/health))
+- **Pre-production:** https://evolt-api-preprod.onrender.com publishes `develop`, with its
+  own Firestore project ([`docs/deploy.md`](docs/deploy.md#pre-production-develop)).
 - **Branch:** `main` (the demo line). Render's native auto-deploy is on, so
   every merge to `main` deploys by itself (release steps in
   [`docs/deploy.md`](docs/deploy.md#release-with-native-auto-deploy-today)).
