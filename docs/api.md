@@ -6135,7 +6135,7 @@ Les rutes de sempre, `POST /api/pots/{potId}/contributions` ([9.4](#94-post-apip
   - Cada aportació dona XP a qui aporta, com qualsevol aportació, i compta per al màxim diari de qui aporta.
   - «Objectiu assolit» (+100) el guanya el membre que fa l'aportació que hi arriba, una sola vegada per guardiola.
   - En retirar es resta l'aportació amb XP més recent **de qui retira** a aquesta guardiola, amb la regla de la P140: mai la d'un altre membre.
-- **Aportació automàtica** (P187). Una guardiola compartida no en pot tenir (US-32, casos especials). Amb la US-21, `POST /api/pots/{potId}/auto-contribution` d'una compartida respon `422 AUTO_CONTRIBUTION_NOT_ALLOWED`, i `GET` respon `{ "autoContribution": null }` (apartat 19 del contracte de la T21.1).
+- **Aportació automàtica** (P187). Una guardiola compartida no en pot tenir (US-32, casos especials). Amb la US-21, `POST /api/pots/{potId}/auto-contribution` d'una compartida respon `422 AUTO_CONTRIBUTION_NOT_ALLOWED`, i `GET` respon `{ "autoContribution": null }` (apartat 19 del contracte de la T21.1). Com que no en té mai cap, pausar, reprendre, editar i eliminar (US-41) responen `404 AUTO_CONTRIBUTION_NOT_FOUND` a qualsevol membre.
 
 **Exemple** (criteri 6, mockup `US-32-retirar-limit`). Després del pas 4, l'usuari 1 (`myContribution: 20000`) retira `25000` de `pot-04`:
 

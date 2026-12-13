@@ -797,6 +797,18 @@ def test_gc35_a_shared_pot_cannot_have_an_automatic_contribution(client: TestCli
         assert (read.status_code, read.json()) == (200, {"autoContribution": None})
 
 
+@pytest.mark.parametrize("action", ["pause", "resume", "edit", "delete"])
+def test_gc35_a_shared_pot_has_no_plan_to_manage(client: TestClient, action: str) -> None:
+    # GC-35 amb la US-41 (§19.4, §19.5, §23.6): la guardiola existeix per als membres, l'aportació no.
+    _lisbon(client)
+    body = {"amount": 1000, "frequency": "monthly", "day": 1} if action == "edit" else None
+
+    for user_id in (DEMO, IZAN):
+        response = client.post(f"/api/pots/pot-04/auto-contribution/{action}", json=body, headers=_as(user_id))
+
+        assert (response.status_code, response.json()["code"]) == (404, "AUTO_CONTRIBUTION_NOT_FOUND")
+
+
 def test_gc37_leaving_with_nothing_contributed_takes_away_no_xp(client: TestClient) -> None:
     # GC-37 (P186, decisió del PO del 5/12): abandonar només resta XP si torna diners.
     _lisbon(client)

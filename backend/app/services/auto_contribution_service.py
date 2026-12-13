@@ -157,7 +157,7 @@ def edit(
     Activa: la propera es torna a calcular amb la regla del primer dia, encara que només
     canviï l'import. Pausada: continua pausada i amb el mateix motiu; editar no la reprèn.
     """
-    if pots.get_by_user(user_id, pot_id) is None:
+    if visible_pot(user_id, pot_id, pots) is None:
         raise ApiError(POT_NOT_FOUND)
     if amount <= 0:
         raise ApiError(INVALID_AMOUNT)
@@ -189,8 +189,11 @@ def delete(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributi
 
 def _scheduled(user_id: int, pot_id: str, pots: PotRepository, autos: AutoContributionRepository) -> AutoContribution:
     """L'aportació d'una guardiola de l'usuari. Primer es mira la guardiola i després
-    l'aportació (§19.4): POT_NOT_FOUND i després AUTO_CONTRIBUTION_NOT_FOUND."""
-    if pots.get_by_user(user_id, pot_id) is None:
+    l'aportació (§19.4): POT_NOT_FOUND i després AUTO_CONTRIBUTION_NOT_FOUND.
+
+    Per a un membre d'una compartida la guardiola existeix (§23.6) però no en pot tenir cap.
+    """
+    if visible_pot(user_id, pot_id, pots) is None:
         raise ApiError(POT_NOT_FOUND)
     auto = autos.get(pot_id)
     if auto is None:
