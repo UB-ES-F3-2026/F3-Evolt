@@ -6,7 +6,7 @@ Es fan per HTTP i amb els imports en cèntims. El `client` de conftest.py torna 
 construir les dades a cada test, així que cada test comença amb zero recàrregues avui.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -127,3 +127,17 @@ def test_yesterday_topups_do_not_count_today() -> None:
         top_up(DEMO_USER_ID, 1, accounts, movements, now=NOW)
     assert rejected.value.code == DAILY_LIMIT_EXCEEDED
     assert rejected.value.details == {"remainingToday": 0}
+
+
+def test_the_day_changes_at_midnight_in_madrid_not_in_utc() -> None:
+    """El dia del límit és el de Madrid encara que el moment arribi en UTC, com al servidor
+    (Render i el CI van en UTC). Testing de mutació, qa.md §4.3."""
+    seed = build_seed(now=NOW)
+    accounts, movements = AccountRepository(seed), MovementRepository(seed)
+
+    for _ in range(2):
+        top_up(DEMO_USER_ID, 50000, accounts, movements, now=NOW)
+
+    # 17/10 a les 22:30 en UTC ja és 18/10 a les 00:30 a Madrid: dia nou, límit sencer.
+    after_midnight_in_madrid = datetime(2026, 10, 17, 22, 30, 0, tzinfo=UTC)
+    top_up(DEMO_USER_ID, 50000, accounts, movements, now=after_midnight_in_madrid)
