@@ -1,6 +1,6 @@
 # Estratègia de qualitat i mètriques · Sprints 2 i 3
 
-Responsable: QA (Huabin) · Issue: #191 · Regles de cada test: skill `qa-strategy` (`.claude/skills/qa-strategy/SKILL.md`).
+Responsables: QA de l'Sprint 2, Huabin (TQA.1, #191) · QA de l'Sprint 3, Izan (TQA.2, #322) · Regles de cada test: skill `qa-strategy` (`.claude/skills/qa-strategy/SKILL.md`).
 
 Aquest document respon les tres preguntes de la Sprint 1 Review:
 
@@ -26,9 +26,9 @@ Seguim el model en V: cada nivell de disseny té el seu nivell de prova.
 |---|---|---|---|---|
 | Unitari (regles de negoci) | pytest | `backend/tests/test_*_service.py`, `test_password_policy.py`… | Cada regla dels serveis: límits, validacions, què canvia i què no | CI |
 | Contracte de l'API | pytest + `TestClient` | `backend/tests/` (un fitxer per recurs) | Cada ruta de `docs/api.md`: l'èxit, **cada codi d'error** i `401` sense sessió | CI |
-| Integració amb l'emmagatzematge | pytest + emulador de Firestore | `test_firestore.py` i tota la suite amb `TEST_STORAGE=firestore` | Els repositoris de Firestore (els de producció) fan el mateix que els de memòria | **Local** (vegeu §8) |
+| Integració amb l'emmagatzematge | pytest + emulador de Firestore | `test_firestore.py` i tota la suite amb `TEST_STORAGE=firestore` | Els repositoris de Firestore (els de producció) fan el mateix que els de memòria | CI (job `firestore`, TR05.4) |
 | Lògica del frontend | Vitest | `frontend/src/**/*.test.ts` | ViewModels (carregant, buit, error, èxit), serveis (petició i errors), models (funcions pures), guardes del router | CI |
-| Acceptació | `docs/proves-*.md` + navegador | `docs/proves-acces.md`, `proves-moviments.md`, `proves-estalvi.md` | Cada AC té files amb ID (`RE-07`, `OP-03`…); les files d'API són tests de pytest | API: CI · pantalla: a mà |
+| Acceptació | `docs/proves-*.md` + navegador | `docs/proves-acces.md`, `proves-moviments.md`, `proves-estalvi.md`, `proves-multidivisa.md`, `proves-pagaments.md`, `proves-compte.md`, `proves-despeses.md`, `proves-gamificacio.md`, `proves-perfil.md` | Cada AC té files amb ID (`RE-07`, `OP-03`…); les files d'API són tests de pytest | API: CI · pantalla: E2E al CI, i a mà les del §5.4 |
 | Extrem a extrem (fum i regressió) | Playwright | `frontend/e2e/*.e2e.ts` (llista a sota) | El flux principal de cada història en un navegador real, contra el backend real en memòria amb el seed | CI (job `e2e`) |
 | Seguretat | pytest | Vegeu la llista de sota | Errors genèrics, bloqueig, sessions que caduquen, rutes protegides | CI (les regles de Firestore, a mà) |
 | Estàtic i revisió | Ruff, ESLint, `vue-tsc`, CodeQL (SAST), revisió de PR | CI i GitHub | Estil, tipus, errors comuns i vulnerabilitats abans d'executar; una persona que no l'ha escrit revisa cada PR | CI + revisió obligatòria (CodeQL només a les PR cap a `develop` i `main`) |
@@ -68,7 +68,7 @@ Quan un altre usuari ha de fer alguna cosa abans (pagar o rebutjar una part, US-
 local (abans del commit)  →  CI a cada PR i push (develop, main, story/**)  →  revisió de PR  →  PO accepta la història  →  develop  →  main + Render
 ```
 
-- **CI** (`.github/workflows/ci.yml`): backend (Ruff, `compileall`, pytest en memòria), frontend (ESLint, `vue-tsc`, Vitest, build) i `e2e` (Playwright amb Chromium, TQA.2). Si un E2E falla, el job desa l'informe i les traces com a artefacte `playwright-report`. Cap PR es fusiona amb el CI en vermell.
+- **CI** (`.github/workflows/ci.yml`): backend (Ruff, `compileall`, pytest en memòria), frontend (ESLint, `vue-tsc`, Vitest, build), `firestore` (pytest sobre l'emulador, TR05.4) i `e2e` (Playwright amb Chromium, TQA.2). Si un E2E falla, el job desa l'informe i les traces com a artefacte `playwright-report`. Cap PR es fusiona amb el CI en vermell.
 - **CodeQL** (configuració per defecte de GitHub, activa des de l'1/11): analitza Python i JavaScript/TypeScript a les PR cap a `develop` i `main` (checks «Analyze (python)», «Analyze (javascript-typescript)» i «CodeQL»). No corre a les PR cap a `story/*`.
 - **Revisió:** cada PR de tasca la revisa algú que no l'ha escrita; la revisió de QA de cada història (T19.4, T20.3…) executa els AC al navegador i ho deixa escrit a la PR.
 - **Després del desplegament:** `/api/health` ha de respondre (prova de fum del desplegament, TR06.3, documentada a la #144, fusionada el 22/11).
@@ -152,7 +152,7 @@ Comprovat després del canvi: ESLint (0 errors, els 3 avisos de sempre), `vue-ts
 
 Els 12 que queden vius són **equivalents** (cap test no els pot matar perquè no canvien el que veu ningú): 8 canvien el text d'`InvalidIdentifier`, que els serveis capturen i substitueixen pel seu; 1 canvia `partition` per `rpartition`, que dona el mateix perquè abans es comprova que només hi ha una `@`; 1 canvia el text intern d'un `LookupError`; 2 canvien el separador de milers de `_format_euros`, que en aquest missatge no pot sortir mai (com a màxim queden 500 €, perquè una recàrrega no passa de 500 €).
 
-Els 2 vius que **sí** són buits dels tests (§6). Es van provar en local dos tests que els maten (91 %, el 100 % dels no equivalents), però encara no són al repositori (§8):
+Els 2 vius que **sí** són buits dels tests (§6). Es van provar en local dos tests que els maten (91 %, el 100 % dels no equivalents), i el 14/12 ja són al repositori (`test_topup_daily_limit.py` i `test_identifier.py`; cadascun falla amb el seu mutant):
 - canviar `astimezone(MADRID_TZ)` per la zona del servidor: cap test no provava el canvi de dia a mitjanit de Madrid, i el servidor (Render, CI) va en UTC;
 - canviar `domain[1:-1]` per `domain[1:-2]`: cap test no provava un domini amb un sol caràcter després del punt (`ana@x.c`).
 
@@ -548,21 +548,21 @@ El recorregut al navegador són els E2E: cada història té el seu flux principa
 | 2 | Els usuaris registrats amb telèfon abans de la T13.2 no tenen el camp `phone` i la cerca per telèfon no els troba | Revisió (QA) | #197 |
 | 2 | `AMOUNT_TOO_SMALL` no quadra amb l'arrodoniment de l'import rebut: 0,01 $ a euros dona error, però l'arrodoniment en donaria 1 cèntim | Revisió (backend) | #193 |
 | 2 | Dues PR treuen la mateixa funció `format_euros()` a dos mòduls diferents (`money_text.py` i `money_format.py`): la regla quedaria duplicada | Revisió (QA) | #199, #201 |
-| 2 | Dos buits dels tests de l'Sprint 1: el canvi de dia del límit de recàrrega a mitjanit de Madrid i el límit `ana@x.c` del domini (el codi és correcte, però cap test no ho comprovava) | **Testing de mutació** (QA, §4.3) | `test_topup_daily_limit.py`, `test_identifier.py` (pendent, §8) |
-| 2 | El text secundari (`#6c7a96`, 4,31:1) i els imports positius (`#16a34a`, 3,29:1) no arriben al contrast mínim de WCAG AA (4,5:1): 58 elements a 10 pantalles | **axe** (QA, §4.3) | `style.css` (proposta al PO) |
+| 2 | Dos buits dels tests de l'Sprint 1: el canvi de dia del límit de recàrrega a mitjanit de Madrid i el límit `ana@x.c` del domini (el codi és correcte, però cap test no ho comprovava) | **Testing de mutació** (QA, §4.3) | `test_topup_daily_limit.py`, `test_identifier.py` (afegits el 14/12) |
+| 2 | El text secundari (`#6c7a96`, 4,31:1) i els imports positius (`#16a34a`, 3,29:1) no arriben al contrast mínim de WCAG AA (4,5:1): 58 elements a 10 pantalles | **axe** (QA, §4.3) | `style.css`: `--color-muted: #61708b` (5,0:1) i `--color-income-text: #15803d` (5,02:1), a la US-42 i la #444 |
 | 2 | Un usuari sense nom mostra l'`@usuari` dues vegades (com a nom i a sota en gris) | Revisió (PO) | #205 → arreglat a la #236 |
 | 2 | La unicitat de l'`@usuari` no és igual a memòria i a Firestore: Firestore no reserva la forma `usuari<id>` | Revisió (PO) | #205 → a la #240 es prova que no pot passar i es documenta |
 | 2 | CU-20 fallava amb `TEST_STORAGE=firestore`: el test llegia el seed de memòria, que amb Firestore no existeix | **Test** (suite sobre l'emulador, QA) | #214 → arreglat a la #216 |
 | 2 | Tres textos diferents per a `INSUFFICIENT_BALANCE` (aportació, enviament i canvi) en lloc del de P85 | Revisió (PO) | #210 → arreglat a la #213 |
-| 2 | `ConfirmDialog` no atrapa el focus: amb Tab se surt de la finestra cap al fons | Revisió (PO) | #215 (pendent, #210) |
+| 2 | `ConfirmDialog` no atrapa el focus: amb Tab se surt de la finestra cap al fons | Revisió (PO) | #215 → arreglat a l'Sprint 3 (`67970d9`, `0e5971c`, #431) |
 | 2 | `q=@` sol tornava la llista inicial sencera, com si fos una cerca buida | Revisió (PO) | #205 → arreglat a la #240 |
 | 2 | El contracte (§13.5) i l'ENP-03 deien «… Avui encara pots enviar 980,00 €.», però la US-14 diu exactament «Has superat el límit diari de 1.000,00 €.» | Revisió (frontend) | #233 → arreglat a la #234 |
 | 2 | 6 tests de `test_pot_withdrawals.py` llegien el seed de memòria i fallaven amb Firestore (com CU-20) | **Test** (suite sobre l'emulador, QA) | #224 → arreglat a la #230 |
-| 2 | `test_en30_transfers_give_no_xp` llegeix el seed de memòria i falla amb Firestore | **Test** (suite sobre l'emulador, QA) | #239 (pendent: `memory_only`) |
-| 2 | 4 tests de `test_exchanges.py` llegeixen el seed de memòria i fallen amb Firestore | **Test** (suite sobre l'emulador, QA) | #180; encara fallen a `develop` després de la #242 (pendent) |
+| 2 | `test_en30_transfers_give_no_xp` llegeix el seed de memòria i falla amb Firestore | **Test** (suite sobre l'emulador, QA) | #239 → arreglat a TR05.4 (#383) |
+| 2 | 4 tests de `test_exchanges.py` llegeixen el seed de memòria i fallen amb Firestore | **Test** (suite sobre l'emulador, QA) | #180 → arreglats a TR05.4 (#383) |
 | 2 | «Retirada cancel·lada»: el temporitzador comença abans de carregar els saldos; si la càrrega triga o falla, l'avís no es veu | Revisió (QA) | #232 (pendent) |
 | 2 | A la variant de selecció de `UserRow` («Demanar diners») l'`@usuari` d'un usuari sense nom encara es repeteix | Revisió (QA) | #236, #238 (pendent) |
-| 2 | «Pendent» i «Caducada» tenen la mateixa etiqueta grisa, i la T15.3 demana un color per estat | Revisió (QA) | #235 (pendent, #155) |
+| 2 | «Pendent» i «Caducada» tenen la mateixa etiqueta grisa, i la T15.3 demana un color per estat | Revisió (QA) | #235 → arreglat a la #373 |
 | 2 | El canvi té un segon text «No tens prou saldo» (sense punt) que repeteix el de P85 | Revisió (QA) | #180 (pendent) |
 | 3 | Amb Firestore, «Dividir una despesa» i «Tornar a enviar» responien 500: el servei llegia els participants després d'escriure, dins de la transacció. El CI no ho veia perquè aquests tests llegeixen el seed i el job de Firestore se'ls salta | Revisió (Izan, a la #436), amb Firestore | #440, ja a `develop` |
 | 3 | La quota d'un pagament des del subcompte cobrava comissió (50 cèntims), i el contracte diu que no n'hi ha. La fila PD-01 de la prova tenia la xifra dolenta i el test la copiava | Revisió | #408 |
@@ -583,7 +583,7 @@ El recorregut al navegador són els E2E: cada història té el seu flux principa
 
 **Sprint 3:** 14 defectes més (50 en total). 12 els va trobar la revisió, 1 una prova al navegador i 1 una eina (Dependabot). Tres van arribar a `develop`: el 500 de les despeses dividides amb Firestore (#440), el focus del diàleg (#431) i el total en euros perdut en un merge (#376). Els tres es van arreglar amb un test que els detecta. La lliçó es repeteix: el que només falla amb Firestore no ho veu la prova en memòria, i ara el job `firestore` del CI només ho veu si el test no llegeix el seed. Dos defectes (#376 i `202901d`) els van causar merges que van esborrar codi sense avisar.
 
-**Pendents de l'Sprint 2 que s'han tancat:** el focus de `ConfirmDialog` (`67970d9`, `0e5971c` i #431), el color de «Pendent» i «Caducada» (#373), els 5 tests que només fallaven amb Firestore (TR05.4, #383) i el contrast del verd en els textos (`--color-income-text: #15803d`, #444).
+**Pendents de l'Sprint 2 que s'han tancat:** el focus de `ConfirmDialog` (`67970d9`, `0e5971c` i #431), el color de «Pendent» i «Caducada» (#373), els 5 tests que només fallaven amb Firestore (TR05.4, #383), el contrast dels 2 colors que va trobar axe (`--color-muted: #61708b` i `--color-income-text: #15803d`) i els 2 tests que demanava el testing de mutació (14/12). En queden 3 de petits, oberts i anotats: l'avís de «Retirada cancel·lada» (#232), l'`@usuari` repetit a la selecció de `UserRow` (#236) i el segon text «No tens prou saldo» del canvi (#180).
 
 Com és habitual, la revisió de disseny i de codi troba més defectes que les proves unitàries. Per això la revisió és obligatòria i la revisió de QA executa els AC.
 
@@ -652,12 +652,12 @@ Amb assistents d'IA hi ha tres riscos nous: menys comprensió del codi generat, 
 
 | Buit | Per què | Pla |
 |---|---|---|
-| Firestore no corre al CI | Cal l'emulador (Java) al runner | Job `backend-firestore` amb l'emulador: QA el defineix, DevOps el connecta. Puja la cobertura del backend del 87 % al 97 % (§4.1). Els tests que només fallen amb Firestore (§6: CU-20, retirar, XP dels enviaments i canvi) són els que aquest job hauria trobat a la PR |
+| Firestore al CI | Fet (TR05.4, #383): job `firestore` amb l'emulador a cada PR | Només veu els tests que no llegeixen el seed (`memory_only` se'ls salta). La #440 va arribar a `develop` per això (§6): els tests nous de transaccions s'han d'escriure sense llegir el seed |
 | Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet (TQA.2), contra el backend real en memòria i al CI (§2): a l'Sprint 2, el login, les guardioles, l'enviament, les dades del compte i les sol·licituds rebudes; a l'Sprint 3, el flux principal de les 20 històries (76 E2E). Queden a mà les proves que demanen esperar un dia o canviar de mes (§5.4) |
 | Preproducció | Fet (TR06.5): `develop` es desplega sol a https://f3-evolt-preprod.onrender.com, amb el seu propi Firestore | La regressió abans de la release es fa allà (`docs/deploy.md` → Pre-production) |
 | Auditoria de dependències (Q4) | Feta a mà el 21/11 i el 14/12 (§4.3); el 14/12 es deixa a 0 a tot arreu, amb `vitest` 5 i `vue-tsc` 3. Dependabot avisa de les noves | `npm audit --omit=dev` i `pip-audit` al CI, informatius |
-| Testing de mutació | Fet una vegada en 3 mòduls (§4.3): 90 %, amb 2 buits dels tests | Afegir els 2 tests que els tapen (canvi de dia a mitjanit de Madrid i `ana@x.c`). Passar-lo als serveis nous de l'Sprint 2 (guardioles, enviaments, divises), on hi ha més càlculs d'imports; al CI, cada nit, perquè triga minuts |
-| Accessibilitat automàtica (Q4) | Feta una vegada (§4.3): només falla el contrast de 2 colors | Canviar els 2 colors si el PO ho accepta, i axe dins de l'E2E perquè no torni a passar |
+| Testing de mutació | Fet una vegada en 3 mòduls (§4.3): 90 %. Els 2 tests que faltaven ja hi són (14/12) | Passar-lo als serveis nous de l'Sprint 2 (guardioles, enviaments, divises), on hi ha més càlculs d'imports; al CI, cada nit, perquè triga minuts |
+| Accessibilitat automàtica (Q4) | Feta una vegada (§4.3): només fallava el contrast de 2 colors, ja canviats a l'Sprint 3 | axe dins de l'E2E perquè no torni a passar |
 
 ## 9. Com reproduir les xifres
 
