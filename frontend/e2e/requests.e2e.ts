@@ -1,8 +1,29 @@
 import { expect, test } from '@playwright/test'
-import { ALICIA_USER, EMPTY_USER, firstMovement, homeBalance, logIn, resetBackend, screenTitle } from './support'
+import { API_URL } from './env'
+import {
+  ALICIA_USER,
+  answerReceivedRequest,
+  apiToken,
+  DEMO_USER,
+  EMPTY_USER,
+  firstMovement,
+  homeBalance,
+  logIn,
+  resetBackend,
+  screenTitle,
+} from './support'
 
 // US-16 · Sol·licituds rebudes (docs/proves-pagaments.md, «Pantalla (T16.3)»).
 // Seed: the demo user has one received request in each state, req-06 to req-03.
+
+// Text colour of each state label: the --color-status-*-text tokens of style.css, shared by
+// «Sol·licituds rebudes» and «Sol·licituds enviades» through components/StatusBadge.vue.
+const STATE_COLOURS = {
+  Pendent: 'rgb(138, 90, 0)',
+  Pagada: 'rgb(22, 101, 52)',
+  Rebutjada: 'rgb(153, 27, 27)',
+  Caducada: 'rgb(71, 85, 105)',
+} as const
 
 test.beforeEach(async ({ request }) => {
   await resetBackend(request)
@@ -34,17 +55,17 @@ test('SRP-01 to SRP-03: the menu opens the received requests, newest first, each
 
   // SRP-03
   const expected = [
-    { name: 'Alicia', state: 'Pendent', colour: 'rgb(138, 90, 0)' },
-    { name: 'Junhao', state: 'Pagada', colour: 'rgb(22, 101, 52)' },
-    { name: 'Izan', state: 'Rebutjada', colour: 'rgb(153, 27, 27)' },
-    { name: 'Jiajun', state: 'Caducada', colour: 'rgb(71, 85, 105)' },
-  ]
-  for (const [index, { name, state, colour }] of expected.entries()) {
+    { name: 'Alicia', state: 'Pendent' },
+    { name: 'Junhao', state: 'Pagada' },
+    { name: 'Izan', state: 'Rebutjada' },
+    { name: 'Jiajun', state: 'Caducada' },
+  ] as const
+  for (const [index, { name, state }] of expected.entries()) {
     const card = cards.nth(index)
     await expect(card).toContainText(name)
     await expect(card).toContainText(/@\w+/)
     await expect(card.locator('time')).toHaveText(/^\d{1,2} .+ · \d{2}:\d{2}$/)
-    await expect(card.getByText(state, { exact: true })).toHaveCSS('color', colour)
+    await expect(card.getByText(state, { exact: true })).toHaveCSS('color', STATE_COLOURS[state])
   }
   await expect(cards.first()).toContainText('El sopar de divendres')
   await expect(cards.first()).toContainText('25,00 €')
@@ -143,19 +164,33 @@ test('RBP-01 to RBP-05: rejecting Alicia’s request asks first and moves no mon
   await expect(sent.getByText('Rebutjada', { exact: true })).toBeVisible()
 })
 
-// US-15 and US-39 · «Sol·licituds enviades»: each request has the colour of its state,
-// as in «Sol·licituds rebudes» (mockups US-31-enviades and US-39-enviades-pagada).
-test('the sent requests show each state with its colour', async ({ page }) => {
+// SOP-12 (US-15 and US-39) · «Sol·licituds enviades»: each request has the colour of its state,
+// the same as in «Sol·licituds rebudes». The seed gives the pending one to Alicia and the expired
+// one to Huabin; Junhao pays and Izan rejects two new ones through the API.
+test('SOP-12: the sent requests show each of the four states with its colour', async ({ page, request }) => {
+  const headers = { Authorization: `Bearer ${await apiToken(request, DEMO_USER)}` }
+  const asked = [
+    { toUserId: 'usr-07', amount: 1000, concept: 'Entrepans' },
+    { toUserId: 'usr-05', amount: 1500, concept: 'Gasolina' },
+  ]
+  for (const data of asked) {
+    expect((await request.post(`${API_URL}/api/money-requests`, { headers, data })).ok()).toBe(true)
+  }
+  await answerReceivedRequest(request, { identifier: 'junhao@evolt.test', password: 'Evolt2026' }, 'Entrepans', 'pay')
+  await answerReceivedRequest(request, { identifier: 'izan@evolt.test', password: 'Evolt2026' }, 'Gasolina', 'reject')
+
   await logIn(page)
   await page.goto('/requests')
 
   const cards = page.getByRole('main').getByRole('listitem')
   const expected = [
-    { name: 'Alicia', state: 'Pendent', colour: 'rgb(138, 90, 0)' },
-    { name: 'Huabin', state: 'Caducada', colour: 'rgb(71, 85, 105)' },
-  ]
-  for (const { name, state, colour } of expected) {
-    const card = cards.filter({ hasText: name })
-    await expect(card.getByText(state, { exact: true })).toHaveCSS('color', colour)
+    { concept: 'El sopar de divendres', state: 'Pendent' },
+    { concept: 'Entrepans', state: 'Pagada' },
+    { concept: 'Gasolina', state: 'Rebutjada' },
+    { concept: 'Pizza del diumenge', state: 'Caducada' },
+  ] as const
+  for (const { concept, state } of expected) {
+    const card = cards.filter({ hasText: concept })
+    await expect(card.getByText(state, { exact: true })).toHaveCSS('color', STATE_COLOURS[state])
   }
 })
