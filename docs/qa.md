@@ -56,8 +56,11 @@ Seguim el model en V: cada nivell de disseny té el seu nivell de prova.
 | `movements.e2e.ts` | US-33 · Categories, US-34 · Anàlisi i US-35 · Pressupostos | CTP-01 a CTP-04, CTP-07, CTP-08, CTP-10, CTP-12 a CTP-14, ANP-01 a ANP-07, PRP-01 a PRP-08 (de la PRP-05, només la barra vermella) |
 | `gamification.e2e.ts` | US-23 · XP i US-24 · Nivells i perfil | XPP-01 a XPP-03, XPP-05, NVP-01 a NVP-08 |
 | `profile.e2e.ts` | US-36 · Editar el perfil, US-37 · Contrasenya i US-38 · Notificacions | EPP-01 a EPP-04, EPP-06 a EPP-13, EPP-18, CCP-01 a CCP-06, CCP-08, CCP-10, NTP-01 a NTP-04 |
+| `autoContribution.e2e.ts` | US-21 · Aportació automàtica i US-41 · Pausar, editar i eliminar-la | AUP-01 a AUP-06, AUP-08 a AUP-10, GAP-01 a GAP-11 |
+| `sharedPots.e2e.ts` | US-32 · Guardiola compartida | GCP-01 a GCP-14 |
+| `currency.e2e.ts` | US-28 · Pagar des del subcompte, US-42 · Pagar des dels euros i US-29 · Client premium | PDP-01 a PDP-05, PDP-07 a PDP-10, PEP-01 a PEP-07, PMP-01 a PMP-04 |
 
-Quan un altre usuari ha de fer alguna cosa abans (pagar o rebutjar una part, US-31), l'E2E ho fa per l'API amb la seva sessió (`answerReceivedRequest` a `e2e/support.ts`). La pantalla que es prova és sempre la de l'usuari de la prova. Encara no hi ha E2E de la US-21 ni de la US-28: les canvien la US-41 i la US-42, que encara no són a `develop`.
+Quan un altre usuari ha de fer alguna cosa abans (pagar o rebutjar una part, US-31), l'E2E ho fa per l'API amb la seva sessió (`answerReceivedRequest` a `e2e/support.ts`). La pantalla que es prova és sempre la de l'usuari de la prova. El backend de l'E2E fa servir el rellotge real: la data «propera» de l'aportació automàtica es calcula al test des d'avui, i l'AUP-07 (esperar un dia) es fa a mà. La PDP-06 ja no es pot fer: des de la US-42, si el subcompte no arriba es paga des dels euros (PEP-01).
 
 ## 3. On corre cada cosa
 
@@ -117,6 +120,8 @@ Les 32 rutes de `develop` (30 de l'app i 2 de desenvolupament: `POST /api/dev/re
 
 **13/12 (`8b4db68`):** **58 rutes**, 55 de l'app i 3 de desenvolupament (`POST /api/dev/reset`, `GET /api/dev/outbox` i `POST /api/dev/incoming-transfers`). Totes surten cridades en almenys un test de `backend/tests/`: **100 %**.
 
+**14/12 (`47e0b32`, Sprint 3 complet):** **66 rutes**, 63 de l'app i les 3 de desenvolupament. Les 8 noves són les de la US-41 (pausar, reprendre, editar i eliminar l'aportació automàtica) i les de la US-32 (acceptar, rebutjar i abandonar una guardiola compartida), i `GET /api/exchanges/quote` de la US-29. Totes tenen tests: **100 %**.
+
 ### 4.3 Proves puntuals de Q4 (21/11/2026, `develop` a `0e31a4c`)
 
 Tres proves que encara no són al CI (§8). S'han fet una vegada a mà perquè el pla tingui dades reals.
@@ -152,23 +157,23 @@ Els 2 vius que **sí** són buits dels tests (§6). Es van provar en local dos t
 
 La resta de regles (etiquetes dels camps, noms dels botons, `lang`, rols ARIA) passen a totes les pantalles. El canvi de colors el decideix el PO, perquè canvia els mockups.
 
-### 4.4 Cobertura de `develop` (13/12/2026, commit `8b4db68`, Sprint 3 a mitges)
+### 4.4 Cobertura de `develop` a l'Sprint 3 (13/12 a `8b4db68` i 14/12 a `47e0b32`)
 
-Amb 16 de les 20 històries de l'Sprint 3 ja a `develop` (falten la US-29, la US-32, la US-41 i la US-42). Ordres del §9, en memòria (el que corre al CI).
+El 13/12, amb 16 de les 20 històries de l'Sprint 3 a `develop`; el 14/12, amb totes 20 (hi han entrat la US-29, la US-32, la US-41 i la US-42). Ordres del §9, en memòria (el que corre al CI).
 
-| Àmbit | 23/11 (§4.1) | 13/12 |
-|---|---|---|
-| Tests del backend | 1.070 | **1.643** (1 omès) |
-| **Backend, total** | 87 % | **88 %** (599 de 4.869 línies sense cobrir) |
-| Backend sense els repositoris de Firestore | 96 % | **96 %** |
-| `services/` | 98 % | **97,7 %** |
-| Rutes (`routers/`) | 96 % | **95,9 %** |
-| Repositoris de Firestore, en memòria | 46 % | 44,7 % (el job de Firestore del CI, TR05.4, els prova a part) |
-| Tests del frontend | 741 | **1.561** |
-| **Frontend, total** | 74,7 % | **84,5 %** (branques 92,7 %, funcions 86,3 %) |
-| Frontend sense les vistes | 89,5 % | **91,0 %** |
+| Àmbit | 23/11 (§4.1) | 13/12 | 14/12 |
+|---|---|---|---|
+| Tests del backend | 1.070 | 1.643 (1 omès) | **1.984** (1 omès) |
+| **Backend, total** | 87 % | 88 % (599 de 4.869 línies sense cobrir) | **88 %** (659 de 5.517) |
+| Backend sense els repositoris de Firestore | 96 % | 96 % | **96,1 %** |
+| `services/` | 98 % | 97,7 % | **97,8 %** |
+| Rutes (`routers/`) | 96 % | 95,9 % | **96,1 %** |
+| Repositoris de Firestore, en memòria | 46 % | 44,7 % | 44,1 % (el job `firestore` del CI, TR05.4, els prova a part: 1.491 tests a `47e0b32`) |
+| Tests del frontend | 741 | 1.561 | **1.825** |
+| **Frontend, total** | 74,7 % | 84,5 % (branques 92,7 %, funcions 86,3 %) | **87,5 %** (branques 92,7 %, funcions 86,8 %) |
+| Frontend sense les vistes | 89,5 % | 91,0 % | **91,8 %** |
 
-**Lectura:** tots dos passen de l'objectiu del 80 %. El frontend puja 10 punts perquè les vistes noves de l'Sprint 3 ja porten tests de component. La lògica del backend es manté al 96–98 %.
+**Lectura:** tots dos passen de l'objectiu del 80 %. El frontend puja 13 punts en l'Sprint 3 perquè les vistes noves ja porten tests de component. La lògica del backend es manté al 96–98 % amb 900 tests més que a l'Sprint 2.
 
 ## 5. Traçabilitat AC → prova (Sprint 2)
 
@@ -220,11 +225,11 @@ Abans, a `947a729` (7 històries, sense la US-27), el mateix recorregut també v
 
 ### 5.3 Traçabilitat AC → prova (Sprint 3)
 
-Només les històries que ja són a `develop` (13/12, `8b4db68`). La US-29, la US-32, la US-41 i la US-42 s'hi afegeixen quan hi arribin. Font dels AC: `docs/us/` i la taula «Criteris d'acceptació i proves» de cada `docs/proves-*.md`.
+Les 20 històries de l'Sprint 3, ja totes a `develop` (14/12, `47e0b32`). La US-29, la US-32, la US-41 i la US-42 s'hi han afegit el 14/12, i la columna de la US-21 i de la US-28 s'ha refet amb els E2E nous. Font dels AC: `docs/us/` i la taula «Criteris d'acceptació i proves» de cada `docs/proves-*.md`.
 
 Com s'ha fet la columna «Test automàtic» (13/12): per a cada ID de prova, els fitxers de test que el citen al nom o en un comentari (`backend/tests`, `frontend/src/**/*.test.ts` i `frontend/e2e`), incloent-hi els rangs com «PGP-01 to PGP-04». «A mà» vol dir que aquell ID només s'ha provat al navegador, a la revisió de QA o a l'acceptació del PO de la història. Són sobretot les proves que demanen canviar de mes (PRP-11), aturar el backend o llegir la bústia.
 
-**Recompte (les 14 històries noves d'aquesta secció, sense la US-12 i la US-16):** 121 AC. **120 tenen almenys un test automàtic.** L'única que no en té és la 9 de la US-21 (eliminar la guardiola), perquè avui no es poden eliminar guardioles (`api.md` §19.10).
+**Recompte (les 18 històries noves d'aquesta secció, sense la US-12 i la US-16):** 153 AC. **152 tenen almenys un test automàtic.** L'única que no en té és la 9 de la US-21 (eliminar la guardiola), perquè avui no es poden eliminar guardioles (`api.md` §19.10).
 
 **US-12 · Dades del compte** (#372, 01/12 · acceptada pel PO el 27/11)
 
@@ -306,16 +311,42 @@ Com s'ha fet la columna «Test automàtic» (13/12): per a cada ID de prova, els
 
 | AC | Proves | Test automàtic |
 |---|---|---|
-| 1. Al detall de la guardiola, sota «Aportar» i «Retirar», hi ha la targeta «Aportació automàtica ›» amb «Encara no n'has programat cap.» | AU-01, AUP-01 | `PotView.test`, `pots.test`, `test_auto_contribution`, `usePotViewModel.test` |
-| 2. El formulari «Aportació automàtica» té «Import», «Freqüència» i «Dia», i el botó lila «Programar», desactivat fins que hi ha import i dia; amb import ≤ 0 surt «L'import ha de ser més gran que 0.» | AU-06, AU-07, AU-08, AUP-02, AUP-03, AUP-04 | `AutoContributionView.test`, `pots.test`, `test_auto_contribution`, `useAutoContributionViewModel.test` |
-| 3. En programar no es comprova el saldo; surt «Aportació automàtica programada.» i la targeta mostra l'import, la freqüència, la propera i «Activa». Cada guardiola en té com a màxim una | AU-02, AU-03, AU-05, AU-11, AUP-05 | `AutoContributionView.test`, `PotView.test`, `pots.test`, `test_auto_contribution`, `useAutoContributionViewModel.test` |
-| 4. La primera aportació és el primer dia programat a partir de demà | AU-04, AU-27, AUP-06 | `pots.test`, `test_auto_contribution` |
+| 1. Al detall de la guardiola, sota «Aportar» i «Retirar», hi ha la targeta «Aportació automàtica ›» amb «Encara no n'has programat cap.» | AU-01, AUP-01 | `PotView.test`, `autoContribution.e2e`, `pots.test`, `test_auto_contribution`, `usePotViewModel.test` |
+| 2. El formulari «Aportació automàtica» té «Import», «Freqüència» i «Dia», i el botó lila «Programar», desactivat fins que hi ha import i dia; amb import ≤ 0 surt «L'import ha de ser més gran que 0.» | AU-06, AU-07, AU-08, AUP-02, AUP-03, AUP-04 | `AutoContributionView.test`, `autoContribution.e2e`, `pots.test`, `test_auto_contribution`, `useAutoContributionViewModel.test` |
+| 3. En programar no es comprova el saldo; surt «Aportació automàtica programada.» i la targeta mostra l'import, la freqüència, la propera i «Activa». Cada guardiola en té com a màxim una | AU-02, AU-03, AU-05, AU-11, AUP-05 | `AutoContributionView.test`, `PotView.test`, `autoContribution.e2e`, `pots.test`, `test_auto_contribution`, `useAutoContributionViewModel.test` |
+| 4. La primera aportació és el primer dia programat a partir de demà | AU-04, AU-27, AUP-06 | `autoContribution.e2e`, `pots.test`, `test_auto_contribution` |
 | 5. Un cop passat el dia programat, en obrir l'app l'import ja ha passat a la guardiola amb el concepte «Aportació automàtica» i la data del dia programat; si n'han passat diversos, una per dia, de la més antiga a la més nova | AU-12, AU-13, AU-14, AU-15, AU-16, AUP-07 | `test_auto_contribution` · a mà: AUP-07 |
 | 6. El saldo es comprova en fer cada aportació; sense saldo aquella no es fa ni es reintenta, i arriba l'avís a la bústia | AU-17, AU-18 | `test_auto_contribution` |
-| 7. Una aportació automàtica compta com una aportació normal: actualitza el progrés i dona XP | AU-14, AU-22, AU-23, US-23 | `gamification.e2e`, `test_auto_contribution`, `test_budgets`, `test_pot_contributions`, `test_xp` |
-| 8. Quan la guardiola arriba a l'objectiu, l'aportació automàtica es pausa sola, amb «Pausada» i «Objectiu assolit», i l'avís a la bústia | AU-19, AU-20, AU-21, AUP-08 | `PotView.test`, `pot.test`, `test_auto_contribution` |
+| 7. Una aportació automàtica compta com una aportació normal: actualitza el progrés i dona XP | AU-14, AU-22, AU-23, US-23 | `gamification.e2e`, `test_auto_contribution`, `test_budgets`, `test_pot_contributions`, `test_shared_pots`, `test_xp`, `usePotViewModel.test` |
+| 8. Quan la guardiola arriba a l'objectiu, l'aportació automàtica es pausa sola, amb «Pausada» i «Objectiu assolit», i l'avís a la bústia | AU-19, AU-20, AU-21, AUP-08 | `PotView.test`, `autoContribution.e2e`, `pot.test`, `test_auto_contribution`, `test_auto_contribution_manage` |
 | 9. Si s'elimina la guardiola, també s'elimina la seva aportació automàtica | — | No aplica: avui no es poden eliminar guardioles (`api.md` §19.10) |
-| 10. Error del servidor o de xarxa: el missatge sota el botó i no es programa res | AU-28, AUP-09, AUP-10 | `AutoContributionView.test`, `test_auto_contribution`, `useAutoContributionViewModel.test` |
+| 10. Error del servidor o de xarxa: el missatge sota el botó i no es programa res | AU-28, AUP-09, AUP-10 | `AutoContributionView.test`, `autoContribution.e2e`, `test_auto_contribution`, `useAutoContributionViewModel.test` |
+
+**US-41 · Pausar, editar i eliminar l'aportació automàtica** (#447, 13/12)
+
+| AC | Proves | Test automàtic |
+|---|---|---|
+| 1. La targeta té els botons «Pausar», «Editar» i «Eliminar» (aquest en vermell) | GAP-01 | `PotView.test`, `autoContribution.e2e` |
+| 2. «Pausar» canvia l'etiqueta a «Pausada» i el botó a «Reprendre»; mentre està pausada no es fa cap aportació, ni tampoc després les dels dies en pausa | GA-01, GA-02, GA-04, GA-05, GAP-02 | `PotView.test`, `autoContribution.e2e`, `test_auto_contribution_manage`, `test_firestore` |
+| 3. «Reprendre» torna a «Activa» amb la regla del primer dia; també es pot reprendre una aportació pausada per objectiu | GA-03, GA-06, GA-07, GAP-03, GAP-09 | `PotView.test`, `autoContribution.e2e`, `test_auto_contribution_manage`, `test_firestore` |
+| 4. «Editar» obre el formulari amb les dades actuals i «Desar»; surt «Aportació automàtica actualitzada.» i la propera es torna a calcular | GA-08, GA-09, GA-10, GA-11, GAP-04, GAP-05 | `autoContribution.e2e`, `test_auto_contribution_manage`, `test_firestore` |
+| 5. «Eliminar» obre el diàleg de confirmació; en eliminar, la targeta torna a «Encara no n'has programat cap.» i les aportacions fetes es queden | GA-12, GA-13, GA-14, GAP-06, GAP-07, GAP-08 | `PotView.test`, `autoContribution.e2e`, `test_auto_contribution_manage`, `test_firestore` |
+| 6. Error del servidor o de xarxa: el missatge sota el botó i l'aportació queda com estava | GA-17, GAP-10, GAP-11 | `PotView.test`, `autoContribution.e2e`, `test_auto_contribution_manage` |
+
+**US-32 · Guardiola compartida** (#446, 13/12)
+
+| AC | Proves | Test automàtic |
+|---|---|---|
+| 1. «Nova guardiola» té l'interruptor «Compartida». En activar-lo surt «Convidar» amb la cerca de la US-13; cada convidat surt amb «Convidat» i «×», i amb 4 convidats la cerca diu «Màxim 5 membres» | GC-01, GC-10, GC-11, GC-12, GC-13, GCP-01, GCP-02, GCP-03, GCP-14 | `CreatePotView.test`, `sharedPots.e2e`, `test_shared_pots` |
+| 2. En crear-la, cada convidat rep l'avís a la bústia i a «Guardioles» li surt a dalt la targeta «Invitació de <nom>» amb el nom, l'objectiu, «Acceptar» i «Rebutjar» | GC-02, GC-03, GC-29, GCP-04 | `sharedPots.e2e`, `test_shared_pots` |
+| 3. «Acceptar» el fa membre i la guardiola surt a la llista amb «Compartida». «Rebutjar» treu la invitació i avisa qui l'ha creada | GC-04, GC-05, GC-06, GC-07, GC-08, GCP-05, GCP-06, GCP-13 | `sharedPots.e2e`, `test_shared_pots`, `usePotsViewModel.test` |
+| 4. El detall mostra el total, l'objectiu, el progrés i la llista «Aportacions» amb una fila per membre; els convidats que no han respost surten amb «Pendent» i 0,00 € | GC-15, GC-16, GCP-07 | `sharedPots.e2e`, `test_shared_pots` |
+| 5. Qualsevol membre pot aportar del seu saldo principal: suma al total i a la seva fila, i dona XP com qualsevol aportació | GC-15, GC-26, GC-27, GC-32, GCP-08 | `sharedPots.e2e`, `test_shared_pots` |
+| 6. «Retirar» deixa retirar com a màxim el que he aportat, amb «Pots retirar fins a …» i, si m'hi passo, «Només pots retirar el que has aportat (…).» | GC-18, GC-19, GC-20, GC-33, GCP-09 | `sharedPots.e2e`, `test_shared_pots` |
+| 7. Qui no l'ha creada té «Abandonar la guardiola», amb el diàleg; en abandonar, el que hi havia aportat torna al seu saldo i la guardiola ja no surt | GC-21, GC-22, GC-24, GC-34, GCP-10 | `sharedPots.e2e`, `test_shared_pots` |
+| 8. Qui l'ha creada no la pot abandonar | GC-23, GCP-11 | `sharedPots.e2e`, `test_shared_pots` |
+| 9. Aportar, retirar i abandonar mouen els dos saldos alhora (tot o res) i surten als moviments de cada membre | GC-17, GC-21, GC-28, GC-30, GCP-08 | `sharedPots.e2e`, `test_shared_pots` |
+| 10. Error del servidor o de xarxa sota el botó; cap saldo canvia | GC-28, GCP-12 | `sharedPots.e2e`, `test_shared_pots` |
 
 **US-23 · Guanyar XP per hàbits saludables** (#411, 02/12)
 
@@ -348,16 +379,42 @@ Com s'ha fet la columna «Test automàtic» (13/12): per a cada ID de prova, els
 
 | AC | Proves | Test automàtic |
 |---|---|---|
-| 1. Selector «Divisa» amb EUR i els subcomptes amb el saldo; sense subcomptes no surt | PD-10, PDP-01, PDP-02 | `SendPaymentView.test`, `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
-| 2. L'import en la divisa i «Saldo en USD»; amb 0, «Continuar» desactivat | PD-01, PD-12, PDP-03 | `SendPaymentView.test`, `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
-| 3. «Confirmar» des del subcompte, sense comissió | PD-01, PD-02, PDP-04 | `ConfirmPaymentView.test`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test`, `useSendPaymentViewModel.test` |
+| 1. Selector «Divisa» amb EUR i els subcomptes amb el saldo; sense subcomptes no surt | PD-10, PDP-01, PDP-02 | `SendPaymentView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
+| 2. L'import en la divisa i «Saldo en USD»; amb 0, «Continuar» desactivat | PD-01, PD-12, PDP-03 | `SendPaymentView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
+| 3. «Confirmar» des del subcompte, sense comissió | PD-01, PD-02, PDP-04 | `ConfirmPaymentView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test`, `useSendPaymentViewModel.test` |
 | 4. «No tens prou saldo en USD.» | PD-07, PD-08, PD-14, PDP-06 | `SendPaymentView.test`, `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
-| 5. El límit diari compta l'equivalent en euros | PD-06, PD-09, PDP-07 | `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
-| 6. Tic verd amb el saldo del subcompte | PD-02, PDP-05 | `ConfirmPaymentView.test`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
-| 7. Qui rep: al subcompte o en euros sense comissió, i l'avís | PD-04, PD-05, PD-16, PDP-09 | `test_transfers_currency` · a mà: PDP-09 |
-| 8. L'historial del subcompte mostra «−20,00 $» amb el nom i el concepte | PD-03, PDP-08 | `SubaccountView.test`, `test_transfers_currency`, `transfers.test`, `useSubaccountViewModel.test` |
+| 5. El límit diari compta l'equivalent en euros | PD-06, PD-09, PDP-07 | `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useSendPaymentViewModel.test` |
+| 6. Tic verd amb el saldo del subcompte | PD-02, PDP-05 | `ConfirmPaymentView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
+| 7. Qui rep: al subcompte o en euros sense comissió, i l'avís | PD-04, PD-05, PD-16, PDP-09 | `currency.e2e`, `test_transfers_currency` |
+| 8. L'historial del subcompte mostra «−20,00 $» amb el nom i el concepte | PD-03, PDP-08 | `SubaccountView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useSubaccountViewModel.test` |
 | 9. Si el saldo o el límit canvien abans de confirmar, el mateix missatge i no s'envia res | PD-07, PD-09, PD-14, PD-15 | `test_transfers_currency`, `transfers.test` |
-| 10. Error del servidor o de xarxa | PD-15, PDP-10 | `test_transfers_currency` · a mà: PDP-10 |
+| 10. Error del servidor o de xarxa | PD-15, PDP-10 | `currency.e2e`, `test_transfers_currency` |
+
+**US-42 · Pagar en divisa des dels euros** (#451, 13/12)
+
+| AC | Proves | Test automàtic |
+|---|---|---|
+| 1. «Confirmar» des dels euros amb el tipus, la comissió i «Se't descomptaran» | PE-01, PE-02, PE-08, PEP-01 | `ConfirmPaymentView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
+| 2. «No tens prou saldo.» si tampoc hi ha prou euros | PE-06, PEP-04 | `currency.e2e`, `test_transfers_currency`, `transfers.test` |
+| 3. El premium compta per al límit mensual | PM-09, PM-11, PEP-05 | `ConfirmPaymentView.test`, `currency.e2e`, `exchange.test`, `premium.test`, `test_premium`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
+| 4. Tic verd amb el saldo en euros | PE-02, PEP-02 | `ConfirmPaymentView.test`, `currency.e2e`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
+| 5. Moviment en euros amb la divisa, el tipus i la comissió | PE-02, PE-09, PEP-03 | `currency.e2e`, `test_transfers_currency`, `transfers.test` |
+| 6. Qui rep, igual que a la US-28 | PE-03, PE-10 | `test_transfers_currency` |
+| 7. El tipus o la comissió canvien entre «Continuar» i «Confirmar» | PE-05, PM-11, PEP-06 | `ConfirmPaymentView.test`, `currency.e2e`, `exchange.test`, `premium.test`, `test_premium`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
+| 8. Error del servidor o de xarxa: missatge sota el botó i cap saldo canviat | PEP-07 | `currency.e2e` |
+
+**US-29 · Canvi sense comissió per al client premium** (#439, 13/12)
+
+| AC | Proves | Test automàtic |
+|---|---|---|
+| 1. Usuari premium al seed; fins a 5.000,00 € al mes sense comissió | PM-01, PM-02, PM-03 | `currency.e2e`, `exchange.test`, `test_premium` |
+| 2. Els pagaments des dels euros compten; els del subcompte, no | PM-09, PM-10 | `exchange.test`, `premium.test`, `test_premium`, `transfers.test`, `useConfirmPaymentViewModel.test` |
+| 3. «Sense comissió» i «Et queden X €» | PM-02, PMP-01 | `ExchangeSummaryView.test`, `currency.e2e`, `exchange.test`, `test_premium`, `useExchangeSummaryViewModel.test` |
+| 4. Comissió només de la part que passa el límit | PM-04, PM-05, PM-12, PMP-02 | `ExchangeSummaryView.test`, `currency.e2e`, `exchange.test`, `test_premium`, `useExchangeSummaryViewModel.test` |
+| 5. Després del límit, la comissió normal fins al dia 1 a les 00:00 de Madrid | PM-06, PM-07 | `test_premium` |
+| 6. Als moviments, la comissió en gris només si n'hi ha | PM-13, PMP-03 | `MovementRow.test`, `currency.e2e`, `exchange.test`, `test_premium` |
+| 7. El client estàndard no canvia | PM-08, PMP-04 | `ExchangeSummaryView.test`, `currency.e2e`, `exchange.test`, `test_premium`, `useExchangeSummaryViewModel.test` |
+| 8. El servidor calcula; si el límit canvia, s'aplica el que toca | PM-05, PM-11 | `exchange.test`, `premium.test`, `test_premium`, `test_transfers_currency`, `transfers.test`, `useConfirmPaymentViewModel.test` |
 
 **US-33 · Categoritzar moviments** (#422, 05/12)
 
@@ -443,12 +500,19 @@ Com s'ha fet la columna «Test automàtic» (13/12): per a cada ID de prova, els
 
 ### 5.4 Regressió de `develop` abans de la release (Sprint 3)
 
-**Pendent.** Es fa quan la US-29, la US-32, la US-41 i la US-42 siguin a `develop`, igual que al §5.2: el backend en memòria i amb l'emulador, el frontend, tots els E2E i un recorregut al navegador per totes les històries de l'Sprint 3. Fins aleshores, el que es pot fer sobre `develop` a `8b4db68` (13/12) és:
+Feta el 14/12 sobre `develop` a `47e0b32`, amb les 20 històries de l'Sprint 3, igual que al §5.2. **Tot en verd.**
 
 | Prova | Resultat |
 |---|---|
-| E2E (`npm run e2e`, Playwright amb Chromium, backend en memòria) | 45 ✅ (4,8 min) |
-| Frontend (ESLint, `vue-tsc`) | 0 errors; 3 avisos que ja hi eren (2 a `MovementsView.vue` i 1 a `useMovementsViewModel.test.ts`) |
+| Backend en memòria (`pytest`) | 1.984 ✅, 1 omès (`test_firestore.py` sense l'emulador) |
+| Backend amb l'emulador de Firestore (job `firestore` del CI) | 1.491 ✅, 570 omesos (els `memory_only`, que llegeixen el seed o mouen el rellotge) |
+| Backend estàtic (`ruff check`) | 0 errors |
+| Frontend (`vitest`) | 1.825 ✅ en 147 fitxers |
+| Frontend estàtic (ESLint, `vue-tsc`) i `npm run build` | 0 errors; 3 avisos que ja hi eren (2 a `MovementsView.vue` i 1 a `useMovementsViewModel.test.ts`); build ✅ |
+| E2E (`npm run e2e`, Playwright amb Chromium, backend en memòria) | 76 ✅ en 12 fitxers (3,8 min), un o més fluxos per cadascuna de les 20 històries |
+| CI de `develop` a `47e0b32` | `backend`, `frontend`, `firestore`, `e2e` i CodeQL en verd |
+
+El recorregut al navegador són els E2E: cada història té el seu flux principal i els errors de xarxa i de servidor en un Chromium real. Queden a mà les proves que l'E2E no pot fer: esperar un dia real (AUP-07), canviar de mes (PRP-11), aturar el backend de veritat i les que el §5.3 marca «a mà». Abans de la release es repassen a preproducció (§8).
 
 ## 6. Han servit els tests? Defectes trobats
 
@@ -561,7 +625,7 @@ Amb assistents d'IA hi ha tres riscos nous: menys comprensió del codi generat, 
 | Buit | Per què | Pla |
 |---|---|---|
 | Firestore no corre al CI | Cal l'emulador (Java) al runner | Job `backend-firestore` amb l'emulador: QA el defineix, DevOps el connecta. Puja la cobertura del backend del 87 % al 97 % (§4.1). Els tests que només fallen amb Firestore (§6: CU-20, retirar, XP dels enviaments i canvi) són els que aquest job hauria trobat a la PR |
-| Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet en part (TQA.2), contra el backend real en memòria i al CI (§2). Sprint 2: E2E del login, les guardioles, l'enviament, les dades del compte i les sol·licituds rebudes. Sprint 3, el 13/12: E2E de pagar i rebutjar sol·licituds, dividir despeses, categories, anàlisi i pressupostos, XP i nivells, i perfil, contrasenya i notificacions. Falten la US-21 i la US-28, i les històries que encara no són a `develop` (US-29, US-32, US-41 i US-42) |
+| Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet (TQA.2), contra el backend real en memòria i al CI (§2): a l'Sprint 2, el login, les guardioles, l'enviament, les dades del compte i les sol·licituds rebudes; a l'Sprint 3, el flux principal de les 20 històries (76 E2E). Queden a mà les proves que demanen esperar un dia o canviar de mes (§5.4) |
 | Preproducció | Fet (TR06.5): `develop` es desplega sol a https://f3-evolt-preprod.onrender.com, amb el seu propi Firestore | La regressió abans de la release es fa allà (`docs/deploy.md` → Pre-production) |
 | Auditoria de dependències (Q4) | Feta una vegada (§4.3): 0 a producció, 19 a les eines de desenvolupament | `npm audit --omit=dev` i `pip-audit` al CI, informatius; `npm audit fix` (9 de 19) després de la demo; `vitest` 5 i `vue-tsc` 3 a l'Sprint 3 |
 | Testing de mutació | Fet una vegada en 3 mòduls (§4.3): 90 %, amb 2 buits dels tests | Afegir els 2 tests que els tapen (canvi de dia a mitjanit de Madrid i `ana@x.c`). Passar-lo als serveis nous de l'Sprint 2 (guardioles, enviaments, divises), on hi ha més càlculs d'imports; al CI, cada nit, perquè triga minuts |
