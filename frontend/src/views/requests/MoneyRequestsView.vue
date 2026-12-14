@@ -209,6 +209,28 @@ onMounted(load)
   text-decoration: none;
 }
 
+/* One request: the same colours as «Sol·licituds rebudes» (US-16), as in the mockups
+   US-31-enviades and US-39-enviades-pagada. */
+.status.pending {
+  background: var(--color-status-pending-bg);
+  color: var(--color-status-pending-text);
+}
+
+.status.paid {
+  background: var(--color-status-paid-bg);
+  color: var(--color-status-paid-text);
+}
+
+.status.rejected {
+  background: var(--color-status-rejected-bg);
+  color: var(--color-status-rejected-text);
+}
+
+.status.expired {
+  background: var(--color-status-expired-bg);
+  color: var(--color-status-expired-text);
+}
+
 /* Yellow, green and grey, as in the mockup US-31-enviades (US-31). */
 .status.split-pending {
   background: var(--color-status-pending-bg);

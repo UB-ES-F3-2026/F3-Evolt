@@ -57,3 +57,20 @@ test('SRP-05: without received requests, «Encara no has rebut cap sol·licitud.
   await expect(page.getByText('Encara no has rebut cap sol·licitud.')).toBeVisible()
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(0)
 })
+
+// US-15 and US-39 · «Sol·licituds enviades»: each request has the colour of its state,
+// as in «Sol·licituds rebudes» (mockups US-31-enviades and US-39-enviades-pagada).
+test('the sent requests show each state with its colour', async ({ page }) => {
+  await logIn(page)
+  await page.goto('/requests')
+
+  const cards = page.getByRole('main').getByRole('listitem')
+  const expected = [
+    { name: 'Alicia', state: 'Pendent', colour: 'rgb(138, 90, 0)' },
+    { name: 'Huabin', state: 'Caducada', colour: 'rgb(71, 85, 105)' },
+  ]
+  for (const { name, state, colour } of expected) {
+    const card = cards.filter({ hasText: name })
+    await expect(card.getByText(state, { exact: true })).toHaveCSS('color', colour)
+  }
+})
