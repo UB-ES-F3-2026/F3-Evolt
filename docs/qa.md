@@ -564,8 +564,26 @@ El recorregut al navegador són els E2E: cada història té el seu flux principa
 | 2 | A la variant de selecció de `UserRow` («Demanar diners») l'`@usuari` d'un usuari sense nom encara es repeteix | Revisió (QA) | #236, #238 (pendent) |
 | 2 | «Pendent» i «Caducada» tenen la mateixa etiqueta grisa, i la T15.3 demana un color per estat | Revisió (QA) | #235 (pendent, #155) |
 | 2 | El canvi té un segon text «No tens prou saldo» (sense punt) que repeteix el de P85 | Revisió (QA) | #180 (pendent) |
+| 3 | Amb Firestore, «Dividir una despesa» i «Tornar a enviar» responien 500: el servei llegia els participants després d'escriure, dins de la transacció. El CI no ho veia perquè aquests tests llegeixen el seed i el job de Firestore se'ls salta | Revisió (Izan, a la #436), amb Firestore | #440, ja a `develop` |
+| 3 | La quota d'un pagament des del subcompte cobrava comissió (50 cèntims), i el contracte diu que no n'hi ha. La fila PD-01 de la prova tenia la xifra dolenta i el test la copiava | Revisió | #408 |
+| 3 | L'historial del subcompte no mostrava el nom de qui rep (PDP-08) | Revisió | #409 |
+| 3 | El frontend tornava a sumar el total en euros en lloc de pintar el del servidor (§12.3): el canvi s'havia perdut en un merge de l'Sprint 2 | Revisió | #210 → #376 |
+| 3 | Un merge de la US-34 va esborrar sense avisar el frontend de categories de la US-33 | Revisió | `story/us-34` → `202901d` |
+| 3 | Els colors d'estat de la US-16 eren còpies a mà, i «Pendent» i «Caducada» encara tenien el mateix gris (pendent de l'Sprint 2, #235) | Revisió (Martí) | #371 → #373 |
+| 3 | Si «Rebutjar» fallava, el diàleg perdia el focus i Esc ja no el tancava (US-40) | **Prova al navegador** (500 i sense connexió) | #431, ja a `develop` |
+| 3 | A 360 px el diàleg del pressupost feia 378,9 px i «Desar» quedava mig tallat (US-35) | Revisió | `0e5971c` |
+| 3 | Una resposta d'XP d'abans de tancar la sessió podia sortir després, al compte següent (US-24) | Revisió | #412 → #433 |
+| 3 | Premium (US-29): la fórmula de la comissió duplicada, una consulta de Firestore que llegia tots els mesos i «Sense comissió» amb contrast 3,30:1 | Revisió (6 punts) | #439 → #444 |
+| 3 | Un membre d'una guardiola compartida rebia `POT_NOT_FOUND` en pausar o editar l'aportació automàtica (US-32 amb la US-41) | Revisió, en ajuntar les dues històries | `4d2ab00` |
+| 3 | Abandonar una guardiola compartida sense haver-hi aportat res treia XP | Revisió (PO, P186) | `7de7141` |
+| 3 | `dompurify` 3.4.17 (via `jspdf`) amb 2 vulnerabilitats, a l'app publicada | **Eina** (Dependabot) | §4.3; `npm audit` a 0 |
+| 3 | «Sol·licituds enviades» pintava tots els estats en gris; els mockups els pinten de color (US-39) | Revisió de les captures (QA) | #453 (oberta) |
 
 **Recompte:** 36 defectes. 10 els va trobar una prova (tests, script, navegador, mutació o axe), 24 la revisió, 1 totes dues i 1 el desplegament. Tots es van trobar a la PR, menys els dos de la #178, que es van trobar a `story/us-25` perquè s'hi va fusionar sense revisió. Cap defecte que bloquegés no ha arribat a `develop`: els petits que el PO va acceptar com a pendents (#212 i #210) hi són anotats. Els dos de les proves puntuals del 21/11 eren a `develop` des de l'Sprint 1, i el de CU-20 hi va entrar amb la US-13: les proves de cada PR corren en memòria i no els podien veure. El mateix error de test (llegir `app.state.seed` sense `memory_only`) ha sortit en quatre històries (US-13, US-19, US-14 i US-27), sempre amb la suite sobre l'emulador. Això torna a demanar el job de Firestore al CI (§8).
+
+**Sprint 3:** 14 defectes més (50 en total). 12 els va trobar la revisió, 1 una prova al navegador i 1 una eina (Dependabot). Tres van arribar a `develop`: el 500 de les despeses dividides amb Firestore (#440), el focus del diàleg (#431) i el total en euros perdut en un merge (#376). Els tres es van arreglar amb un test que els detecta. La lliçó es repeteix: el que només falla amb Firestore no ho veu la prova en memòria, i ara el job `firestore` del CI només ho veu si el test no llegeix el seed. Dos defectes (#376 i `202901d`) els van causar merges que van esborrar codi sense avisar.
+
+**Pendents de l'Sprint 2 que s'han tancat:** el focus de `ConfirmDialog` (`67970d9`, `0e5971c` i #431), el color de «Pendent» i «Caducada» (#373), els 5 tests que només fallaven amb Firestore (TR05.4, #383) i el contrast del verd en els textos (`--color-income-text: #15803d`, #444).
 
 Com és habitual, la revisió de disseny i de codi troba més defectes que les proves unitàries. Per això la revisió és obligatòria i la revisió de QA executa els AC.
 
