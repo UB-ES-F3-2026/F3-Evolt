@@ -1752,7 +1752,7 @@ Revisió del 29/11 (decisió del PO, P147 a #381): l'USD fa servir la taula fixa
 A «Enviar» (US-14), si tinc algun subcompte en divisa, sota el destinatari hi ha el selector «Divisa» amb EUR i els meus subcomptes amb el seu saldo (per exemple «USD · Dòlar nord-americà · 109,61 $»); per defecte, EUR. Sense subcomptes no surt i «Enviar» és com a la US-14
 Amb una divisa triada, l'import s'escriu en aquella divisa amb el símbol al final («20,00 $»; el ien, sense decimals) i a sota, en gris, «Saldo en USD: 109,61 $». Amb l'import a 0, «Continuar» queda desactivat
 Si el subcompte en té prou, «Confirmar» mostra el destinatari, l'import en la divisa, «Es cobra de: Subcompte USD» i el saldo que hi quedarà. No hi ha comissió
-Si el subcompte no en té prou, surt en vermell «No tens prou saldo en USD.» i «Continuar» queda desactivat (la US-42 hi afegeix pagar des dels euros)
+Si el subcompte no en té prou, el pagament es cobra del compte en euros (US-42): «Continuar» queda actiu i «Confirmar» mostra «Es cobra de: Compte en euros». Abans de la US-42 sortia en vermell «No tens prou saldo en USD.» i «Continuar» quedava desactivat
 El límit diari de 1.000,00 € de la US-14 compta l'equivalent en euros al tipus de canvi del moment: per sobre surt «Has superat el límit diari de 1.000,00 €.» i «Continuar» queda desactivat
 En confirmar: tic verd «Has enviat 20,00 $ a Izan» amb el saldo que queda al subcompte; 1,5 s després torna a Inici
 Qui rep ho rep al seu subcompte d'aquella divisa si el té («+20,00 $»); si no, al compte en euros al tipus de canvi i sense comissió («+18,25 €»). A la seva bústia arriba «<nom> t'ha enviat 20,00 $»
