@@ -1,4 +1,4 @@
-# Estratègia de qualitat i mètriques · Sprint 2
+# Estratègia de qualitat i mètriques · Sprints 2 i 3
 
 Responsable: QA (Huabin) · Issue: #191 · Regles de cada test: skill `qa-strategy` (`.claude/skills/qa-strategy/SKILL.md`).
 
@@ -133,6 +133,16 @@ Tres proves que encara no són al CI (§8). S'han fet una vegada a mà perquè e
 | Backend (`requirements.txt`) | 0 vulnerabilitats conegudes | — |
 | Frontend, dependències de producció (`npm audit --omit=dev`) | 0 | — |
 | Frontend, dependències de desenvolupament | 19 (2 crítiques, 17 moderades), totes d'eines: `vitest` (via `tinypool`), `vite`, `eslint`, `typescript-eslint`, `vue-tsc`, `@vue/test-utils` | No arriben a l'app publicada (el build no les inclou). `npm audit fix` sense canvis de versió major n'arregla 9; les altres 10 demanen `vitest` 5 i `vue-tsc` 3. No es toquen abans de la demo |
+
+**14/12 (Sprint 3):** Dependabot tenia 13 alertes obertes al frontend. 11 eren d'eines (`tinypool` via `vitest`, `@vitest/mocker`, `vite`, `cross-spawn`, `glob`, `minimatch`) i **2 de producció**: `dompurify` 3.4.17, que arriba amb `jspdf` (el PDF del rebut). El risc real era baix: `receiptPdf.ts` només fa servir `doc.text()`, mai `doc.html()`, que és l'únic que passa per `dompurify`, i les dues fallades demanen `SAFE_FOR_TEMPLATES`. `npm audit`, a més, en trobava 24 (també `playwright` i `ws`).
+
+| Part | Abans | Què s'ha fet | Després |
+|---|---|---|---|
+| Backend (`pip-audit`) | 0 | — | **0** |
+| Frontend, producció | 2 (`dompurify`) | `npm audit fix`: `dompurify` 3.5.1 | **0** |
+| Frontend, desenvolupament | 22 | `npm audit fix` (`vite` 6.4.6, `@playwright/test` 1.66, `cross-spawn`, `ws`), `vitest` 3 → **5.1.2**, `vue-tsc` 2 → **3.4.1** i `overrides` de `glob` i `minimatch` per a `js-beautify` (via `@vue/test-utils`) | **0** |
+
+Comprovat després del canvi: ESLint (0 errors, els 3 avisos de sempre), `vue-tsc`, Vitest (1.825 ✅), build i E2E (76 ✅).
 
 **Testing de mutació** (`mutmut` 3 sobre `topup_service.py`, `identifier.py` i `password_policy.py`, amb tots els tests del backend):
 
@@ -586,13 +596,13 @@ Com és habitual, la revisió de disseny i de codi troba més defectes que les p
 
 | Punt | Què hi corre a Evolt | Pressupost recomanat | Temps real |
 |---|---|---|---|
-| PR i push (`develop`, `main`, `story/**`) | Ruff, `compileall`, pytest, ESLint, `vue-tsc`, Vitest, build | ~10 min | **75–100 s** (últimes execucions del CI, 20/11) |
-| Fusió a `develop` | El mateix CI (no es desplega) | Minuts | 75–100 s |
+| PR i push (`develop`, `main`, `story/**`) | Ruff, `compileall`, pytest, ESLint, `vue-tsc`, Vitest, build, pytest amb l'emulador de Firestore i E2E | ~10 min | **~5 min** (CI de `develop`, 13–14/12; el 20/11, sense Firestore ni E2E, 75–100 s) |
+| Fusió a `develop` | El mateix CI, i desplegament a preproducció | Minuts | ~5 min |
 | Fusió a `main` | El mateix CI, desplegament a Render i `/api/health` | Minuts | — |
 | Abans de la demo | Revisió de QA de cada història al navegador i acceptació del PO | Dies | — |
 | Cada nit / producció | Res encara | Hores / continu | — |
 
-Com més tard és el punt, més cara és la prova i menys sovint corre. El CI de cada PR és ràpid (menys de 2 minuts) perquè la branca es mantingui sana; les proves cares (emulador, E2E) no hi són encara (§8).
+Com més tard és el punt, més cara és la prova i menys sovint corre. El CI de cada PR es manté per sota dels 10 minuts recomanats (~5 min) encara que ja hi corren l'emulador de Firestore i l'E2E.
 
 ### 7.4 QA i branques
 
@@ -627,7 +637,7 @@ Amb assistents d'IA hi ha tres riscos nous: menys comprensió del codi generat, 
 | Firestore no corre al CI | Cal l'emulador (Java) al runner | Job `backend-firestore` amb l'emulador: QA el defineix, DevOps el connecta. Puja la cobertura del backend del 87 % al 97 % (§4.1). Els tests que només fallen amb Firestore (§6: CU-20, retirar, XP dels enviaments i canvi) són els que aquest job hauria trobat a la PR |
 | Les vistes no tenen tests unitaris (0 %) | Es proven millor en un navegador real | Fet (TQA.2), contra el backend real en memòria i al CI (§2): a l'Sprint 2, el login, les guardioles, l'enviament, les dades del compte i les sol·licituds rebudes; a l'Sprint 3, el flux principal de les 20 històries (76 E2E). Queden a mà les proves que demanen esperar un dia o canviar de mes (§5.4) |
 | Preproducció | Fet (TR06.5): `develop` es desplega sol a https://f3-evolt-preprod.onrender.com, amb el seu propi Firestore | La regressió abans de la release es fa allà (`docs/deploy.md` → Pre-production) |
-| Auditoria de dependències (Q4) | Feta una vegada (§4.3): 0 a producció, 19 a les eines de desenvolupament | `npm audit --omit=dev` i `pip-audit` al CI, informatius; `npm audit fix` (9 de 19) després de la demo; `vitest` 5 i `vue-tsc` 3 a l'Sprint 3 |
+| Auditoria de dependències (Q4) | Feta a mà el 21/11 i el 14/12 (§4.3); el 14/12 es deixa a 0 a tot arreu, amb `vitest` 5 i `vue-tsc` 3. Dependabot avisa de les noves | `npm audit --omit=dev` i `pip-audit` al CI, informatius |
 | Testing de mutació | Fet una vegada en 3 mòduls (§4.3): 90 %, amb 2 buits dels tests | Afegir els 2 tests que els tapen (canvi de dia a mitjanit de Madrid i `ana@x.c`). Passar-lo als serveis nous de l'Sprint 2 (guardioles, enviaments, divises), on hi ha més càlculs d'imports; al CI, cada nit, perquè triga minuts |
 | Accessibilitat automàtica (Q4) | Feta una vegada (§4.3): només falla el contrast de 2 colors | Canviar els 2 colors si el PO ho accepta, i axe dins de l'E2E perquè no torni a passar |
 
