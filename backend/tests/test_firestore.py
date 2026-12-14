@@ -17,6 +17,7 @@ import os
 import threading
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -26,6 +27,7 @@ if not os.environ.get("FIRESTORE_EMULATOR_HOST"):
 
 from fastapi.testclient import TestClient  # noqa: E402
 from google.cloud import firestore  # noqa: E402
+from google.cloud.firestore_v1.base_query import FieldFilter  # noqa: E402
 
 from app.data.firestore_seed import is_seeded, write_seed  # noqa: E402
 from app.data.seed import (  # noqa: E402
@@ -33,6 +35,8 @@ from app.data.seed import (  # noqa: E402
     DEMO_USER_ID,
     EMPTY_USER_ID,
     MADRID_TZ,
+    PREMIUM_IDENTIFIER,
+    PREMIUM_USER_ID,
     SEED_PASSWORD,
     build_seed,
 )
@@ -41,9 +45,11 @@ from app.models import (  # noqa: E402
     AUTO_ACTIVE,
     FREQUENCY_MONTHLY,
     KIND_TOPUP,
+    KIND_TRANSFER_OUT,
     TYPE_EXPENSE,
     TYPE_INCOME,
     AutoContribution,
+    Fx,
     Movement,
     MovementFilters,
     OutboxMessage,
@@ -55,6 +61,7 @@ from app.repositories import (  # noqa: E402
     MovementRepository,
     OutboxRepository,
     PotRepository,
+    PremiumUsageRepository,
     SubaccountRepository,
     UserRepository,
     XpRepository,
@@ -70,17 +77,21 @@ from app.repositories.firestore import (  # noqa: E402
     FirestoreOutboxRepository,
     FirestorePasswordResetTokenRepository,
     FirestorePotRepository,
+    FirestorePremiumUsageRepository,
     FirestoreSessionRepository,
     FirestoreSubaccountRepository,
     FirestoreUserRepository,
     FirestoreVerificationCodeRepository,
     FirestoreXpRepository,
 )
+from app.repositories.firestore.movement import movement_from_dict, movement_to_dict  # noqa: E402
+from app.repositories.firestore.pot import POT_MEMBERS, POT_MOVEMENTS, POTS  # noqa: E402
 from app.services import auto_contribution_service  # noqa: E402
 from app.services.analysis_service import analyse_month  # noqa: E402
 from app.services.auto_schedule import paused_for_goal  # noqa: E402
 from app.services.budget_service import give_budget_month_xp  # noqa: E402
 from app.services.errors import INVALID_AMOUNT, ApiError  # noqa: E402
+from app.services.pot_shares import contributed_by  # noqa: E402
 from app.services.topup_service import top_up  # noqa: E402
 
 NOW = datetime(2026, 11, 3, 10, 0, 0, tzinfo=MADRID_TZ)
@@ -460,6 +471,34 @@ def test_manual_category_is_saved_and_read_back_like_memory(db, seed) -> None:
     assert movements.list_by_account(DEMO_USER_ID, 0, 50, leisure) == memory.list_by_account(DEMO_USER_ID, 0, 50, leisure)
 
 
+def test_fx_and_eur_amount_are_saved_and_read_back(db) -> None:
+    # T42.1 (§21.4 i §21.5): el costat en divisa i l'import en euros d'un pagament carregat
+    # als euros van al document del moviment, perquè el límit diari no es compti malament.
+    movements = FirestoreMovementRepository(db)
+    fx = Fx(currency="USD", amount=1096, rate_bps=9123)
+    saved = movements.add(
+        account_id=DEMO_USER_ID,
+        amount=1000,
+        concept="Pagament en dòlars",
+        date=NOW,
+        type=TYPE_EXPENSE,
+        icon="shopping",
+        kind=KIND_TRANSFER_OUT,
+        commission=50,
+        fx=fx,
+        eur_amount=950,
+    )
+
+    read_back = movements.get_by_account(DEMO_USER_ID, saved.id)
+    assert (read_back.commission, read_back.fx, read_back.eur_amount) == (50, fx, 950)
+    assert db.collection("movements").document(saved.id).get().to_dict()["fx"] == {
+        "currency": "USD",
+        "amount": 1096,
+        "rate_bps": 9123,
+    }
+    assert movement_from_dict(saved.id, movement_to_dict(saved)) == read_back
+
+
 def test_a_movement_saved_before_the_categories_has_no_manual_category(db) -> None:
     # Els documents d'abans de la T33.2 no porten `manual_category`: la categoria és l'automàtica.
     db.collection("movements").document("mov-10").update({"manual_category": firestore.DELETE_FIELD})
@@ -652,6 +691,40 @@ def test_closed_outbox_writes_nothing_to_firestore(project, monkeypatch) -> None
     assert list(firestore.Client(project=project).collection("outbox").list_documents()) == []
 
 
+# --- Guardioles compartides (T32.2, §23.12) ------------------------------------------
+
+
+def test_gc36_documents_from_before_shared_pots_are_read_with_defaults(db) -> None:
+    # GC-36: una guardiola sense `shared` és normal, i una entrada sense `user_id` és de qui la va crear.
+    db.collection(POTS).document("pot-01").update({"shared": firestore.DELETE_FIELD})
+    db.collection(POT_MOVEMENTS).document("pmov-01").update({"user_id": firestore.DELETE_FIELD})
+    pots = FirestorePotRepository(db)
+
+    pot = pots.get("pot-01")
+    entries = pots.list_movements("pot-01")
+
+    assert (pot.shared, [entry.user_id for entry in entries]) == (False, [None])
+    assert contributed_by(entries, pot, DEMO_USER_ID) == pot.balance
+
+
+def test_members_are_one_document_per_pot_and_user(project, app_client) -> None:
+    # §23.12: `pot_members/<potId>_<userId>`; acceptar reescriu el mateix document.
+    headers = _login(app_client)
+    created = app_client.post(
+        "/api/pots", json={"name": "Viatge", "shared": True, "inviteeIds": ["usr-05"]}, headers=headers
+    )
+    izan_token = app_client.post(
+        "/api/auth/login", json={"identifier": "izan@evolt.test", "password": SEED_PASSWORD}
+    ).json()["token"]
+    accepted = app_client.post("/api/pots/pot-04/accept", headers={"Authorization": f"Bearer {izan_token}"})
+
+    rows = firestore.Client(project=project).collection(POT_MEMBERS).stream()
+    members = {doc.id: doc.to_dict()["status"] for doc in rows}
+    assert (created.status_code, accepted.status_code) == (201, 200)
+    assert members == {"pot-04_1": "member", "pot-04_5": "member"}
+    assert [row["user"]["id"] for row in accepted.json()["pot"]["members"]] == ["usr-01", "usr-05"]
+
+
 # --- Historial i eliminació de subcomptes (T26.1, §12.5 i §12.6) ----------------------
 
 
@@ -706,6 +779,120 @@ def test_simultaneous_deletions_of_a_subaccount_only_one_wins(app_client) -> Non
 
     assert sorted(codes) == [200, 404, 404, 404]
     assert [item["id"] for item in app_client.get("/api/subaccounts", headers=headers).json()["items"]] == ["main"]
+
+
+# --- Client premium (T29.1, §21.7) ---------------------------------------------------
+
+
+def test_the_premium_user_matches_memory(db, seed) -> None:
+    users = FirestoreUserRepository(db)
+
+    assert users.get(PREMIUM_USER_ID) == UserRepository(seed).get(PREMIUM_USER_ID)
+    assert users.get(PREMIUM_USER_ID).is_premium
+    assert not users.get(DEMO_USER_ID).is_premium
+
+
+def test_premium_usage_ids_and_monthly_sum(db) -> None:
+    atomic, usage = FirestoreAtomic(db), FirestorePremiumUsageRepository(db)
+    november = datetime(2026, 11, 1, 0, 0, 0, tzinfo=MADRID_TZ)
+
+    first = atomic.run(lambda: usage.add(user_id=PREMIUM_USER_ID, eur_amount=490000, date=NOW))
+    atomic.run(lambda: usage.add(user_id=PREMIUM_USER_ID, eur_amount=30000, date=november - timedelta(seconds=1)))
+    atomic.run(lambda: usage.add(user_id=DEMO_USER_ID, eur_amount=10000, date=NOW))
+
+    assert first.id == "pusg-01"
+    assert usage.total_since(PREMIUM_USER_ID, november) == 490000
+    assert usage.total_since(DEMO_USER_ID, november) == 10000
+    assert usage.total_since(EMPTY_USER_ID, november) == 0
+    # Fora d'una transacció, `remove` l'esborra (com la memòria).
+    usage.remove(first)
+    assert usage.total_since(PREMIUM_USER_ID, november) == 0
+    assert PremiumUsageRepository(build_seed(now=NOW)).total_since(PREMIUM_USER_ID, november) == 0
+
+
+def test_the_monthly_sum_queries_only_the_rows_of_the_month(db, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Q4/S2: la suma ha de demanar a Firestore només el mes de l'usuari. Sense el rang
+    # de data, cada canvi i cada resum llegirien tots els seus documents, mes a mes.
+    usage = FirestorePremiumUsageRepository(db)
+    november = datetime(2026, 11, 1, 0, 0, 0, tzinfo=MADRID_TZ)
+    filters: list[FieldFilter] = []
+
+    class RecordingQuery:
+        """The real query, recording each `where` so the test can read the filters."""
+
+        def __init__(self, target: firestore.Query) -> None:
+            self._target = target
+
+        def where(self, *args: object, **kwargs: object) -> "RecordingQuery":
+            filters.append(kwargs["filter"])  # type: ignore[arg-type]
+            return RecordingQuery(self._target.where(*args, **kwargs))
+
+        def get(self, *args: object, **kwargs: object):
+            return self._target.get(*args, **kwargs)
+
+    usage._usage = RecordingQuery(usage._usage)  # noqa: SLF001
+
+    usage.total_since(PREMIUM_USER_ID, november)
+
+    assert [(f.field_path, f.op_string, f.value) for f in filters] == [
+        ("user_id", "==", PREMIUM_USER_ID),
+        ("date", ">=", november),
+    ]
+
+
+def test_documents_from_before_the_premium_are_read_with_the_defaults(db) -> None:
+    # §21.4 i §21.7: un usuari sense `plan` és estàndard, i un moviment o una entrada de
+    # subcompte sense `commission` no en té.
+    db.collection("users").document(str(DEMO_USER_ID)).update({"plan": firestore.DELETE_FIELD})
+    db.collection("movements").document("mov-29").update({"commission": firestore.DELETE_FIELD})
+
+    assert FirestoreUserRepository(db).get(DEMO_USER_ID).is_premium is False
+    assert FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-29").commission is None
+
+
+def test_documents_from_before_the_fx_are_read_with_the_defaults(db) -> None:
+    # §21.4: un moviment d'abans de la T42.1 no té `fx` ni `eur_amount`: cap canvi, cap pagament carregat als euros.
+    db.collection("movements").document("mov-29").update(
+        {"fx": firestore.DELETE_FIELD, "eur_amount": firestore.DELETE_FIELD}
+    )
+
+    movement = FirestoreMovementRepository(db).get_by_account(DEMO_USER_ID, "mov-29")
+    assert (movement.fx, movement.eur_amount) == (None, None)
+
+
+def test_a_premium_exchange_counts_in_the_same_transaction(app_client) -> None:
+    token = app_client.post("/api/auth/login", json={"identifier": PREMIUM_IDENTIFIER, "password": SEED_PASSWORD})
+    headers = {"Authorization": f"Bearer {token.json()['token']}"}
+    app_client.post("/api/subaccounts", json={"currency": "USD"}, headers=headers)
+
+    first = app_client.post(
+        "/api/exchanges", json={"fromCurrency": "EUR", "toCurrency": "USD", "amount": 490000}, headers=headers
+    )
+    second = app_client.post(
+        "/api/exchanges", json={"fromCurrency": "EUR", "toCurrency": "USD", "amount": 30000}, headers=headers
+    )
+    history = app_client.get("/api/subaccounts/sub-01/movements", headers=headers).json()["items"]
+    movements = app_client.get("/api/movements", headers=headers).json()["items"]
+
+    assert (first.json()["commission"], second.json()["commission"]) == (0, 300)
+    assert second.json()["premium"] == {"monthlyLimit": 500000, "remainingThisMonth": 0, "overLimit": 20000}
+    assert [m["commission"] for m in movements] == [300, 0]
+    assert [e["commission"] for e in history] == [None, None]
+
+
+def test_a_standard_exchange_writes_no_premium_usage_row(app_client) -> None:
+    # Q4: el límit mensual només es desa per al client premium, així que l'estàndard
+    # no deixa cap document a la col·lecció.
+    headers = _login(app_client)
+    assert app_client.post("/api/subaccounts", json={"currency": "USD"}, headers=headers).status_code == 201
+
+    response = app_client.post(
+        "/api/exchanges", json={"fromCurrency": "EUR", "toCurrency": "USD", "amount": 10000}, headers=headers
+    )
+    firestore_client = app_client.app.state.firestore
+
+    assert response.json()["premium"] is None
+    assert list(firestore_client.collection("premium_usage").list_documents()) == []
 
 
 # --- Perfil (T36.2, docs/api.md §22.10) -----------------------------------------------
@@ -941,6 +1128,59 @@ def test_pending_auto_contributions_are_done_in_a_transaction(app_client, monkey
     assert scheduled.status_code == 201
     assert (pots["pot-01"]["balance"], again["pot-01"]["balance"]) == (17500, 17500)
     assert auto["nextDate"] == "2027-01-01T00:00:00+01:00"
+
+
+# --- Pausar, reprendre, editar i eliminar (T41.1, §19.4 i §19.5) -------------------------
+
+
+def test_removing_an_auto_contribution_matches_memory(db, seed) -> None:
+    # §19.5: eliminar-la esborra el document de la guardiola i res més.
+    autos, memory = FirestoreAutoContributionRepository(db), AutoContributionRepository(seed)
+    first = AutoContribution(
+        pot_id="pot-01",
+        user_id=DEMO_USER_ID,
+        amount=2500,
+        frequency=FREQUENCY_MONTHLY,
+        day=1,
+        status=AUTO_ACTIVE,
+        paused_reason=None,
+        next_date=datetime(2026, 12, 1, tzinfo=MADRID_TZ),
+    )
+    second = replace(first, pot_id="pot-02")
+
+    for repository in (autos, memory):
+        repository.add(first)
+        repository.add(second)
+        repository.remove("pot-01")
+        repository.remove("pot-99")
+
+    assert (autos.get("pot-01"), memory.get("pot-01")) == (None, None)
+    assert autos.list_by_user(DEMO_USER_ID) == memory.list_by_user(DEMO_USER_ID) == [second]
+
+
+def test_pausing_resuming_editing_and_deleting_on_firestore(app_client, monkeypatch) -> None:
+    # GA-01 a GA-03, GA-08 i GA-12 per l'emulador: cada canvi va en una transacció i es torna a llegir igual.
+    clock = {"now": datetime(2026, 11, 25, 10, 0, 0, tzinfo=MADRID_TZ)}
+    monkeypatch.setattr(auto_contribution_service, "now_madrid", lambda: clock["now"])
+    headers = _login(app_client)
+    url = "/api/pots/pot-01/auto-contribution"
+    app_client.post(url, json={"amount": 2500, "frequency": "monthly", "day": 1}, headers=headers)
+
+    paused = app_client.post(f"{url}/pause", headers=headers).json()
+    clock["now"] = datetime(2027, 1, 15, 10, 0, 0, tzinfo=MADRID_TZ)
+    pots = {pot["id"]: pot for pot in app_client.get("/api/pots", headers=headers).json()["items"]}
+    resumed = app_client.post(f"{url}/resume", headers=headers).json()
+    edited = app_client.post(f"{url}/edit", json={"amount": 4000, "frequency": "monthly", "day": 1}, headers=headers)
+    read = app_client.get(url, headers=headers).json()["autoContribution"]
+    deleted = app_client.post(f"{url}/delete", headers=headers)
+    after = app_client.get(url, headers=headers).json()["autoContribution"]
+
+    assert (paused["status"], paused["pausedReason"], paused["nextDate"]) == ("paused", "user", None)
+    assert pots["pot-01"]["balance"] == 15000
+    assert (resumed["status"], resumed["nextDate"]) == ("active", "2027-02-01T00:00:00+01:00")
+    assert edited.status_code == 200
+    assert read == edited.json() == {**resumed, "amount": 4000}
+    assert (deleted.status_code, deleted.json(), after) == (200, {"status": "ok"}, None)
 
 
 # --- Despeses dividides (US-30 i US-31) amb Firestore ------------------------------------

@@ -10,6 +10,9 @@
 
 import { fromApiSubaccount, isCurrencyCode, type CurrencyCode, type Subaccount, type SubaccountJson } from './currency'
 import { messageForCode } from './errorMessages'
+// US-29 built the premium mapper first; the quote reuses it (no cycle: exchange.ts
+// imports only currency.ts and money.ts).
+import { fromApiPremium, type PremiumQuote, type PremiumQuoteJson } from './exchange'
 import { formatCents } from './money'
 import { fromApiMovement, type Movement, type MovementJson } from './movement'
 import { fromApiUser, type UserSummary, type UserSummaryJson } from './user'
@@ -28,6 +31,7 @@ export interface TransferRequest {
   concept: string | null
   currency?: CurrencyCode
   source?: TransferSource
+  /** The §21.3 `charge` the euro origin confirmed, so the server can answer QUOTE_CHANGED. */
   expectedCharge?: number
 }
 
@@ -47,8 +51,11 @@ export interface TransferQuote {
   subaccountBalance: number
   commission: number
   charge: number
-  /** The premium object is US-29's; for the standard client the answer is always `null`. */
-  premium: null
+  /**
+   * `null` for a standard client; for a premium one the §21.7 object, US-29 and
+   * US-42 both quote it (§21.2).
+   */
+  premium: PremiumQuote | null
 }
 
 /** The quote as it travels on the wire, before `currency` is checked. */
@@ -61,7 +68,7 @@ export interface TransferQuoteJson {
   subaccountBalance: number
   commission: number
   charge: number
-  premium: null
+  premium: PremiumQuoteJson | null
 }
 
 /** Maps the quote; an unknown currency is an API contract break, so it throws. */
@@ -78,7 +85,7 @@ export function fromApiTransferQuote(json: TransferQuoteJson): TransferQuote {
     subaccountBalance: json.subaccountBalance,
     commission: json.commission,
     charge: json.charge,
-    premium: json.premium,
+    premium: fromApiPremium(json.premium),
   }
 }
 
@@ -155,20 +162,22 @@ export function transferAmountError(cents: number | null, balance: number, limit
 }
 
 /**
- * What «Enviar» shows under the import for a foreign currency (US-28 criteri 4/5,
- * docs/api.md §21.2), or null: when the subaccount can pay and its euros stay
- * within the daily limit there is nothing to warn about. Otherwise, in the
- * contract's validation order (§21.3, balance before limit), any source that is
- * not the subaccount — the euros, or nowhere — reads as the subaccount-balance
- * message with the currency in it, and a subaccount payment over the limit
- * speaks of the daily limit.
+ * Why the quoted amount cannot be sent yet, or null (§21.2). US-42 changed the
+ * semantics: the euros are a valid origin now, so only two things block a quote.
+ *
+ * - `source === null` — no origin can pay — is the US-42 AC-2 text
+ *   «No tens prou saldo.» (§21.2). The US-28 text «No tens prou saldo en <divisa>.»
+ *   is NOT produced here any more: it only comes from the server error
+ *   `INSUFFICIENT_SUBACCOUNT_BALANCE` on the send itself (see
+ *   `useConfirmPaymentViewModel`), so `errorMessages.ts` stays untouched.
+ * - Both origins only check the daily limit on `eurAmount` (§21.5), balance
+ *   before limit as in §21.3: a quote over the limit is refused even when an
+ *   origin could pay it.
  */
 export function transferQuoteError(quote: TransferQuote, limit: TransferLimit): string | null {
-  if (quote.source === 'subaccount' && quote.eurAmount <= limit.remainingToday) return null
-  if (quote.source !== 'subaccount') {
-    return messageForCode('INSUFFICIENT_SUBACCOUNT_BALANCE', { currency: quote.currency })
-  }
-  return transferLimitMessage(limit.dailyLimit)
+  if (quote.source === null) return messageForCode('INSUFFICIENT_BALANCE')
+  if (quote.eurAmount > limit.remainingToday) return transferLimitMessage(limit.dailyLimit)
+  return null
 }
 
 // What the keypad lets the amount become: digits, at most one comma and 2 decimals.

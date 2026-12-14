@@ -12,10 +12,18 @@ Ordre de les validacions (s'aturen al primer error, §12.7):
 Un canvi fa quatre escriptures: un moviment i el saldo de cada compte. O es fan
 totes, o no en queda cap. El router el fa dins d'`atomic.run(...)`: dos canvis
 alhora des del mateix compte van un darrere l'altre, i el segon es valida amb el
-saldo que ha deixat el primer.
+saldo que ha deixat el primer. El moviment del costat en euros també porta `fx`,
+la divisa de l'altre compte i el seu import (§21.4).
 
 El tipus de canvi i la comissió surten de `app.models.currency` (D2): aquí no hi
 ha cap xifra.
+
+Client premium (US-29, §21.7): fins a 5.000 € al mes no paga comissió, i el canvi
+que passa el límit la paga només de la part que el passa. Cada canvi **del client
+premium** desa el seu import en euros (`PremiumUsageRepository`), i el límit suma
+els del mes de Madrid.
+El resum de la pantalla (`GET /api/exchanges/quote`, §21.8) fa els passos 2 a 5 i
+el mateix càlcul, sense escriure res.
 """
 
 from collections.abc import Callable
@@ -29,13 +37,21 @@ from app.models import (
     TYPE_EXPENSE,
     TYPE_INCOME,
     Account,
-    commission,
+    Fx,
+    PremiumQuote,
     convert,
+    euro_amount,
     now_madrid,
     rate_bps,
     reaches_one_unit,
 )
-from app.repositories import AccountRepository, MovementRepository, SubaccountRepository
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    PremiumUsageRepository,
+    SubaccountRepository,
+    UserRepository,
+)
 from app.services.errors import (
     AMOUNT_TOO_SMALL,
     INSUFFICIENT_BALANCE,
@@ -44,6 +60,7 @@ from app.services.errors import (
     SUBACCOUNT_NOT_FOUND,
     ApiError,
 )
+from app.services.premium import commission_for
 from app.services.subaccount_service import AccountInCurrency
 
 # Icona dels moviments del compte principal que fa un canvi (§12.8).
@@ -59,6 +76,18 @@ class ExchangeResult:
     amount: int
     commission: int
     received: int
+    premium: PremiumQuote | None
+
+
+@dataclass(frozen=True)
+class ExchangeQuote:
+    """Resum del canvi abans de confirmar (§21.8). `charge` és `amount + commission`."""
+
+    amount: int
+    commission: int
+    charge: int
+    received: int
+    premium: PremiumQuote | None
 
 
 def exchange_concept(from_currency: str, to_currency: str) -> str:
@@ -74,31 +103,38 @@ def exchange(
     accounts: AccountRepository,
     subaccounts: SubaccountRepository,
     movements: MovementRepository,
+    *,
+    users: UserRepository,
+    usage: PremiumUsageRepository,
     now: datetime | None = None,
 ) -> ExchangeResult:
     """Passa `amount` (unitat menor de l'origen) d'un compte de l'usuari a un altre (§12.7).
 
+    Amb el client premium, la comissió és la del límit mensual (§21.7): si el límit ha
+    canviat des del resum, s'aplica el que toca, sense cap error (§21.8).
     `now` permet fixar el moment als tests.
     """
-    if from_currency == to_currency:
-        raise ApiError(SAME_CURRENCY)
-    origin = _account_in(user_id, from_currency, accounts, subaccounts)
-    destination = _account_in(user_id, to_currency, accounts, subaccounts)
-    if amount <= 0:
-        raise ApiError(INVALID_AMOUNT)
-    if not reaches_one_unit(amount, from_currency, to_currency):
-        raise ApiError(AMOUNT_TOO_SMALL)
-    fee = commission(amount, from_currency)
+    date = now or now_madrid()
+    origin, destination = _validate(user_id, from_currency, to_currency, amount, accounts, subaccounts)
+    fee, premium = commission_for(users.get(user_id), amount, from_currency, date, usage)
     charge = amount + fee
     if charge > origin.balance:
         raise ApiError(INSUFFICIENT_BALANCE)
     received = convert(amount, from_currency, to_currency)
+    # El costat en euros porta `fx`, la divisa de l'altre compte i el seu import
+    # (§21.4): el moviment en euros d'un canvi es mostra amb les dues divisas.
+    # Subcompte a subcompte cap costat és l'euro, i no n'hi ha enlloc.
+    if MAIN_CURRENCY == from_currency:
+        fx: Fx | None = Fx.of(to_currency, received)
+    elif MAIN_CURRENCY == to_currency:
+        fx = Fx.of(from_currency, amount)
+    else:
+        fx = None
     # Totes les lectures abans de la primera escriptura: amb Firestore és una
     # regla de les transaccions.
     main_account_id = _main_account(user_id, accounts).id if MAIN_CURRENCY in (from_currency, to_currency) else None
 
     concept = exchange_concept(from_currency, to_currency)
-    date = now or now_madrid()
     new_origin_balance = origin.balance - charge
     new_destination_balance = destination.balance + received
 
@@ -107,12 +143,21 @@ def exchange(
     # `pot_service.contribute`). Primer els dos moviments i després els dos saldos.
     undo: list[Callable[[], None]] = []
     try:
-        _add_movement(main_account_id, origin, charge, concept, date, TYPE_EXPENSE, subaccounts, movements, undo)
+        # La comissió va dins del moviment d'origen (§12.8) i es mostra a part (§21.4).
         _add_movement(
-            main_account_id, destination, received, concept, date, TYPE_INCOME, subaccounts, movements, undo
+            main_account_id, origin, charge, concept, date, TYPE_EXPENSE, subaccounts, movements, undo, commission=fee, fx=fx
+        )
+        _add_movement(
+            main_account_id, destination, received, concept, date, TYPE_INCOME, subaccounts, movements, undo, fx=fx
         )
         _set_balance(user_id, origin, new_origin_balance, accounts, subaccounts, undo)
         _set_balance(user_id, destination, new_destination_balance, accounts, subaccounts, undo)
+        # L'import en euros, per al límit del mes (§21.7): només el client premium en
+        # té, i el límit només suma els seus. L'estàndard no en pot treure cap profit
+        # (la seva comissió no depèn del mes), així que no se li desa cap fila.
+        if premium is not None:
+            used = usage.add(user_id=user_id, eur_amount=euro_amount(amount, from_currency), date=date)
+            undo.append(lambda: usage.remove(used))
     except Exception:
         for undo_write in reversed(undo):
             undo_write()
@@ -126,7 +171,55 @@ def exchange(
         amount=amount,
         commission=fee,
         received=received,
+        premium=premium,
     )
+
+
+def quote_exchange(
+    user_id: int,
+    from_currency: str,
+    to_currency: str,
+    amount: int,
+    accounts: AccountRepository,
+    subaccounts: SubaccountRepository,
+    *,
+    users: UserRepository,
+    usage: PremiumUsageRepository,
+    now: datetime | None = None,
+) -> ExchangeQuote:
+    """El resum del canvi calculat pel servidor (§21.8). No escriu res.
+
+    Els errors són els de §12.7 fins al pas 5; el saldo no es comprova.
+    """
+    _validate(user_id, from_currency, to_currency, amount, accounts, subaccounts)
+    fee, premium = commission_for(users.get(user_id), amount, from_currency, now or now_madrid(), usage)
+    return ExchangeQuote(
+        amount=amount,
+        commission=fee,
+        charge=amount + fee,
+        received=convert(amount, from_currency, to_currency),
+        premium=premium,
+    )
+
+
+def _validate(
+    user_id: int,
+    from_currency: str,
+    to_currency: str,
+    amount: int,
+    accounts: AccountRepository,
+    subaccounts: SubaccountRepository,
+) -> tuple[AccountInCurrency, AccountInCurrency]:
+    """Passos 2 a 5 de §12.7. Retorna l'origen i el destí."""
+    if from_currency == to_currency:
+        raise ApiError(SAME_CURRENCY)
+    origin = _account_in(user_id, from_currency, accounts, subaccounts)
+    destination = _account_in(user_id, to_currency, accounts, subaccounts)
+    if amount <= 0:
+        raise ApiError(INVALID_AMOUNT)
+    if not reaches_one_unit(amount, from_currency, to_currency):
+        raise ApiError(AMOUNT_TOO_SMALL)
+    return origin, destination
 
 
 def _account_in(
@@ -170,11 +263,16 @@ def _add_movement(
     subaccounts: SubaccountRepository,
     movements: MovementRepository,
     undo: list[Callable[[], None]],
+    commission: int | None = None,
+    fx: Fx | None = None,
 ) -> None:
     """El moviment d'un costat del canvi (§12.8).
 
     Al compte principal, un `Movement` normal, que surt a Inici i a la llista. A un
     subcompte, una entrada del seu historial (T26.1), que només surt allà.
+    `commission` és la de l'origen, en la seva unitat menor; el destí no en porta (§21.4).
+    `fx` també és només del costat euro (§21.4): l'historial del subcompte no mostra
+    la divisa creuada, només contrapart i comissió.
     """
     if account.is_main:
         movement = movements.add(
@@ -185,11 +283,13 @@ def _add_movement(
             type=type,
             icon=EXCHANGE_ICON,
             kind=KIND_EXCHANGE,
+            commission=commission,
+            fx=fx,
         )
         undo.append(lambda: movements.remove(movement))
     else:
         entry = subaccounts.add_movement(
-            subaccount_id=account.id, amount=amount, concept=concept, date=date, type=type
+            subaccount_id=account.id, amount=amount, concept=concept, date=date, type=type, commission=commission
         )
         undo.append(lambda: subaccounts.remove_movement(entry))
 

@@ -13,17 +13,33 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, SeedData, build_seed
 from app.models import (
     KIND_OTHER,
+    KIND_TRANSFER_OUT,
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
     MOVEMENT_STATUS_PENDING,
     MOVEMENT_STATUSES,
     TYPE_EXPENSE,
+    Fx,
     Movement,
 )
 from app.repositories import MovementRepository, PotRepository
 
-# `category` és de la T33.2 (§18.2): la clau surt sempre, també amb `null`.
-MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference", "category"}
+# `commission` des de la T29.1 (§21.4, P154) i `category` de la T33.2 (§18.2): surten sempre, també amb `null`.
+# I `fx` des de la T42.1 (§21.4): també surt sempre, `null` a tots els moviments del seed.
+MOVEMENT_KEYS = {
+    "id",
+    "amount",
+    "concept",
+    "date",
+    "type",
+    "icon",
+    "counterparty",
+    "status",
+    "reference",
+    "commission",
+    "fx",
+    "category",
+}
 # Dades de partida de docs/proves-moviments.md (§10.7).
 COUNTERPARTIES = {
     "mov-03": "Empresa Demo SL",
@@ -129,6 +145,9 @@ def test_bizum_of_the_contract_example(client: TestClient) -> None:
         "counterparty": "Núria Soler",
         "status": "completed",
         "reference": "EVT-000029",
+        "commission": None,
+        # Un Bizum no ve d'una altra divisa (§21.4, T42.1).
+        "fx": None,
         "category": "other",
     }
 
@@ -240,6 +259,66 @@ def test_model_accepts_both_statuses_and_a_counterparty(status: str) -> None:
     movement = Movement(**_movement_kwargs(status=status, counterparty="Marta Puig"))
 
     assert (movement.status, movement.counterparty) == (status, "Marta Puig")
+
+
+# --- El model `Fx` (T42.1, §21.4) --------------------------------------------------------
+
+
+def test_fx_holds_the_currency_side_of_a_euro_movement() -> None:
+    fx = Fx(currency="USD", amount=1096, rate_bps=9123)
+
+    assert (fx.currency, fx.amount, fx.rate_bps) == ("USD", 1096, 9123)
+
+
+@pytest.mark.parametrize(
+    "overrides, error",
+    [
+        # Divisa fora de la taula fixa (§12.1).
+        ({"currency": "XXX"}, ValueError),
+        ({"currency": None}, ValueError),
+        # L'import és un enter positiu en la unitat menor de la divisa.
+        ({"amount": 0}, ValueError),
+        ({"amount": -1}, ValueError),
+        ({"amount": 10.5}, TypeError),
+        ({"amount": True}, TypeError),
+        # El tipus és un enter positiu.
+        ({"rate_bps": 0}, ValueError),
+        ({"rate_bps": -1}, ValueError),
+        ({"rate_bps": 9123.0}, TypeError),
+        ({"rate_bps": False}, TypeError),
+    ],
+)
+def test_fx_rejects_invalid_fields(overrides, error) -> None:
+    with pytest.raises(error):
+        Fx(**{"currency": "USD", "amount": 1096, "rate_bps": 9123, **overrides})
+
+
+@pytest.mark.parametrize(
+    "overrides, error",
+    [
+        # El `fx` d'un Movement només pot ser un `Fx` o `None`: un dict de la mateixa forma no val.
+        ({"fx": {"currency": "USD", "amount": 1096, "rate_bps": 9123}}, TypeError),
+        ({"fx": 5}, TypeError),
+        # L'`eur_amount` és `None` o un enter > 0 en cèntims d'euro.
+        ({"eur_amount": 0}, ValueError),
+        ({"eur_amount": -100}, ValueError),
+        ({"eur_amount": 9.5}, ValueError),
+        ({"eur_amount": True}, ValueError),
+    ],
+)
+def test_model_rejects_invalid_fx_and_eur_amount(overrides, error) -> None:
+    with pytest.raises(error):
+        Movement(**_movement_kwargs(**overrides))
+
+
+def test_limit_amount_is_the_euro_amount_or_the_amount() -> None:
+    # §21.5 (P155): el límit diari compta l'`eurAmount` dels pagaments carregats
+    # als euros i l'`amount` de la resta. La regla viu en una sola propietat,
+    # que fan servir els dos repositoris de moviments.
+    paid_from_euros = Movement(**_movement_kwargs(kind=KIND_TRANSFER_OUT, amount=963, eur_amount=913))
+    plain_euros = Movement(**_movement_kwargs(kind=KIND_TRANSFER_OUT, amount=2000))
+
+    assert (paid_from_euros.limit_amount, plain_euros.limit_amount) == (913, 2000)
 
 
 def _add_kwargs(**overrides):

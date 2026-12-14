@@ -7,7 +7,14 @@ negoci: això és feina dels serveis.
 from datetime import date, datetime
 
 from app.data.seed import MADRID_TZ, SeedData, movement_id, movement_reference
-from app.models import KIND_TOPUP, KIND_TRANSFER_OUT, MOVEMENT_STATUS_COMPLETED, Movement, MovementFilters
+from app.models import (
+    KIND_TOPUP,
+    KIND_TRANSFER_OUT,
+    MOVEMENT_STATUS_COMPLETED,
+    Fx,
+    Movement,
+    MovementFilters,
+)
 
 
 class MovementRepository:
@@ -82,6 +89,9 @@ class MovementRepository:
         kind: str,
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
+        commission: int | None = None,
+        fx: Fx | None = None,
+        eur_amount: int | None = None,
     ) -> Movement:
         """Crea i desa un moviment, i retorna l'objecte desat (T07.4).
 
@@ -108,6 +118,9 @@ class MovementRepository:
             counterparty=counterparty,
             status=status,
             reference=movement_reference(number),
+            commission=commission,
+            fx=fx,
+            eur_amount=eur_amount,
         )
         # Només després de construir-lo correctament es consumeixen els
         # comptadors i es desa: així una entrada invàlida no deixa forats.
@@ -160,7 +173,9 @@ class MovementRepository:
         l'escriu qui envia. Els diners rebuts (`transfer_in`) no hi compten (§13.5).
         """
         return sum(
-            movement.amount
+            # Què compta per al límit ho decideix `Movement.limit_amount` (§21.5):
+            # un sol lloc per a la regla, igual que a Firestore.
+            movement.limit_amount
             for movement in self._by_account(account_id)
             if movement.kind == KIND_TRANSFER_OUT
             and movement.date.astimezone(MADRID_TZ).date() == day

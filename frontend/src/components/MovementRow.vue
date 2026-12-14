@@ -12,9 +12,10 @@ import {
   type LucideIcon,
 } from '@lucide/vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
+import HiddenAmount from '@/components/HiddenAmount.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
 import { formatDateTime } from '@/models/date'
-import type { Movement, MovementIcon } from '@/models/movement'
+import { movementFxLabel, type Movement, type MovementIcon } from '@/models/movement'
 
 // The root element is an <li>: render rows inside a <ul>.
 const props = withDefaults(
@@ -42,6 +43,12 @@ const ICON_COMPONENTS: Record<MovementIcon, LucideIcon> = {
 
 // fromApiMovement already maps unknown icons to `other`; the row still guards itself.
 const iconComponent = computed(() => ICON_COMPONENTS[props.movement.icon] ?? ICON_COMPONENTS.other)
+// An exchange's commission (US-29, criterion 6): no line when there is none or it is 0.
+const hasCommission = computed(() => (props.movement.commission ?? 0) > 0)
+// Conversion line of a euro movement paid in another currency (US-42 criteri 5,
+// docs/api.md §21.4). Null also for a code outside §12.1: no label can be
+// written there, so the line drops instead of breaking the row.
+const fxLabel = computed(() => (props.movement.fx ? movementFxLabel(props.movement.fx) : null))
 const isIncome = computed(() => props.movement.type === 'income')
 </script>
 
@@ -54,6 +61,13 @@ const isIncome = computed(() => props.movement.type === 'income')
       <div class="details">
         <p class="concept">{{ movement.concept }}</p>
         <time class="date" :datetime="movement.date">{{ formatDateTime(movement.date) }}</time>
+        <p v-if="fxLabel" class="fx">
+          <HiddenAmount v-if="hidden" />
+          <span v-else>{{ fxLabel }}</span>
+        </p>
+        <p v-if="hasCommission" class="commission">
+          Comissió: <MoneyAmount :cents="movement.commission ?? 0" :hidden="hidden" />
+        </p>
       </div>
       <MoneyAmount
         class="amount"
@@ -107,13 +121,20 @@ const isIncome = computed(() => props.movement.type === 'income')
   color: var(--color-muted);
 }
 
+.commission,
+.fx {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+
 .amount {
   flex: none;
   font-weight: 600;
 }
 
 .income {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .expense {

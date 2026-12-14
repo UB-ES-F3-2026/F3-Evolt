@@ -20,6 +20,8 @@ const bizum: MovementDetail = {
   type: 'expense',
   icon: 'transfer',
   category: 'other',
+  commission: null,
+  fx: null,
   counterparty: 'Núria Soler',
   status: 'completed',
   reference: 'EVT-000029',

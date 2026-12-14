@@ -3,6 +3,7 @@ import {
   fromApiMovement,
   fromApiMovementDetail,
   hasFilters,
+  movementFxLabel,
   NO_FILTERS,
   toMovementsQuery,
   type MovementJson,
@@ -16,6 +17,8 @@ const BIZUM: MovementJson = {
   type: 'expense',
   icon: 'transfer',
   category: 'other',
+  commission: null,
+  fx: null,
   counterparty: 'Núria Soler',
   status: 'completed',
   reference: 'EVT-000029',
@@ -80,5 +83,71 @@ describe('toMovementsQuery', () => {
   it('sends the category only when it is not «Totes»', () => {
     expect(toMovementsQuery({ ...NO_FILTERS, category: 'food' })).toEqual({ category: 'food' })
     expect(hasFilters({ ...NO_FILTERS, category: 'food' })).toBe(true)
+  })
+})
+
+describe('fromApiMovement (commission, US-29)', () => {
+  it('US-29, criterion 6: keeps the commission of an exchange in cents', () => {
+    expect(fromApiMovement({ ...BIZUM, commission: 300 }).commission).toBe(300)
+    expect(fromApiMovement({ ...BIZUM, commission: 0 }).commission).toBe(0)
+  })
+
+  it('US-29, criterion 6: a null or missing commission reads as null', () => {
+    expect(fromApiMovement({ ...BIZUM, commission: null }).commission).toBeNull()
+    const { commission: _commission, ...withoutField } = BIZUM
+    expect(fromApiMovement(withoutField).commission).toBeNull()
+  })
+})
+
+describe('fromApiMovement (fx, US-42 AC-5, docs/api.md §21.4)', () => {
+  const fx = { currency: 'USD', amount: 15000, rateBps: 9123 }
+
+  it('keeps a well-formed fx object field by field', () => {
+    expect(fromApiMovement({ ...BIZUM, fx }).fx).toEqual(fx)
+  })
+
+  it('a null or missing fx reads as null, like every movement before US-42', () => {
+    expect(fromApiMovement({ ...BIZUM, fx: null }).fx).toBeNull()
+    const { fx: _fx, ...withoutField } = BIZUM
+    expect(fromApiMovement(withoutField).fx).toBeNull()
+  })
+
+  it('a malformed fx reads as null, never as a guess', () => {
+    expect(fromApiMovement({ ...BIZUM, fx: 'x' as never }).fx).toBeNull()
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: '15000' } as never }).fx).toBeNull()
+  })
+
+  it('a zero, a negative or a non-integer amount or rate reads as null: the label divides by the rate (§21.4, backend Fx.__post_init__)', () => {
+    // A `rateBps: 0` would render «1 € = ∞ $»; the backend never stores one.
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: 15000, rateBps: 0 } }).fx).toBeNull()
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: 0, rateBps: 9123 } }).fx).toBeNull()
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: 15000.5, rateBps: 9123 } }).fx).toBeNull()
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: 15000, rateBps: 9123.5 } }).fx).toBeNull()
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: -15000, rateBps: 9123 } }).fx).toBeNull()
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: 'USD', amount: 15000, rateBps: -9123 } }).fx).toBeNull()
+  })
+
+  it('an empty currency reads as null: an unformattable currency is worse than no fx', () => {
+    expect(fromApiMovement({ ...BIZUM, fx: { currency: '', amount: 15000, rateBps: 9123 } }).fx).toBeNull()
+  })
+})
+
+describe('movementFxLabel (US-42 AC-5, docs/api.md §21.4)', () => {
+  it('writes the amount and the rate of the movement itself: «150,00 $ · 1 € = 1,10 $»', () => {
+    // NBSP (\u00a0) inside each segment — only the « · » is a wrap point at 375px.
+    expect(movementFxLabel({ currency: 'USD', amount: 15000, rateBps: 9123 })).toBe(
+      '150,00\u00a0$ · 1\u00a0€\u00a0=\u00a01,10\u00a0$',
+    )
+  })
+
+  it('formats a yen movement without decimals, the way §12.1 formats the yen', () => {
+    // 1 € = 1.000.000 / 5.700 ≈ 175 ¥, with the movement's own rateBps.
+    expect(movementFxLabel({ currency: 'JPY', amount: 5000, rateBps: 5700 })).toBe(
+      '5.000\u00a0¥ · 1\u00a0€\u00a0=\u00a0175\u00a0¥',
+    )
+  })
+
+  it('is null for a currency outside §12.1: an unformattable label is worse than none', () => {
+    expect(movementFxLabel({ currency: 'AUD', amount: 15000, rateBps: 9123 })).toBeNull()
   })
 })

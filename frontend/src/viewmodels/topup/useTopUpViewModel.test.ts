@@ -14,6 +14,8 @@ function topupResult(amount: number): TopupResult {
       type: 'income',
       icon: 'topup',
       category: null,
+      commission: null,
+      fx: null,
     },
   }
 }

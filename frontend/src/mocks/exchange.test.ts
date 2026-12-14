@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { ApiErrorCode } from '@/models/apiError'
+import { fromApiMovement } from '@/models/movement'
 import { fromApiSubaccounts, type CurrencyCode, type Subaccount } from '@/models/currency'
 import { formatCents, formatSignedCents } from '@/models/money'
-import { mockBalance, mockHome, mockSetMovementCategory } from './index'
-import { mockPostExchange } from './exchange'
+import { mockBalance, mockHome, mockMovements, mockSetMovementCategory } from './index'
+import { mockExchangeQuote, mockPostExchange } from './exchange'
 import { mockAddSubaccount, mockSubaccountMovements, mockSetSubaccountBalance, mockSubaccounts } from './currencies'
 import { setMockCurrentUser } from './mockUser'
+import { PREMIUM_MONTHLY_LIMIT, setMockPremium } from './premium'
 
 // The mock keeps its state for the whole file, like `npm run dev` keeps it until a reload.
 // The tests that exchange money are therefore written in order.
@@ -165,6 +167,7 @@ describe('mockPostExchange (§12.7 response, US-27)', () => {
       amount: 10000,
       commission: 150,
       received: 10961,
+      premium: null,
     })
     // The next read of the list reports the same two balances.
     expect(appSubaccounts()).toEqual([result.from, result.to])
@@ -219,6 +222,7 @@ describe('mockPostExchange (§12.7 response, US-27)', () => {
       amount: 10000,
       commission: 150,
       received: 9123,
+      premium: null,
     })
     expect(mockHome().lastMovements[0]).toMatchObject({
       concept: 'Canvi USD → EUR',
@@ -298,5 +302,126 @@ describe('the commission is charged in the source currency (§12.7)', () => {
       balance: 385221,
     })
     expect(appSubaccounts()).toContainEqual(result.from)
+  })
+})
+
+describe('the premium client (§21.7, US-42)', () => {
+  beforeEach(() => {
+    // Going through another account runs the mocks' start-up again, exactly like a
+    // logout and a login do: a fresh seed and, through `onMockUserChange`, the
+    // standard premium state every test of this block turns on itself.
+    setMockCurrentUser('buit@evolt.test')
+    setMockCurrentUser(null)
+    seedSubaccounts({ USD: 31755 })
+  })
+
+  it('PM-09: a premium quote under the monthly limit has no commission and shows the room left (§21.8)', () => {
+    setMockPremium(true)
+
+    expect(mockExchangeQuote({ fromCurrency: 'EUR', toCurrency: 'USD', amount: 15000 })).toEqual({
+      amount: 15000,
+      commission: 0,
+      charge: 15000,
+      received: 16442,
+      premium: { monthlyLimit: PREMIUM_MONTHLY_LIMIT, remainingThisMonth: 485000, overLimit: 0 },
+    })
+  })
+
+  it('PM-11: only the part of the exchange that passes the monthly limit pays commission', () => {
+    setMockPremium(true, 490000)
+
+    // 150,00 € pass the 1.000,00 € still free: the 50,00 € of over-limit pay the 1,5 % (0,75 €).
+    expect(mockExchangeQuote({ fromCurrency: 'EUR', toCurrency: 'USD', amount: 15000 })).toEqual({
+      amount: 15000,
+      commission: 75,
+      charge: 15075,
+      received: 16442,
+      premium: { monthlyLimit: PREMIUM_MONTHLY_LIMIT, remainingThisMonth: 0, overLimit: 5000 },
+    })
+  })
+
+  it('PM-13: the euro side of an exchange from the euros carries fx with the received dollars, and its commission', () => {
+    const result = mockPostExchange({ fromCurrency: 'EUR', toCurrency: 'USD', amount: 30000 })
+
+    // 30.000,00 € → 328,84 $, with the 4,50 € commission charged inside the 304,50 €.
+    expect(result).toEqual({
+      from: { id: 'main', code: 'EUR', balance: 379521 - 30450 },
+      to: { id: 'sub-01', code: 'USD', balance: 31755 + 32884 },
+      amount: 30000,
+      commission: 450,
+      received: 32884,
+      premium: null,
+    })
+    expect(mockHome().lastMovements[0]).toMatchObject({
+      type: 'expense',
+      amount: 30450,
+      fx: { currency: 'USD', amount: 32884, rateBps: 9123 },
+      commission: 450,
+    })
+  })
+
+  it('US-42 AC-3, PM-09: a premium exchange under the limit is free, and the payment books the euros of the month', () => {
+    setMockPremium(true)
+
+    const result = mockPostExchange({ fromCurrency: 'EUR', toCurrency: 'USD', amount: 15000 })
+
+    expect(result).toEqual({
+      from: { id: 'main', code: 'EUR', balance: 379521 - 15000 },
+      to: { id: 'sub-01', code: 'USD', balance: 31755 + 16442 },
+      amount: 15000,
+      commission: 0,
+      received: 16442,
+      premium: { monthlyLimit: PREMIUM_MONTHLY_LIMIT, remainingThisMonth: 485000, overLimit: 0 },
+    })
+    expect(mockHome().lastMovements[0]).toMatchObject({
+      type: 'expense',
+      amount: 15000,
+      commission: 0,
+      fx: { currency: 'USD', amount: 16442, rateBps: 9123 },
+    })
+    // The 150,00 € are booked against the month: the next quote has less room left.
+    expect(mockExchangeQuote({ fromCurrency: 'EUR', toCurrency: 'USD', amount: 1000 }).premium).toEqual({
+      monthlyLimit: PREMIUM_MONTHLY_LIMIT,
+      remainingThisMonth: 484000,
+      overLimit: 0,
+    })
+  })
+
+  it('PM-13: the euro income of an exchange into the euros carries fx but no commission', () => {
+    const result = mockPostExchange({ fromCurrency: 'USD', toCurrency: 'EUR', amount: 20000 })
+
+    // 20.000 $ (with the 3,00 $ commission paid by the sub-account) arrive as 182,46 €.
+    expect(result).toEqual({
+      from: { id: 'sub-01', code: 'USD', balance: 31755 - 20300 },
+      to: { id: 'main', code: 'EUR', balance: 379521 + 18246 },
+      amount: 20000,
+      commission: 300,
+      received: 18246,
+      premium: null,
+    })
+    // The euro movement is the DESTINATION: `fx` names the dollars that left, and the
+    // commission is absent — it was paid in the source currency, not in euros.
+    const income = mockMovements().items[0]
+    expect(income).toMatchObject({
+      type: 'income',
+      amount: 18246,
+      fx: { currency: 'USD', amount: 20000, rateBps: 9123 },
+    })
+    expect('commission' in income).toBe(false)
+    expect(fromApiMovement(income)).toMatchObject({ fx: income.fx ?? null, commission: null })
+  })
+
+  it('§21.7: a foreign-origin exchange books its euros against the month too', () => {
+    setMockPremium(true)
+
+    mockPostExchange({ fromCurrency: 'USD', toCurrency: 'EUR', amount: 20000 })
+
+    // 20.000 $ are 182,46 € for the monthly limit: the month is booked from the
+    // dollars as well, so the next quote finds 480,75 € less room.
+    expect(mockExchangeQuote({ fromCurrency: 'EUR', toCurrency: 'USD', amount: 1000 }).premium).toEqual({
+      monthlyLimit: PREMIUM_MONTHLY_LIMIT,
+      remainingThisMonth: 480754,
+      overLimit: 0,
+    })
   })
 })

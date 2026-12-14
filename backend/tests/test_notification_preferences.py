@@ -232,6 +232,8 @@ def test_nt10_security_messages_always_arrive(client):
         ("money_request_rejected", "requests"),
         ("auto_contribution_failed", "savings"),
         ("auto_contribution_paused", "savings"),
+        ("pot_invitation", "savings"),
+        ("pot_invitation_rejected", "savings"),
     ],
 )
 def test_section_22_7_each_new_notice_follows_its_preference(message_type, preference):
@@ -269,11 +271,8 @@ def test_section_22_7_rejecting_does_not_tell_a_requester_with_requests_off(clie
     assert "money_request_rejected" not in _types(client)
 
 
-# Només en memòria, com la resta de tests de les despeses dividides: amb Firestore,
-# `POST /api/split-expenses` respon 500 perquè `split_view` llegeix els usuaris després
-# d'escriure dins de la transacció (ReadAfterWriteError). És un error de la US-30, no del filtre.
-@pytest.mark.memory_only
 def test_section_22_7_split_expense_is_made_without_the_notice_of_who_has_requests_off(client):
+    # També amb Firestore des de la #440: la despesa ja no llegeix els participants després d'escriure.
     assert _post(client, _session(client, IZAN_IDENTIFIER), {"requests": False}).status_code == 200
     before = _outbox(client, IZAN_IDENTIFIER)
     body = {

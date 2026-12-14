@@ -95,6 +95,7 @@ class SubaccountRepository:
         concept: str,
         date: datetime,
         type: str,
+        commission: int | None = None,
         counterparty: str | None = None,
         kind: str = KIND_OTHER,
         user_id: int | None = None,
@@ -116,6 +117,7 @@ class SubaccountRepository:
             date=date,
             type=type,
             seq=number,
+            commission=commission,
             counterparty=counterparty,
             kind=kind,
             user_id=user_id,
@@ -141,7 +143,7 @@ class SubaccountRepository:
         d'un subcompte ja eliminat. Com `MovementRepository.sum_transfers_sent_on_day`.
         """
         return sum(
-            entry.eur_amount or 0
+            entry.limit_amount
             for entry in self._seed.subaccount_movements
             if entry.user_id == user_id
             and entry.kind == KIND_TRANSFER_OUT

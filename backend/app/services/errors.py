@@ -55,6 +55,10 @@ SELF_TRANSFER = "SELF_TRANSFER"
 TRANSFER_LIMIT_EXCEEDED = "TRANSFER_LIMIT_EXCEEDED"
 # Pagaments en divisa (docs/api.md §5 i §21.9).
 INSUFFICIENT_SUBACCOUNT_BALANCE = "INSUFFICIENT_SUBACCOUNT_BALANCE"
+# Aixequat per POST /api/transfers amb source: "main" quan el charge recalculat
+# ja no coincideix amb l'expectedCharge (US-42, §21.3 pas 8). El
+# details.quote porta la cotització fresca de §21.2.
+QUOTE_CHANGED = "QUOTE_CHANGED"
 # Sol·licituds (docs/api.md §5 i §14.7).
 SELF_REQUEST = "SELF_REQUEST"
 INVALID_CONCEPT = "INVALID_CONCEPT"
@@ -68,10 +72,18 @@ PART_NOT_FOUND = "PART_NOT_FOUND"
 PART_NOT_RESENDABLE = "PART_NOT_RESENDABLE"
 # Aportació automàtica (docs/api.md §5 i §19.9).
 AUTO_CONTRIBUTION_EXISTS = "AUTO_CONTRIBUTION_EXISTS"
+AUTO_CONTRIBUTION_NOT_FOUND = "AUTO_CONTRIBUTION_NOT_FOUND"
 # Perfil (docs/api.md §22.8).
 WRONG_CURRENT_PASSWORD = "WRONG_CURRENT_PASSWORD"
 SAME_PASSWORD = "SAME_PASSWORD"
 TOO_MANY_PASSWORD_ATTEMPTS = "TOO_MANY_PASSWORD_ATTEMPTS"
+# Guardioles compartides (docs/api.md §5 i §23.10).
+TOO_MANY_MEMBERS = "TOO_MANY_MEMBERS"
+INVALID_INVITEES = "INVALID_INVITEES"
+INVITATION_NOT_FOUND = "INVITATION_NOT_FOUND"
+WITHDRAWAL_OVER_CONTRIBUTION = "WITHDRAWAL_OVER_CONTRIBUTION"
+CREATOR_CANNOT_LEAVE = "CREATOR_CANNOT_LEAVE"
+AUTO_CONTRIBUTION_NOT_ALLOWED = "AUTO_CONTRIBUTION_NOT_ALLOWED"
 
 # Codi d'error → estat HTTP de la resposta.
 ERROR_STATUS: dict[str, int] = {
@@ -112,6 +124,7 @@ ERROR_STATUS: dict[str, int] = {
     SELF_TRANSFER: 422,
     TRANSFER_LIMIT_EXCEEDED: 422,
     INSUFFICIENT_SUBACCOUNT_BALANCE: 422,
+    QUOTE_CHANGED: 409,
     SELF_REQUEST: 422,
     INVALID_CONCEPT: 422,
     REQUEST_NOT_FOUND: 404,
@@ -122,9 +135,16 @@ ERROR_STATUS: dict[str, int] = {
     PART_NOT_FOUND: 404,
     PART_NOT_RESENDABLE: 422,
     AUTO_CONTRIBUTION_EXISTS: 409,
+    AUTO_CONTRIBUTION_NOT_FOUND: 404,
     WRONG_CURRENT_PASSWORD: 422,
     SAME_PASSWORD: 422,
     TOO_MANY_PASSWORD_ATTEMPTS: 401,
+    TOO_MANY_MEMBERS: 422,
+    INVALID_INVITEES: 422,
+    INVITATION_NOT_FOUND: 404,
+    WITHDRAWAL_OVER_CONTRIBUTION: 422,
+    CREATOR_CANNOT_LEAVE: 422,
+    AUTO_CONTRIBUTION_NOT_ALLOWED: 422,
 }
 
 # Missatge per defecte de cada codi (docs/api.md §5). El contracte els marca
@@ -178,6 +198,7 @@ ERROR_MESSAGES: dict[str, str] = {
     # Text de la US-28 (criteri 4). El servei hi posa sempre la divisa del pagament
     # («No tens prou saldo en USD.»); aquest és només el valor per defecte.
     INSUFFICIENT_SUBACCOUNT_BALANCE: "No tens prou saldo en aquesta divisa.",
+    QUOTE_CHANGED: "El tipus de canvi ha canviat. Revisa l'import.",
     SELF_REQUEST: "No et pots demanar diners a tu mateix.",
     INVALID_CONCEPT: "El concepte ha de tenir entre 1 i 140 caràcters.",
     REQUEST_NOT_FOUND: "Aquesta sol·licitud ja no existeix.",
@@ -189,10 +210,18 @@ ERROR_MESSAGES: dict[str, str] = {
     PART_NOT_FOUND: "Aquest usuari no forma part de la despesa.",
     PART_NOT_RESENDABLE: "Només es pot tornar a enviar una part rebutjada o caducada.",
     AUTO_CONTRIBUTION_EXISTS: "Aquesta guardiola ja té una aportació automàtica.",
+    AUTO_CONTRIBUTION_NOT_FOUND: "Aquesta guardiola no té cap aportació automàtica.",
     # Textos de la US-37 (§22.8); el del 5è error, decisió del PO a la PR #382.
     WRONG_CURRENT_PASSWORD: "La contrasenya actual no és correcta.",
     SAME_PASSWORD: "La contrasenya nova ha de ser diferent de l'actual.",
     TOO_MANY_PASSWORD_ATTEMPTS: "La sessió s'ha tancat per massa intents.",
+    # Textos de §23.6 i §23.10.
+    TOO_MANY_MEMBERS: "Una guardiola compartida pot tenir com a màxim 5 membres.",
+    INVALID_INVITEES: "Revisa els convidats.",
+    INVITATION_NOT_FOUND: "Aquesta invitació ja no existeix.",
+    WITHDRAWAL_OVER_CONTRIBUTION: "Només pots retirar el que has aportat.",
+    CREATOR_CANNOT_LEAVE: "Qui ha creat la guardiola no la pot abandonar.",
+    AUTO_CONTRIBUTION_NOT_ALLOWED: "Una guardiola compartida no pot tenir aportació automàtica.",
 }
 
 

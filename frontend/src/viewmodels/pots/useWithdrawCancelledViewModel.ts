@@ -71,7 +71,7 @@ function defaultDependencies(potId: string): WithdrawCancelledDependencies {
   const router = useRouter()
   return {
     getHome,
-    getPots,
+    getPots: () => getPots().then((page) => page.items),
     // Replace, as after a withdrawal: going back from the pot must not show this notice again.
     goToPot: () => router.replace({ name: 'pot', params: { potId } }),
     pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

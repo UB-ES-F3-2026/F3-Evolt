@@ -150,6 +150,10 @@ export function mockBalance(): number {
  * the sum of the movements. The top-up and the pots mock (contributions) both go through here.
  * An exchange passes `category: null` because it has none, like the backend `kind`
  * «exchange» (§18.1); the rest get the automatic one of US-33.
+ *
+ * The §21.4 fields (`fx`, `commission`) are stored only when the caller hands them in, so
+ * the seed and every other caller keep answering without those keys — the movement mapper
+ * reads an absent one as null (§21.4).
  */
 export function recordAccountMovement(
   concept: string,
@@ -158,8 +162,9 @@ export function recordAccountMovement(
   amount: number,
   at: Date = new Date(),
   category?: MovementCategory | null,
+  fields?: { fx?: MovementJson['fx']; commission?: number | null },
 ): TopupJson {
-  const stored = toStored(nextNumber++, at, concept, type, icon, amount, null, category)
+  const stored = toStored(nextNumber++, at, concept, type, icon, amount, null, category, fields)
   balance += signedAmount(stored.json)
   movements.push(stored)
   return { balance, movement: { ...stored.json } }
@@ -187,25 +192,31 @@ function toStored(
   amount: number,
   counterparty: string | null = null,
   category?: MovementCategory | null,
+  fields?: { fx?: MovementJson['fx']; commission?: number | null },
 ): StoredMovement {
   const date = toContractDate(at)
+  const json: MovementJson = {
+    // Same opaque id and reference formats as `movement_id()` and `movement_reference()` in seed.py.
+    id: `mov-${String(number).padStart(2, '0')}`,
+    amount,
+    concept,
+    date,
+    type,
+    icon,
+    // US-33: the category is computed once when the mock creates the movement, the
+    // way the API derives it; incomes and pot contributions have none.
+    category: category === undefined ? categoryFor(concept, type, icon) : category,
+    counterparty,
+    // Only the newest movement of the seed is pending (docs/api.md §10.7).
+    status: number === DEMO_MOVEMENTS.length ? 'pending' : 'completed',
+    reference: `EVT-${String(number).padStart(6, '0')}`,
+  }
+  // The §21.4 fields only when given: the seed movements carry neither, so the mapper
+  // still answers `fx: null` / `commission: null` for them (US-42).
+  if (fields?.fx !== undefined) json.fx = fields.fx
+  if (fields?.commission !== undefined) json.commission = fields.commission
   return {
-    json: {
-      // Same opaque id and reference formats as `movement_id()` and `movement_reference()` in seed.py.
-      id: `mov-${String(number).padStart(2, '0')}`,
-      amount,
-      concept,
-      date,
-      type,
-      icon,
-      // US-33: the category is computed once when the mock creates the movement, the
-      // way the API derives it; incomes and pot contributions have none.
-      category: category === undefined ? categoryFor(concept, type, icon) : category,
-      counterparty,
-      // Only the newest movement of the seed is pending (docs/api.md §10.7).
-      status: number === DEMO_MOVEMENTS.length ? 'pending' : 'completed',
-      reference: `EVT-${String(number).padStart(6, '0')}`,
-    },
+    json,
     at: Date.parse(date),
     seq: number,
     // An explicit `category: null` declares a movement without one: in the mock that is

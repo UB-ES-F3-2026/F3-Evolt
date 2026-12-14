@@ -96,7 +96,7 @@ onMounted(load)
 }
 
 .xp.gain {
-  color: var(--color-income);
+  color: var(--color-income-text);
 }
 
 .xp.loss {

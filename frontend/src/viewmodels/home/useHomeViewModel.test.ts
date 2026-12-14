@@ -19,6 +19,8 @@ const home = makeHome({
       type: 'expense',
       icon: 'food',
       category: 'food',
+      commission: null,
+      fx: null,
     },
   ],
 })
