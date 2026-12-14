@@ -6,6 +6,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 import { formatDateTime } from '@/models/date'
 import { MONEY_REQUEST_STATUS_LABELS } from '@/models/moneyRequest'
 import { atUsername, displayName } from '@/models/user'
@@ -59,7 +60,7 @@ onMounted(load)
           </div>
           <div class="side">
             <MoneyAmount class="amount" :cents="request.amount" />
-            <span class="status" :class="request.status">{{ MONEY_REQUEST_STATUS_LABELS[request.status] }}</span>
+            <StatusBadge :tone="request.status" :label="MONEY_REQUEST_STATUS_LABELS[request.status]" />
           </div>
         </div>
         <div v-if="request.status === 'pending'" class="actions">
@@ -150,34 +151,6 @@ onMounted(load)
 
 .amount {
   font-weight: 700;
-}
-
-/* Yellow, green, red and grey, as in the mockup US-16-sollicituds-rebudes (tokens in style.css). */
-.status {
-  padding: 0.125rem 0.625rem;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-.status.pending {
-  background: var(--color-status-pending-bg);
-  color: var(--color-status-pending-text);
-}
-
-.status.paid {
-  background: var(--color-status-paid-bg);
-  color: var(--color-status-paid-text);
-}
-
-.status.rejected {
-  background: var(--color-status-rejected-bg);
-  color: var(--color-status-rejected-text);
-}
-
-.status.expired {
-  background: var(--color-status-expired-bg);
-  color: var(--color-status-expired-text);
 }
 
 .actions {

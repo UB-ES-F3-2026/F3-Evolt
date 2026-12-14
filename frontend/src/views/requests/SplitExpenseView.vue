@@ -4,6 +4,7 @@ import AppShell from '@/components/AppShell.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 import { formatCents } from '@/models/money'
 import { MONEY_REQUEST_STATUS_LABELS } from '@/models/moneyRequest'
 import { displayName, initials } from '@/models/user'
@@ -43,7 +44,7 @@ onMounted(load)
             <MoneyAmount class="muted" :cents="part.amount" />
           </span>
           <span class="side">
-            <span class="status" :class="part.status">{{ MONEY_REQUEST_STATUS_LABELS[part.status] }}</span>
+            <StatusBadge :tone="part.status" :label="MONEY_REQUEST_STATUS_LABELS[part.status]" />
             <!-- Only a rejected or expired part can be sent again (US-31, criterion 4). -->
             <button
               v-if="canResend(part)"
@@ -138,34 +139,6 @@ onMounted(load)
   flex-direction: column;
   align-items: flex-end;
   gap: 0.5rem;
-}
-
-.status {
-  padding: 0.125rem 0.625rem;
-  border-radius: 999px;
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
-/* The colours of the mockup US-31-detall: yellow, green, red and grey (US-31). */
-.status.pending {
-  background: var(--color-status-pending-bg);
-  color: var(--color-status-pending-text);
-}
-
-.status.paid {
-  background: var(--color-status-paid-bg);
-  color: var(--color-status-paid-text);
-}
-
-.status.rejected {
-  background: var(--color-status-rejected-bg);
-  color: var(--color-status-rejected-text);
-}
-
-.status.expired {
-  background: var(--color-status-expired-bg);
-  color: var(--color-status-expired-text);
 }
 
 .resend {

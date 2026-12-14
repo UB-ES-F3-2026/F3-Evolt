@@ -7,10 +7,11 @@ import EmptyState from '@/components/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingIndicator from '@/components/LoadingIndicator.vue'
 import MoneyAmount from '@/components/MoneyAmount.vue'
+import StatusBadge from '@/components/StatusBadge.vue'
 import { formatDateTime } from '@/models/date'
 import { formatCents } from '@/models/money'
 import { MONEY_REQUEST_STATUS_LABELS } from '@/models/moneyRequest'
-import { SPLIT_EXPENSE_STATUS_LABELS } from '@/models/splitExpense'
+import { SPLIT_EXPENSE_STATUS_LABELS, SPLIT_EXPENSE_STATUS_TONES } from '@/models/splitExpense'
 import { atUsername, displayName } from '@/models/user'
 import { useMoneyRequestsViewModel } from '@/viewmodels/requests/useMoneyRequestsViewModel'
 
@@ -69,9 +70,10 @@ onMounted(load)
               </div>
               <div class="side">
                 <MoneyAmount class="amount" :cents="entry.split.total" />
-                <span class="status" :class="`split-${entry.split.status}`">
-                  {{ SPLIT_EXPENSE_STATUS_LABELS[entry.split.status] }}
-                </span>
+                <StatusBadge
+                  :tone="SPLIT_EXPENSE_STATUS_TONES[entry.split.status]"
+                  :label="SPLIT_EXPENSE_STATUS_LABELS[entry.split.status]"
+                />
               </div>
             </div>
           </router-link>
@@ -86,7 +88,7 @@ onMounted(load)
             </div>
             <div class="side">
               <MoneyAmount class="amount" :cents="entry.request.amount" />
-              <span class="status" :class="entry.request.status">{{ MONEY_REQUEST_STATUS_LABELS[entry.request.status] }}</span>
+              <StatusBadge :tone="entry.request.status" :label="MONEY_REQUEST_STATUS_LABELS[entry.request.status]" />
             </div>
           </div>
           <!-- Only a pending request can be cancelled (US-15). -->
@@ -195,56 +197,10 @@ onMounted(load)
   font-weight: 700;
 }
 
-.status {
-  padding: 0.125rem 0.625rem;
-  border-radius: 999px;
-  background: var(--color-border);
-  font-size: 0.8125rem;
-  font-weight: 700;
-}
-
 .split-link {
   display: block;
   color: inherit;
   text-decoration: none;
-}
-
-/* One request: the same colours as «Sol·licituds rebudes» (US-16), as in the mockups
-   US-31-enviades and US-39-enviades-pagada. */
-.status.pending {
-  background: var(--color-status-pending-bg);
-  color: var(--color-status-pending-text);
-}
-
-.status.paid {
-  background: var(--color-status-paid-bg);
-  color: var(--color-status-paid-text);
-}
-
-.status.rejected {
-  background: var(--color-status-rejected-bg);
-  color: var(--color-status-rejected-text);
-}
-
-.status.expired {
-  background: var(--color-status-expired-bg);
-  color: var(--color-status-expired-text);
-}
-
-/* Yellow, green and grey, as in the mockup US-31-enviades (US-31). */
-.status.split-pending {
-  background: var(--color-status-pending-bg);
-  color: var(--color-status-pending-text);
-}
-
-.status.split-completed {
-  background: var(--color-status-paid-bg);
-  color: var(--color-status-paid-text);
-}
-
-.status.split-closed {
-  background: var(--color-status-expired-bg);
-  color: var(--color-status-expired-text);
 }
 
 .cancel {
