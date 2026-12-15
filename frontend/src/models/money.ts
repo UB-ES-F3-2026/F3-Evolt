@@ -24,6 +24,24 @@ export function formatCents(cents: number): string {
   return EUROS.format(cents / 100)
 }
 
+const EUROS_PLAIN = new Intl.NumberFormat('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/**
+ * `23810` → `"238,10"`, for an amount that shares one currency symbol with another
+ * («238,10 / 280,00 €» in the budgets card, US-35). The grouping is the euro's.
+ */
+export function formatCentsPlain(cents: number): string {
+  return EUROS_PLAIN.format(cents / 100)
+}
+
+/**
+ * `28000` → `"280,00"`: an amount written so a field can be filled with it and read
+ * back by `eurosToCents` (no thousands separator, which it does not accept).
+ */
+export function centsToTypedEuros(cents: number): string {
+  return `${Math.trunc(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+}
+
 export type AmountSign = 'positive' | 'negative'
 
 const SIGN_TEXT: Record<AmountSign, string> = { positive: '+', negative: '−' }
@@ -43,6 +61,15 @@ export function eurosToCents(text: string): number | null {
   const [, euros, decimals = ''] = match
   const cents = Number(euros) * 100 + Number(decimals.padEnd(2, '0'))
   return Number.isSafeInteger(cents) ? cents : null
+}
+
+/**
+ * Cents as typed in an amount field: `2500` → `"25,00"` (no symbol). US-41 edit prefill.
+ * The inverse direction of `eurosToCents`: cents back to the text the field shows when
+ * editing an existing plan.
+ */
+export function typedCents(cents: number): string {
+  return (cents / 100).toFixed(2).replace('.', ',')
 }
 
 // Symbol shown after the amount for each currency (US-25 mockup). CHF has no

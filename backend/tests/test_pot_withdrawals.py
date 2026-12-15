@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.main import create_app
 from app.models import KIND_OTHER, MADRID_TZ
-from app.repositories import AccountRepository, MovementRepository, PotRepository
+from app.repositories import AccountRepository, MovementRepository, PotRepository, UserRepository, XpRepository
 from app.services.errors import INSUFFICIENT_POT_BALANCE, ApiError
 from app.services.pot_service import withdraw
 
@@ -70,7 +70,7 @@ def test_withdrawal_moves_money_from_the_pot_to_the_account(client: TestClient) 
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"balance", "pot", "movement"}
+    assert set(body) == {"balance", "pot", "movement", "xp"}
     assert body["balance"] == 382521
     pot = body["pot"]
     assert (pot["id"], pot["name"], pot["balance"], pot["target"], pot["color"]) == (
@@ -110,6 +110,8 @@ def test_withdrawal_uses_the_given_moment() -> None:
         AccountRepository(seed),
         pots,
         MovementRepository(seed),
+        UserRepository(seed),
+        XpRepository(seed),
         now=NOW,
     )
 
@@ -120,12 +122,18 @@ def test_withdrawal_uses_the_given_moment() -> None:
 def test_response_keeps_the_balance_of_this_withdrawal() -> None:
     # La guardiola del resultat és una còpia: una altra retirada no la canvia.
     seed = build_seed(now=NOW)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (
+        AccountRepository(seed),
+        PotRepository(seed),
+        MovementRepository(seed),
+        UserRepository(seed),
+        XpRepository(seed),
+    )
 
     first = withdraw(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
     withdraw(DEMO_USER_ID, "pot-01", 100, *repositories, now=NOW)
 
-    assert first.pot.balance == 14900
+    assert first.pot.pot.balance == 14900
 
 
 def test_withdrawing_the_whole_pot_leaves_it_at_zero(client: TestClient) -> None:
@@ -188,8 +196,9 @@ def test_withdrawal_does_not_count_for_the_daily_topup_limit(client: TestClient)
 
 
 @pytest.mark.memory_only
-def test_withdrawal_gives_no_xp(client: TestClient) -> None:
-    # RE-20: en aquest sprint, retirar no dona ni treu XP.
+def test_withdrawal_without_a_recent_contribution_takes_no_xp(client: TestClient) -> None:
+    # RE-20: l'última aportació amb XP a Vacances és la del seed, de fa més de 7 dies,
+    # així que la retirada no en resta cap (P140). Retirar no dona mai XP.
     before = {user_id: user.xp for user_id, user in _seed(client).users.items()}
 
     _withdraw(client, "pot-01", 3000)
@@ -309,7 +318,7 @@ def test_pot_is_checked_before_the_amount(client: TestClient) -> None:
 
 def test_amount_is_checked_before_the_pot_balance(client: TestClient) -> None:
     # RE-14: una guardiola nova de l'usuari 2 té saldo 0.
-    pot_id = client.post("/api/pots", json={"name": "Primera"}, headers=EMPTY_USER).json()["id"]
+    pot_id = client.post("/api/pots", json={"name": "Primera"}, headers=EMPTY_USER).json()["pot"]["id"]
 
     assert _withdraw(client, pot_id, 0, headers=EMPTY_USER).json()["code"] == "INVALID_AMOUNT"
     assert _withdraw(client, pot_id, 100, headers=EMPTY_USER).json()["code"] == "INSUFFICIENT_POT_BALANCE"
@@ -380,7 +389,13 @@ def _at_once(operations: list, seed: SeedData, monkeypatch: pytest.MonkeyPatch) 
         return original_add(self, **kwargs)
 
     monkeypatch.setattr(MovementRepository, "add", slow_add)
-    repositories = (AccountRepository(seed), PotRepository(seed), MovementRepository(seed))
+    repositories = (
+        AccountRepository(seed),
+        PotRepository(seed),
+        MovementRepository(seed),
+        UserRepository(seed),
+        XpRepository(seed),
+    )
     barrier = threading.Barrier(len(operations))
     outcomes: list[str] = []
 
@@ -404,8 +419,8 @@ def test_two_withdrawals_at_once_never_leave_the_pot_negative(monkeypatch: pytes
     # RE-17: dues retirades de 100 € de Vacances (150 €) alhora.
     seed = build_seed(now=NOW)
 
-    def withdraw_100(user_id, pot_id, accounts, pots, movements) -> None:
-        withdraw(user_id, pot_id, 10000, accounts, pots, movements, now=NOW)
+    def withdraw_100(user_id, pot_id, *repositories) -> None:
+        withdraw(user_id, pot_id, 10000, *repositories, now=NOW)
 
     outcomes = _at_once([withdraw_100, withdraw_100], seed, monkeypatch)
 

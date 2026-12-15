@@ -26,7 +26,14 @@ from app.data.seed import (
 )
 from app.main import create_app
 from app.models import MADRID_TZ
-from app.repositories import AccountRepository, MovementRepository, OutboxRepository, UserRepository
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementRepository,
+    OutboxRepository,
+    SubaccountRepository,
+    UserRepository,
+)
 from app.services.errors import ApiError
 from app.services.transfer_service import remaining_today, send_money
 
@@ -71,6 +78,8 @@ def _service(seed: SeedData, sender_id: int, to: str, amount: int, now: datetime
         AccountRepository(seed),
         MovementRepository(seed),
         OutboxRepository(seed),
+        SubaccountRepository(seed),
+        BudgetRepository(seed),
         now=now,
     )
 
@@ -198,13 +207,23 @@ def test_en10_sending_the_whole_balance_leaves_zero(client: TestClient) -> None:
     assert _balance(client, EMPTY) == 0
 
 
+def _xp(client: TestClient, user_id: int) -> int:
+    # Pel repositori, no pel seed: així també funciona amb TEST_STORAGE=firestore,
+    # on `app.state.seed` no existeix. L'XP encara no surt a cap ruta.
+    firestore = getattr(client.app.state, "firestore", None)
+    if firestore is not None:
+        from app.repositories.firestore import FirestoreUserRepository
+
+        return FirestoreUserRepository(firestore).get(user_id).xp
+    return UserRepository(_seed(client)).get(user_id).xp
+
+
 def test_en30_transfers_give_no_xp(client: TestClient) -> None:
-    seed = _seed(client)
-    xp_before = (seed.users[DEMO_USER_ID].xp, seed.users[EMPTY_USER_ID].xp)
+    assert (_xp(client, DEMO_USER_ID), _xp(client, EMPTY_USER_ID)) == (120, 0)
 
-    _send_to(client, "usr-02", 2000)
+    assert _send_to(client, "usr-02", 2000).status_code == 201
 
-    assert (seed.users[DEMO_USER_ID].xp, seed.users[EMPTY_USER_ID].xp) == xp_before
+    assert (_xp(client, DEMO_USER_ID), _xp(client, EMPTY_USER_ID)) == (120, 0)
 
 
 def test_en31_reset_restores_balances_movements_and_outbox(client: TestClient) -> None:
@@ -540,11 +559,11 @@ def test_en35_limit_reached_and_reset_next_day() -> None:
     seed = build_seed(now=T0)
     _service(seed, DEMO_USER_ID, "usr-02", 2000, T0)
     _service(seed, DEMO_USER_ID, "usr-02", 98000, T0)
-    accounts, movements = AccountRepository(seed), MovementRepository(seed)
+    accounts, movements, subaccounts = AccountRepository(seed), MovementRepository(seed), SubaccountRepository(seed)
     midnight = datetime(2026, 11, 16, 0, 0, tzinfo=MADRID_TZ)
 
-    assert remaining_today(DEMO_USER_ID, accounts, movements, T0) == 0
-    assert remaining_today(DEMO_USER_ID, accounts, movements, midnight) == 100000
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, T0) == 0
+    assert remaining_today(DEMO_USER_ID, accounts, movements, subaccounts, midnight) == 100000
 
 
 # --- Sessió (EN-32 i EN-36) ----------------------------------------------------------------

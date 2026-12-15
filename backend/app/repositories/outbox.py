@@ -13,11 +13,15 @@ class OutboxRepository:
     def add(self, message: OutboxMessage) -> None:
         self._seed.outbox.append(message)
 
-    def remove(self, message: OutboxMessage) -> None:
+    def remove(self, message: OutboxMessage | None) -> None:
         """Treu un missatge acabat de desar, per desfer una operació que ha fallat (T14.1).
 
         Busca aquest mateix objecte des del final: un missatge igual d'abans no es toca.
+        Amb `None` (un avís que no es va desar perquè el tipus estava desactivat, US-38) no
+        fa res.
         """
+        if message is None:
+            return
         for index in range(len(self._seed.outbox) - 1, -1, -1):
             if self._seed.outbox[index] is message:
                 del self._seed.outbox[index]
@@ -43,7 +47,7 @@ class ClosedOutboxRepository:
     def add(self, message: OutboxMessage) -> None:
         return None
 
-    def remove(self, message: OutboxMessage) -> None:
+    def remove(self, message: OutboxMessage | None) -> None:
         return None
 
     def list(self, to: str | None = None) -> list[OutboxMessage]:

@@ -77,7 +77,8 @@ def reset_password(
       2. Token desconegut, substituït, ja gastat o caducat → RESET_LINK_EXPIRED.
       3. Política de contrasenya → WEAK_PASSWORD. El token no es gasta.
     Si tot és correcte: contrasenya nova, token gastat, totes les sessions
-    tancades i compte desbloquejat. L'estat (pendent o actiu) no canvia, i no
+    tancades, compte desbloquejat i el comptador de «Canviar la contrasenya»
+    a zero (T37.1). L'estat (pendent o actiu) no canvia, i no
     s'obre cap sessió: cal iniciar-la amb la contrasenya nova.
     El hash es fa fora de l'`atomic` (TR01.1): només les escriptures hi van a dins.
     """
@@ -101,6 +102,8 @@ def reset_password(
             tokens.mark_used(token)
             users.set_password_hash(user_id, password_hash)
             users.set_login_state(user_id, failed_logins=0, locked_until=None)
+            # El comptador de «Canviar la contrasenya» també torna a zero (§22.5, P171).
+            users.set_failed_password_changes(user_id, 0)
 
     atomic.run(write)
 

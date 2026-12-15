@@ -40,11 +40,13 @@ class FirestoreSessionRepository:
     def delete(self, token: str) -> None:
         _tx.delete(self._doc(token))
 
-    def delete_for_user(self, user_id: int) -> None:
-        """Tanca totes les sessions de l'usuari (T04.1)."""
+    def delete_for_user(self, user_id: int, *, keep: str | None = None) -> None:
+        """Tanca totes les sessions de l'usuari (T04.1); amb `keep`, menys la d'aquest token (T37.1)."""
+        kept = token_key(keep) if keep else None
         query = self._sessions.where(filter=FieldFilter("user_id", "==", user_id))
         for snapshot in _tx.query(query):
-            _tx.delete(snapshot.reference)
+            if snapshot.id != kept:
+                _tx.delete(snapshot.reference)
 
     def _doc(self, token: str) -> firestore.DocumentReference:
         return self._sessions.document(token_key(token))

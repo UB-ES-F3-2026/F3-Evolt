@@ -7,10 +7,84 @@
  */
 
 import { messageForCode } from '@/models/errorMessages'
-import { exchangePreview, type ExchangePreview, type ExchangeResult } from '@/models/exchange'
-import { fromApiSubaccount, type Subaccount } from '@/models/currency'
+import {
+  commissionSrcMinor,
+  exchangePreview,
+  type ExchangePreview,
+  type ExchangeQuote,
+  type ExchangeQuoteRequest,
+  type ExchangeResult,
+  type PremiumQuote,
+} from '@/models/exchange'
+import {
+  currencyByCode,
+  eurosFromMinor,
+  fromApiSubaccount,
+  type CurrencyCode,
+  type Subaccount,
+} from '@/models/currency'
+import { halfUpDiv } from '@/models/money'
 import { mockError, recordAccountMovement } from './index'
 import { mockRecordSubaccountMovement, mockSubaccounts } from './currencies'
+import {
+  PREMIUM_MONTHLY_LIMIT,
+  mockIsPremium,
+  mockPremiumRoom,
+  recordMockPremiumUsage,
+} from './premium'
+
+/**
+ * The §21.7 commission of the premium client for an exchange, in SOURCE minor
+ * units: what fits under the monthly limit is free and only the part that
+ * passes it pays (US-29, PM-11).
+ *
+ * The room BEFORE the operation comes straight from `mockPremiumRoom`, and the
+ * fee is computed in the source currency — the same rule the backend
+ * `premium_quote` owns, «calculat com si es pagués des dels euros»: the whole
+ * over-limit part for a euro origin, the same share of the amount for a
+ * foreign one.
+ */
+function premiumExchangeCommission(
+  amount: number,
+  src: CurrencyCode,
+  eurAmount: number,
+): { commission: number; premium: PremiumQuote } {
+  // The room BEFORE the operation, straight from the premium state (§21.7) — never
+  // an inversion of the post-state `mockPremiumQuote` answers.
+  const remainingBefore = mockPremiumRoom()
+  const over = Math.max(eurAmount - remainingBefore, 0)
+  // The over-limit part, in source minor units: the whole part for a euro origin,
+  // the share of the amount it represents for a foreign one (PM-11).
+  const overSrcMinor = src === 'EUR' ? over : halfUpDiv(amount * over, eurAmount)
+  return {
+    commission: over === 0 ? 0 : commissionSrcMinor(overSrcMinor, src),
+    premium: {
+      monthlyLimit: PREMIUM_MONTHLY_LIMIT,
+      remainingThisMonth: Math.max(remainingBefore - eurAmount, 0),
+      overLimit: over,
+    },
+  }
+}
+
+/**
+ * The fee an exchange charges and the §21.7 premium state it answers, decided
+ * like the backend does BEFORE the balance check: standard → the §12.7
+ * commission and no premium object; premium → the monthly-limit rule above.
+ * It also answers the euro amount of the operation, which books the month
+ * (§21.7) whatever the client is, like the backend's `usage.add` for every user.
+ */
+function exchangeFee(
+  amount: number,
+  src: CurrencyCode,
+): { fee: number; premium: PremiumQuote | null; eurAmount: number } {
+  const eurAmount = eurosFromMinor(amount, currencyByCode(src).rateBps)
+  const premiumQuote = mockIsPremium() ? premiumExchangeCommission(amount, src, eurAmount) : null
+  return {
+    fee: premiumQuote !== null ? premiumQuote.commission : commissionSrcMinor(amount, src),
+    premium: premiumQuote?.premium ?? null,
+    eurAmount,
+  }
+}
 
 /**
  * POST /api/exchanges (§12.7, US-27). The body arrives untrusted, like a real
@@ -75,16 +149,19 @@ export function mockPostExchange(body: {
   }
 
   // 5–6. The balance is the source row snapshotted above: for EUR it is the live main
-  //      balance, exactly what the summary screen previews.
+  //      balance, exactly what the summary screen previews. The fee is decided before
+  //      the balance check (§21.8): a premium client pays less than the standard one,
+  //      and the check must use the fee that will really be charged.
   const preview = exchangePreview(amount, fromRow.code, toRow.code, fromRow.balance)
   if (preview.tooSmall) {
     throw mockError('AMOUNT_TOO_SMALL', messageForCode('AMOUNT_TOO_SMALL'))
   }
-  if (preview.insufficient) {
+  const { fee, premium, eurAmount } = exchangeFee(amount, fromRow.code)
+  if (amount + fee > fromRow.balance) {
     throw mockError('INSUFFICIENT_BALANCE', messageForCode('INSUFFICIENT_BALANCE'))
   }
 
-  return applyExchange(fromRow, toRow, amount, preview)
+  return applyExchange(fromRow, toRow, amount, preview, fee, premium, eurAmount)
 }
 
 /**
@@ -92,7 +169,7 @@ export function mockPostExchange(body: {
  * movements). Both rows are read before the first write and every write happens in
  * one synchronous block, all or nothing.
  *
- * The source pays the amount plus the commission and the target receives the exact
+ * The source pays the amount plus the fee and the target receives the exact
  * converted amount, so the main account side never moves the raw amount. Euros go
  * through the main account movement (their balance is the sum of the movements); a
  * foreign currency goes through `mockRecordSubaccountMovement`, which moves the
@@ -100,14 +177,34 @@ export function mockPostExchange(body: {
  *
  * §12.8: each account gets one movement and both carry the same concept,
  * «Canvi <origen> → <destí>» with the pair's codes (PO decision).
+ *
+ * §21.4: the euro movement carries `fx` — the other account's currency and its
+ * amount — and the one that is the ORIGIN also carries the commission, which is
+ * paid in the source currency; the DESTINATION carries `fx` only (US-42, PM-13).
+ * A sub↔sub exchange has no euro side, so no movement carries `fx` there.
+ *
+ * §21.7: the euro amount of the source books the month AFTER the writes, for every
+ * client — a standard one is a no-op inside `recordMockPremiumUsage`.
  */
 function applyExchange(
   fromRow: Subaccount,
   toRow: Subaccount,
   amount: number,
   preview: ExchangePreview,
+  fee: number,
+  premium: PremiumQuote | null,
+  eurAmount: number,
 ): ExchangeResult {
   const concept = `Canvi ${fromRow.code} → ${toRow.code}`
+
+  // The euro side's `fx` (§21.4): coming from euros it names the target currency and
+  // what it received; going to euros it names the source currency and what left it.
+  const fx =
+    fromRow.code === 'EUR'
+      ? { currency: toRow.code, amount: preview.exactReceivedMinor, rateBps: currencyByCode(toRow.code).rateBps }
+      : toRow.code === 'EUR'
+        ? { currency: fromRow.code, amount, rateBps: currencyByCode(fromRow.code).rateBps }
+        : null
 
   let newFrom: number
   if (fromRow.code === 'EUR') {
@@ -115,16 +212,19 @@ function applyExchange(
       concept,
       'expense',
       'transfer',
-      preview.totalChargeMinor,
+      amount + fee,
+      new Date(),
+      null, // An exchange has no category (§18.1).
+      { fx, commission: fee }, // The origin pays the fee, in its own currency (PM-13).
     ).balance
   } else {
     mockRecordSubaccountMovement(fromRow.id, {
       concept,
       date: new Date().toISOString(),
       type: 'expense',
-      amount: preview.totalChargeMinor,
+      amount: amount + fee,
     })
-    newFrom = fromRow.balance - preview.totalChargeMinor
+    newFrom = fromRow.balance - amount - fee
   }
 
   let newTo: number
@@ -134,6 +234,9 @@ function applyExchange(
       'income',
       'transfer',
       preview.exactReceivedMinor,
+      new Date(),
+      null, // An exchange has no category (§18.1).
+      { fx }, // The destination carries `fx` but no commission (PM-13).
     ).balance
   } else {
     mockRecordSubaccountMovement(toRow.id, {
@@ -145,13 +248,36 @@ function applyExchange(
     newTo = toRow.balance + preview.exactReceivedMinor
   }
 
+  // §21.7: the month is booked by the euro amount of the source, whatever the
+  // origin is — like the backend's `usage.add` for every user.
+  recordMockPremiumUsage(eurAmount)
+
   // The §12.7 response echoes the figures already applied, so the screen never
   // recomputes what the server decided.
   return {
     from: { ...fromRow, balance: newFrom },
     to: { ...toRow, balance: newTo },
     amount,
-    commission: preview.commissionSrcMinor,
+    commission: fee,
     received: preview.exactReceivedMinor,
+    premium,
+  }
+}
+
+/**
+ * GET /api/exchanges/quote (§21.8), computed with the local preview. The fee is
+ * the one the exchange would really charge — the monthly-limit rule for the
+ * premium client (§21.7), the §12.7 commission for the standard one — so the
+ * summary screen never shows a fee the exchange would not keep.
+ */
+export function mockExchangeQuote(request: ExchangeQuoteRequest): ExchangeQuote {
+  const preview = exchangePreview(request.amount, request.fromCurrency, request.toCurrency, 0)
+  const { fee, premium } = exchangeFee(request.amount, request.fromCurrency)
+  return {
+    amount: request.amount,
+    commission: fee,
+    charge: request.amount + fee,
+    received: preview.exactReceivedMinor,
+    premium,
   }
 }

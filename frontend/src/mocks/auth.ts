@@ -7,6 +7,7 @@
 
 import type { ApiErrorCode } from '@/models/apiError'
 import type {
+  ChangePasswordRequest,
   LoginRequest,
   RegisterJson,
   RegisterRequest,
@@ -18,13 +19,14 @@ import type {
 import { messageForCode } from '@/models/errorMessages'
 import { isPasswordStrong } from '@/models/password'
 import { mockError } from './index'
-import { setMockCurrentUser } from './mockUser'
+import { mockCurrentUser, setMockCurrentUser } from './mockUser'
 
 const STORAGE_KEY = 'evolt.mock.auth'
 const MAX_PASSWORD_BYTES = 72
 const CODE_LIFETIME_MS = 10 * 60 * 1000
 const MAX_CODE_ATTEMPTS = 5
 const MAX_LOGIN_ERRORS = 5
+const MAX_PASSWORD_CHANGE_ERRORS = 5
 const LOCK_MS = 15 * 60 * 1000
 const LINK_LIFETIME_MS = 30 * 60 * 1000
 
@@ -33,6 +35,8 @@ interface MockUser {
   password: string
   status: 'pending' | 'active'
   failedLogins: number
+  /** Wrong current passwords in a row while changing it (docs/api.md §22.5); absent in an older saved state. */
+  failedPasswordChanges?: number
   lockedUntil: number | null
 }
 
@@ -51,7 +55,7 @@ interface MockResetLink {
 
 interface MockMessage {
   to: string
-  type: 'verification_code' | 'account_locked' | 'password_reset'
+  type: 'verification_code' | 'account_locked' | 'password_reset' | 'password_changed'
   code?: string
   link?: string
 }
@@ -88,6 +92,20 @@ export function mockVerify({ identifier, code }: VerifyRequest): SessionJson {
   const current = state.codes.find((one) => one.identifier === normalized)
   if (user === undefined || current === undefined) throw failure('INVALID_CODE')
 
+  checkCode(state, current, code)
+
+  user.status = 'active'
+  state.codes = state.codes.filter((one) => one !== current)
+  saveState(state)
+  setMockCurrentUser(user.identifier)
+  return { token: newToken() }
+}
+
+/**
+ * The attempts, expiry and match rules of a code (docs/api.md §8.1 and §8.6, steps 3 to 5),
+ * shared with the change of identifier of the profile (§22.4).
+ */
+function checkCode(state: MockState, current: MockCode, code: string): void {
   if (current.failedAttempts >= MAX_CODE_ATTEMPTS) throw failure('TOO_MANY_ATTEMPTS')
   if (Date.now() - current.createdAt >= CODE_LIFETIME_MS) throw failure('CODE_EXPIRED')
   if (code !== current.code) {
@@ -95,12 +113,43 @@ export function mockVerify({ identifier, code }: VerifyRequest): SessionJson {
     saveState(state)
     throw failure(current.failedAttempts >= MAX_CODE_ATTEMPTS ? 'TOO_MANY_ATTEMPTS' : 'INVALID_CODE')
   }
+}
 
-  user.status = 'active'
+/** Whether an account of the access mock (pending or active) already has this normalized identifier. */
+export function mockHasAccount(identifier: string): boolean {
+  return loadState().users.some((user) => user.identifier === identifier)
+}
+
+/** Leaves a new code for `identifier` in the outbox (the profile's change of email or phone, §22.3). */
+export function mockSendCode(identifier: string): void {
+  const state = loadState()
+  sendNewCode(state, identifier)
+  saveState(state)
+}
+
+/**
+ * Checks the code left for `identifier` and spends it (§22.4, steps 2 to 5); `INVALID_CODE`
+ * when there is none. Throws like the real route and does not change anything on failure.
+ */
+export function mockConsumeCode(identifier: string, code: string): void {
+  const state = loadState()
+  const current = state.codes.find((one) => one.identifier === identifier)
+  if (current === undefined) throw failure('INVALID_CODE')
+  checkCode(state, current, code)
   state.codes = state.codes.filter((one) => one !== current)
   saveState(state)
-  setMockCurrentUser(user.identifier)
-  return { token: newToken() }
+}
+
+/**
+ * The account logs in with its new identifier from now on; the old one stops working (§22.4).
+ * The session in course stays open, as the contract says, so it is not touched.
+ */
+export function mockRenameAccount(from: string, to: string): void {
+  const state = loadState()
+  const user = state.users.find((one) => one.identifier === from)
+  if (user === undefined) return
+  user.identifier = to
+  saveState(state)
 }
 
 /** POST /api/auth/resend-code — same answer whether the account exists or not (§8.7). */
@@ -194,6 +243,41 @@ export function mockResetPassword({ token, password }: ResetPasswordRequest): St
   return { status: 'ok' }
 }
 
+/**
+ * POST /api/profile/password — validations in the order of docs/api.md §22.5, for the person
+ * logged in to the mocks. The other sessions do not exist here, so there is nothing to close.
+ */
+export function mockChangePassword({ currentPassword, newPassword }: ChangePasswordRequest): StatusJson {
+  if (isTooLong(currentPassword) || isTooLong(newPassword)) throw failure('VALIDATION_ERROR')
+  if (!isPasswordStrong(newPassword)) throw failure('WEAK_PASSWORD')
+
+  const state = loadState()
+  const user = state.users.find((one) => one.identifier === mockCurrentUser())
+  if (user === undefined) throw failure('UNAUTHENTICATED')
+
+  if (currentPassword !== user.password) {
+    user.failedPasswordChanges = (user.failedPasswordChanges ?? 0) + 1
+    const isTooMany = user.failedPasswordChanges >= MAX_PASSWORD_CHANGE_ERRORS
+    // The backend closes this session on the 5th error; the password and the login lock stay as they were.
+    if (isTooMany) user.failedPasswordChanges = 0
+    saveState(state)
+    throw failure(isTooMany ? 'TOO_MANY_PASSWORD_ATTEMPTS' : 'WRONG_CURRENT_PASSWORD')
+  }
+
+  // The current one was right, so the count starts again.
+  user.failedPasswordChanges = 0
+  if (newPassword === currentPassword) {
+    saveState(state)
+    throw failure('SAME_PASSWORD')
+  }
+
+  user.password = newPassword
+  state.outbox.push({ to: user.identifier, type: 'password_changed' })
+  console.info(`[mock] Avís per a ${user.identifier}: la contrasenya d'Evolt s'ha canviat`)
+  saveState(state)
+  return { status: 'ok' }
+}
+
 /** GET /api/dev/outbox?to= — newest first. */
 export function mockOutbox(to: string): MockMessage[] {
   const normalized = normalizeIdentifier(to)
@@ -203,7 +287,7 @@ export function mockOutbox(to: string): MockMessage[] {
 }
 
 /** docs/api.md §8.3: lower-case email; phone without separators and with its prefix. */
-function normalizeIdentifier(raw: string): string | null {
+export function normalizeIdentifier(raw: string): string | null {
   const text = raw.trim()
   return text.includes('@') ? normalizeEmail(text) : normalizePhone(text)
 }

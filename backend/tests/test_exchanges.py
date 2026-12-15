@@ -18,7 +18,13 @@ from app.data.seed import DEMO_IDENTIFIER, DEMO_USER_ID, SEED_PASSWORD, SeedData
 from app.main import create_app
 from app.models import MADRID_TZ, commission, convert, reaches_one_unit
 from app.models.currency import minimum_commission
-from app.repositories import AccountRepository, MovementRepository, SubaccountRepository
+from app.repositories import (
+    AccountRepository,
+    MovementRepository,
+    PremiumUsageRepository,
+    SubaccountRepository,
+    UserRepository,
+)
 from app.repositories.atomic import MemoryAtomic
 from app.services.errors import INSUFFICIENT_BALANCE, ApiError
 from app.services.exchange_service import exchange
@@ -47,16 +53,42 @@ def _balances(client: TestClient) -> dict[str, int]:
     return {item["currency"]: item["balance"] for item in client.get("/api/subaccounts").json()["items"]}
 
 
-def _state(seed: SeedData):
-    """Estat que un canvi fallit no pot canviar, comptadors inclosos."""
+def _movements(client: TestClient) -> list[dict]:
+    """Tots els moviments del compte principal de l'usuari 1, pàgina a pàgina (§10.2)."""
+    items: list[dict] = []
+    offset: int | None = 0
+    while offset is not None:
+        page = client.get("/api/movements", params={"offset": offset, "limit": 50}).json()
+        items += page["items"]
+        offset = page["nextOffset"]
+    return items
+
+
+def _signed(entries: list[dict]) -> int:
+    return sum(e["amount"] if e["type"] == "income" else -e["amount"] for e in entries)
+
+
+def _state(client: TestClient):
+    """Estat que un canvi fallit no pot canviar.
+
+    Per l'API, perquè també funcioni amb TEST_STORAGE=firestore: saldos, moviments del
+    compte principal i historial de cada subcompte. En memòria, també els comptadors.
+    """
+    subaccounts = client.get("/api/subaccounts").json()["items"]
+    histories = {
+        sub["id"]: [e["id"] for e in client.get(f"/api/subaccounts/{sub['id']}/movements").json()["items"]]
+        for sub in subaccounts
+        if not sub["isMain"]
+    }
+    seed = getattr(client.app.state, "seed", None)
+    counters = (
+        (seed.next_movement_number, seed.next_movement_seq, seed.next_subaccount_movement_number) if seed else None
+    )
     return (
-        {user_id: account.balance for user_id, account in seed.accounts.items()},
-        {sub.id: sub.balance for sub in seed.subaccounts},
-        [movement.id for movement in seed.movements],
-        [entry.id for entry in seed.subaccount_movements],
-        seed.next_movement_number,
-        seed.next_movement_seq,
-        seed.next_subaccount_movement_number,
+        {sub["id"]: sub["balance"] for sub in subaccounts},
+        [movement["id"] for movement in _movements(client)],
+        histories,
+        counters,
     )
 
 
@@ -75,6 +107,8 @@ def test_cv01_euros_to_dollars(client: TestClient) -> None:
         "amount": 10000,
         "commission": 150,
         "received": 10961,
+        # §21.8 (T29.1): la resposta guanya `premium`, `null` per al client estàndard.
+        "premium": None,
     }
 
 
@@ -222,11 +256,8 @@ def test_balances_are_still_the_sum_of_their_movements(client: TestClient) -> No
     _exchange(client, "USD", "EUR", 10000)
 
     usd_history = client.get("/api/subaccounts/sub-01/movements").json()["items"]
-    signed = sum(e["amount"] if e["type"] == "income" else -e["amount"] for e in usd_history)
-    assert signed == _balances(client)["USD"]
-    seed = _seed(client)
-    account = seed.accounts[DEMO_USER_ID]
-    assert account.balance == sum(m.signed_amount for m in seed.movements if m.account_id == account.id)
+    assert _signed(usd_history) == _balances(client)["USD"]
+    assert _signed(_movements(client)) == _balances(client)["EUR"]
 
 
 # --- Errors (§12.7, ordre de les validacions) ---------------------------------------------
@@ -234,13 +265,13 @@ def test_balances_are_still_the_sum_of_their_movements(client: TestClient) -> No
 
 def test_cv07_same_currency(client: TestClient) -> None:
     _create(client, "USD")
-    before = _state(_seed(client))
+    before = _state(client)
 
     response = _exchange(client, "EUR", "EUR", 1000)
 
     assert response.status_code == 422
     assert response.json() == SAME_CURRENCY
-    assert _state(_seed(client)) == before
+    assert _state(client) == before
 
 
 @pytest.mark.parametrize("to_currency", ["USD", "BTC"])
@@ -273,24 +304,24 @@ def test_cv09_zero_or_negative_amount(client: TestClient, amount: int) -> None:
 def test_cv10_one_dollar_cent_does_not_reach_one_euro_cent(client: TestClient) -> None:
     _create(client, "USD")
     _exchange(client, "EUR", "USD", 10000)  # CV-01
-    before = _state(_seed(client))
+    before = _state(client)
 
     response = _exchange(client, "USD", "EUR", 1)
 
     assert response.status_code == 422
     assert response.json() == TOO_SMALL
-    assert _state(_seed(client)) == before
+    assert _state(client) == before
 
 
 def test_cv12_the_whole_balance_leaves_no_room_for_the_commission(client: TestClient) -> None:
     _create(client, "USD")
-    before = _state(_seed(client))
+    before = _state(client)
 
     response = _exchange(client, "EUR", "USD", 379521)
 
     assert response.status_code == 422
     assert response.json() == NO_BALANCE
-    assert _state(_seed(client)) == before
+    assert _state(client) == before
 
 
 @pytest.mark.parametrize(
@@ -381,14 +412,14 @@ def test_cv20_error_halfway_changes_nothing(
     def fail(*args: object, **kwargs: object) -> None:
         raise RuntimeError("escriptura fallida")
 
-    before = _state(_seed(client))
+    before = _state(client)
     monkeypatch.setattr(repository, write, fail)
 
     response = _exchange(client, "EUR", "USD", 10000)
 
     assert response.status_code == 500
     assert response.json()["code"] == "INTERNAL_ERROR"
-    assert _state(_seed(client)) == before
+    assert _state(client) == before
 
     # Quan torna a funcionar, l'error no ha gastat cap id ni cap referència.
     monkeypatch.undo()
@@ -408,7 +439,15 @@ def test_cv19_two_exchanges_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPa
     run = MemoryAtomic()
     run.run(
         lambda: exchange(
-            DEMO_USER_ID, "EUR", "USD", 10000, AccountRepository(seed), subaccounts, MovementRepository(seed)
+            DEMO_USER_ID,
+            "EUR",
+            "USD",
+            10000,
+            AccountRepository(seed),
+            subaccounts,
+            MovementRepository(seed),
+            users=UserRepository(seed),
+            usage=PremiumUsageRepository(seed),
         )
     )  # CV-01
     original_add_movement = SubaccountRepository.add_movement
@@ -433,6 +472,8 @@ def test_cv19_two_exchanges_at_once_do_not_overdraw(monkeypatch: pytest.MonkeyPa
                     AccountRepository(seed),
                     SubaccountRepository(seed),
                     MovementRepository(seed),
+                    users=UserRepository(seed),
+                    usage=PremiumUsageRepository(seed),
                 )
             )
             outcomes.append("ok")

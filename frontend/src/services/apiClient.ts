@@ -48,6 +48,8 @@ async function request<T>(path: string, { method = 'GET', body }: RequestOptions
     if (isApiError(payload)) {
       if (payload.code === 'SESSION_EXPIRED') endSession('inactivity')
       if (payload.code === 'UNAUTHENTICATED') endSession('unauthenticated')
+      // The 5th wrong current password (US-37): the backend has already closed this session.
+      if (payload.code === 'TOO_MANY_PASSWORD_ATTEMPTS') endSession('too-many-password-attempts')
       throw payload
     }
     throw response.status === 422 ? validationError() : internalError()

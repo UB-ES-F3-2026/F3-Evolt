@@ -1,9 +1,10 @@
-/** /api/movements — the list (US-08) with its filters (US-10), the detail and the report (US-11). One function per endpoint. */
+/** /api/movements — the list (US-08) with its filters (US-10), the detail, the report (US-11) and the category chosen by hand (US-33). One function per endpoint. */
 
 import { apiGet, apiPost } from './apiClient'
-import { mockMovement, mockMovements, mockReportMovement, useMocks } from '@/mocks'
+import { mockMovement, mockMovements, mockReportMovement, mockSetMovementCategory, useMocks } from '@/mocks'
 import { fromApiMovementDetail, fromApiMovements, NO_FILTERS, toMovementsQuery } from '@/models/movement'
 import type { MovementDetail, MovementFilters, MovementJson, MovementsPage, MovementsPageJson } from '@/models/movement'
+import type { MovementCategory } from '@/models/movementCategory'
 import type { MovementReport } from '@/models/movementReport'
 
 export async function getMovements(
@@ -34,4 +35,15 @@ export async function reportMovement(movementId: string, description: string): P
   return useMocks()
     ? mockReportMovement(movementId, description)
     : apiPost<MovementReport>(`/api/movements/${encodeURIComponent(movementId)}/reports`, { description })
+}
+
+/** POST /api/movements/{movementId}/category (§18.3): the answer is the whole movement, with the new category. */
+export async function setMovementCategory(
+  movementId: string,
+  category: MovementCategory,
+): Promise<MovementDetail> {
+  const json = useMocks()
+    ? mockSetMovementCategory(movementId, category)
+    : await apiPost<MovementJson>(`/api/movements/${encodeURIComponent(movementId)}/category`, { category })
+  return fromApiMovementDetail(json)
 }

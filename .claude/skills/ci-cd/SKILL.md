@@ -12,11 +12,13 @@ One pipeline, one required check. Workflow: `.github/workflows/ci.yml` (name `CI
 ```
 PR / push to develop, main or story/**
         │
-        ├── backend  (Python 3.12) ── ruff + compileall + pytest
+        ├── backend   (Python 3.12) ── ruff + compileall + pytest (in memory)
         │
-        └── frontend (Node 22)     ── lint + type-check + test + build
+        ├── firestore (Python 3.12 + Java 21) ── pytest on the Firestore emulator
         │
-        └──► ci   ← gate job: fails unless backend AND frontend are success
+        └── frontend  (Node 22)     ── lint + type-check + test + build
+        │
+        └──► ci   ← gate job: fails unless backend, firestore AND frontend are success
 
 push to main ──► Render native auto-deploy (on today, both services; docs/deploy.md)
                  Deploy workflow: dormant until DEPLOY_ENABLED; never both at once
@@ -24,7 +26,7 @@ push to main ──► Render native auto-deploy (on today, both services; docs/
 any PR event ──► Kanban   moves the issues it links (Refs #N) on the board; not a gate
 ```
 
-The two jobs run in parallel; `ci` waits with `if: always()` and points at
+The three jobs run in parallel; `ci` waits with `if: always()` and points at
 whichever failed. **`ci` is the only required status check** — a red `ci`
 blocks merge, nothing else needs protection.
 
@@ -37,7 +39,7 @@ as a PR to `develop`. That is how a story is already green before it reaches
 
 - **Single required check `ci`.** The gate job is named `ci`; every other job
   must be added to `ci.needs` so it actually gates the merge.
-- **Job names = status-check names.** `backend`, `frontend`, `ci` appear as
+- **Job names = status-check names.** `backend`, `firestore`, `frontend`, `ci` appear as
   checks; keep them short and stable, never rename `ci`.
 - **No `paths:` filters.** They break branch protection (a "no check reported"
   failure on files outside the filter). Every PR must always get a run.
@@ -104,20 +106,20 @@ them production**: test on pre-production, fix there, then promote.
 | Environment | Branch | Status |
 |-------------|--------|--------|
 | **Production** | `main` | Live on Render: web `https://f3-evolt.onrender.com`, API `https://evolt-api.onrender.com`, Firestore. Render's native auto-deploy publishes every merge to `main`; the `Deploy` workflow stays dormant (`DEPLOY_ENABLED` unset) so it never deploys twice (`docs/deploy.md`) |
-| **Pre-production** | `develop` | **Not created yet** (DevOps; moved to Sprint 3 on 23/11/2026). Same setup as production, with its own Firestore data, never production's |
+| **Pre-production** | `develop` | Live on Render (TR06.5): web `https://f3-evolt-preprod.onrender.com`, API `https://evolt-api-preprod.onrender.com`, its own Firestore project `evolt-preprod`, never production's. Render's native auto-deploy publishes every merge to `develop`; it never uses `deploy.yml` (`docs/deploy.md` → Pre-production) |
 
-Until pre-production exists, check a story before its PR to `develop` by running
-it locally from the story branch, with `STORAGE=firestore` on the Firestore
-emulator (`backend/tests/test_firestore.py` explains how).
+Before its PR to `develop`, check a story locally from the story branch, with
+`STORAGE=firestore` on the Firestore emulator (`backend/tests/test_firestore.py`
+explains how). Once it is merged, check it again on pre-production.
 
 ## Quality gates
 
 What `ci` checks today: Ruff, compile check and pytest (backend, in memory);
+pytest on the Firestore emulator (`firestore`, TR05.4, `docs/ci-cd.md`);
 ESLint, type-check, Vitest and build (frontend).
 
 Not in `ci.yml` yet; do not assume they run (QA defines them, DevOps wires
-them; skill `qa-strategy`): coverage report, the backend suite on the Firestore
-emulator, E2E tests, dependency audit and secret scanning. When one is added,
+them; skill `qa-strategy`): coverage report, E2E tests, dependency audit and secret scanning. When one is added,
 it is a new job listed in `ci.needs` (recipe above).
 
 ## Self-check

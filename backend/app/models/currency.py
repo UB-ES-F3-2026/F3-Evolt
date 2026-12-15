@@ -7,6 +7,7 @@ enters, mai amb decimals.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 # La divisa del compte principal (`Account`): no es desa com a subcompte (§12.11).
 MAIN_CURRENCY = "EUR"
@@ -19,6 +20,9 @@ EURO_RATE_BPS = 10000
 COMMISSION_BPS = 150
 BASIS_POINTS = 10000
 MIN_COMMISSION_EURO_CENTS = 50
+# Límit mensual sense comissió del client premium (US-29, §21.7): 5.000,00 € per mes
+# natural de Madrid, en cèntims d'euro.
+PREMIUM_MONTHLY_LIMIT = 500000
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,19 @@ def to_euro_cents(balance: int, code: str) -> int:
     return round_half_up(balance * rate_bps(code), EURO_RATE_BPS)
 
 
+def to_euro_cents_rounded_up(amount: int, code: str) -> int:
+    """El valor en cèntims d'euro d'un import en la unitat menor de `code`, arrodonit cap amunt.
+
+    `⌈amount × rateBps / 10000⌉` (§21.1, P162): el pagament des dels euros es cobra
+    amb aquesta xifra, així el que surt del compte en euros mai és menys del valor
+    exacte del que qui rep rep («charged ≥ delivered»). Amb l'arrodoniment mig cap
+    amunt de `to_euro_cents` es creava diners: 1 £ (1,168 ¢) es cobrava 1 ¢ i 6 $
+    (5,4738 ¢), 5 ¢. El saldo dels comptes i els canvis continuen amb `to_euro_cents`
+    (§12.1): allà l'arrodoniment el mana el contracte.
+    """
+    return -(-amount * rate_bps(code) // EURO_RATE_BPS)
+
+
 def total_in_euros(balances: list[tuple[int, str]]) -> int:
     """«Total ≈ … €» (US-25, §12.1): cada compte s'arrodoneix per separat i es suma.
 
@@ -109,3 +126,90 @@ def commission(amount: int, code: str) -> int:
     `1000` € → `50`, el mínim.
     """
     return max(round_half_up(amount * COMMISSION_BPS, BASIS_POINTS), minimum_commission(code))
+
+
+def euro_amount(amount: int, code: str) -> int:
+    """L'import en euros d'una operació que surt de `code`, per al límit premium (§21.7).
+
+    És `to_euro_cents` amb el nom del domini: l'euro té `rate_bps` 10.000, així que
+    `amount` si l'origen és l'EUR i, si no, `arrodonir(amount × rateBps[origen] / 10000)`.
+    Una sola conversió, o el límit i el saldo podrien comptar euros diferents.
+    """
+    return to_euro_cents(amount, code)
+
+
+def month_start(moment: datetime) -> datetime:
+    """El dia 1 a les 00:00 del mes de `moment`, que ha de ser a `Europe/Madrid` (§21.7)."""
+    return moment.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+@dataclass(frozen=True)
+class PremiumQuote:
+    """La comissió d'una operació del client premium i l'objecte `premium` (§21.7).
+
+    - commission: en la unitat menor de l'origen.
+    - remaining_this_month: el que li queda sense comissió **després** de l'operació (mai < 0).
+    - over_limit: la part de l'operació que passa el límit, en cèntims d'euro (0 si no en passa).
+    """
+
+    commission: int
+    monthly_limit: int
+    remaining_this_month: int
+    over_limit: int
+
+    def as_wire_dict(self) -> dict[str, object]:
+        """L'objecte `premium` de §21.7 en camelCase: l'ÚNIC lloc on es construeix (P158).
+
+        El dict de la quote de §21.2 i la resposta de §21.8 el reben d'aquí, així
+        les tres claus no es poden desviar entre rutes.
+        """
+        return {
+            "monthlyLimit": self.monthly_limit,
+            "remainingThisMonth": self.remaining_this_month,
+            "overLimit": self.over_limit,
+        }
+
+
+def premium_quote(amount: int, code: str, used_this_month: int) -> PremiumQuote:
+    """La comissió del client premium que ja ha gastat `used_this_month` del límit (§21.7, P157).
+
+    Amb `E` l'import en euros i `R` el que queda sense comissió, la decisió té dos casos:
+    - `E ≤ R`: `0`.
+    - Si no, l'1,5 % de la part que passa el límit amb el mínim de l'origen. La part és
+      `E − R` si l'origen és l'EUR, i `arrodonir(amount × (E − R) / E)` si no. Quan `R` ja
+      és 0, la part és `E` i la base, `amount`: surt la comissió normal, sense cap cas a part.
+
+    Exemple de la US-29: ha canviat 4.900 € i ara en canvia 300 € → `R = 10000`, la part
+    que passa és `20000` i la comissió, `300`.
+    """
+    eur = euro_amount(amount, code)
+    remaining = max(PREMIUM_MONTHLY_LIMIT - used_this_month, 0)
+    over = max(eur - remaining, 0)
+    if over == 0:
+        fee = 0
+    else:
+        base = over if code == MAIN_CURRENCY else round_half_up(amount * over, eur)
+        fee = commission(base, code)
+    return PremiumQuote(
+        commission=fee,
+        monthly_limit=PREMIUM_MONTHLY_LIMIT,
+        remaining_this_month=max(remaining - eur, 0),
+        over_limit=over,
+    )
+
+
+def premium_commission(
+    is_premium: bool, amount: int, code: str, used_this_month: int
+) -> tuple[int, PremiumQuote | None]:
+    """Quina comissió paga aquesta operació (§21.7), en la unitat menor de `code`.
+
+    Únic propietari de la regla: `app.services.premium.commission_for` és
+    l'embolcall que hi porta l'ús del mes, i el servei de canvi i el de
+    transferència el criden tots dos, així la regla viu en un sol lloc. Pura:
+    valors a dins, valors a fora, res de repositoris. Retorna la comissió i, si el
+    client és premium, l'objecte `premium` de la resposta (§21.7); si no, `None`.
+    """
+    if is_premium:
+        quote = premium_quote(amount, code, used_this_month)
+        return quote.commission, quote
+    return commission(amount, code), None

@@ -13,7 +13,21 @@ from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData, build_seed
 from app.models import DEFAULT_POT_COLOR, POT_COLORS, Pot
 from app.repositories import PotRepository
 
-POT_KEYS = {"id", "name", "balance", "target", "color", "percentage", "goalStatus"}
+POT_KEYS = {
+    "id",
+    "name",
+    "balance",
+    "target",
+    "color",
+    "percentage",
+    "goalStatus",
+    "shared",
+    "isCreator",
+    "myContribution",
+    "members",
+}
+# Una guardiola que no és compartida (§23.1, GC-14).
+NOT_SHARED = {"shared": False, "isCreator": True, "myContribution": None, "members": None}
 # Progrés de les guardioles del seed (§11.1, O-01): percentatge i estat de l'objectiu.
 SEED_PROGRESS = {"pot-01": (15, "in_progress"), "pot-02": (None, None), "pot-03": (63, "in_progress")}
 EMPTY_USER = {"X-User-Id": str(EMPTY_USER_ID)}
@@ -33,6 +47,7 @@ def _as_json(pot: Pot) -> dict[str, object]:
         "color": pot.color,
         "percentage": SEED_PROGRESS[pot.id][0],
         "goalStatus": SEED_PROGRESS[pot.id][1],
+        **NOT_SHARED,
     }
 
 
@@ -50,6 +65,11 @@ def _create(client: TestClient, body: dict[str, object], headers: dict[str, str]
     return client.post("/api/pots", json=body, headers=headers)
 
 
+def _created_pot(response) -> dict[str, object]:
+    """La guardiola de la resposta. Des de la T23.2, `POST /api/pots` respon `{ pot, xp }` (§20.8)."""
+    return response.json()["pot"]
+
+
 # --- Llistar (§9.2) -----------------------------------------------------------------
 
 
@@ -59,7 +79,7 @@ def test_list_returns_the_demo_user_pots_in_creation_order(client: TestClient) -
     response = client.get("/api/pots")
 
     assert response.status_code == 200
-    assert response.json() == {"items": _seed_pots(client)}
+    assert response.json() == {"items": _seed_pots(client), "invitations": []}
     assert [pot["id"] for pot in response.json()["items"]] == ["pot-01", "pot-02", "pot-03"]
 
 
@@ -68,7 +88,7 @@ def test_user_without_pots_gets_an_empty_list(client: TestClient) -> None:
     response = client.get("/api/pots", headers=EMPTY_USER)
 
     assert response.status_code == 200
-    assert response.json() == {"items": []}
+    assert response.json() == {"items": [], "invitations": []}
 
 
 # --- Crear (§9.3) -------------------------------------------------------------------
@@ -79,7 +99,8 @@ def test_create_pot_with_target_and_default_color(client: TestClient) -> None:
     response = _create(client, {"name": "Viatge", "target": 30000})
 
     assert response.status_code == 201
-    assert response.json() == {
+    assert set(response.json()) == {"pot", "xp"}
+    assert _created_pot(response) == {
         "id": "pot-04",
         "name": "Viatge",
         "balance": 0,
@@ -87,14 +108,15 @@ def test_create_pot_with_target_and_default_color(client: TestClient) -> None:
         "color": DEFAULT_POT_COLOR,
         "percentage": 0,
         "goalStatus": "in_progress",
+        **NOT_SHARED,
     }
-    assert set(response.json()) == POT_KEYS
+    assert set(_created_pot(response)) == POT_KEYS
 
 
 def test_new_pot_is_listed_last_with_zero_balance(client: TestClient) -> None:
     # P-04
     before = client.get("/api/pots").json()["items"]
-    created = _create(client, {"name": "Viatge", "target": 30000}).json()
+    created = _created_pot(_create(client, {"name": "Viatge", "target": 30000}))
 
     items = client.get("/api/pots").json()["items"]
     assert items == before + [created]
@@ -108,7 +130,7 @@ def test_target_is_optional(client: TestClient, body: dict[str, object]) -> None
     response = _create(client, body)
 
     assert response.status_code == 201
-    assert response.json()["target"] is None
+    assert _created_pot(response)["target"] is None
 
 
 @pytest.mark.parametrize("color", sorted(POT_COLORS))
@@ -117,14 +139,14 @@ def test_color_from_the_list_is_kept(client: TestClient, color: str) -> None:
     response = _create(client, {"name": "Viatge", "target": 30000, "color": color})
 
     assert response.status_code == 201
-    assert response.json()["color"] == color
+    assert _created_pot(response)["color"] == color
 
 
 def test_null_color_is_the_default(client: TestClient) -> None:
     response = _create(client, {"name": "Viatge", "color": None})
 
     assert response.status_code == 201
-    assert response.json()["color"] == DEFAULT_POT_COLOR
+    assert _created_pot(response)["color"] == DEFAULT_POT_COLOR
 
 
 @pytest.mark.memory_only
@@ -133,7 +155,7 @@ def test_name_is_stored_without_surrounding_spaces(client: TestClient) -> None:
     response = _create(client, {"name": "  Viatge  "})
 
     assert response.status_code == 201
-    assert response.json()["name"] == "Viatge"
+    assert _created_pot(response)["name"] == "Viatge"
     assert _seed(client).pots[-1].name == "Viatge"
 
 
@@ -142,7 +164,7 @@ def test_names_can_repeat(client: TestClient) -> None:
     second = _create(client, {"name": "Vacances"})
 
     assert (first.status_code, second.status_code) == (201, 201)
-    assert first.json()["id"] != second.json()["id"]
+    assert _created_pot(first)["id"] != _created_pot(second)["id"]
 
 
 def test_each_user_sees_only_their_pots(client: TestClient) -> None:
@@ -152,7 +174,7 @@ def test_each_user_sees_only_their_pots(client: TestClient) -> None:
     response = _create(client, {"name": "Primera"}, headers=EMPTY_USER)
 
     assert response.status_code == 201
-    assert client.get("/api/pots", headers=EMPTY_USER).json() == {"items": [response.json()]}
+    assert client.get("/api/pots", headers=EMPTY_USER).json() == {"items": [_created_pot(response)], "invitations": []}
     assert client.get("/api/pots").json() == demo_before
 
 
@@ -260,7 +282,7 @@ def test_rejected_request_does_not_spend_an_id(client: TestClient) -> None:
     response = _create(client, {"name": "Viatge", "target": 30000})
 
     assert response.status_code == 201
-    assert response.json()["id"] == "pot-04"
+    assert _created_pot(response)["id"] == "pot-04"
 
 
 def test_reset_restores_the_pots_and_the_id_counter(client: TestClient) -> None:
@@ -270,7 +292,7 @@ def test_reset_restores_the_pots_and_the_id_counter(client: TestClient) -> None:
     client.post("/api/dev/reset")
 
     assert client.get("/api/pots").json() == initial
-    assert _create(client, {"name": "Viatge"}).json()["id"] == "pot-04"
+    assert _created_pot(_create(client, {"name": "Viatge"}))["id"] == "pot-04"
 
 
 # --- Seed (§9.8) -----------------------------------------------------------------------

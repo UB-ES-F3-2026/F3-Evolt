@@ -1,11 +1,11 @@
 # CI/CD
 
 This repo has one GitHub Actions pipeline ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
-It runs the backend and frontend checks on every PR and push to `develop`, `main` and `story/**` branches,
+It runs the backend checks (in memory and on the Firestore emulator) and the frontend checks on every PR and push to `develop`, `main` and `story/**` branches,
 and a final gate job `ci` that is the **required status check for merging**.
 
 - Workflow: GitHub Actions, defined in `.github/workflows/ci.yml` (workflow name `CI`, gate job `ci`).
-- Environments: **Node 22** for the frontend, **Python 3.12** and **Ruff 0.17.3** for the backend.
+- Environments: **Node 22** for the frontend, **Python 3.12** and **Ruff 0.17.3** for the backend, and **Java 21** with **firebase-tools 15.32.1** for the Firestore emulator.
 - Permissions: the workflow requests only `contents: read` (least privilege; no secrets needed).
 - Deploy: a second workflow ([`deploy.yml`](../.github/workflows/deploy.yml))
   triggers on push to `main`; deploy jobs are gated by `DEPLOY_ENABLED` (see
@@ -20,27 +20,27 @@ and a final gate job `ci` that is the **required status check for merging**.
         PR / push ─────────►│    checkout  │
         to develop / main   └──────┬───────┘
         or story/**                │
-              ┌────────────────────┴─────────────────────┐
-              ▼                                          ▼
-        ┌───────────┐                            ┌───────────┐
-        │  backend  │                            │ frontend  │
-        │  (py3.12) │                            │ (node 22) │
-        │   ruff    │                            │   lint    │
-        │ compileall│                            │ type-check│
-        │   pytest  │                            │   test    │
-        │           │                            │   build   │
-        └─────┬─────┘                            └─────┬─────┘
-              └──────────────────┬──────────────────────┘
-                                 ▼
-                          ┌───────────┐
-                          │    ci     │   ← gate: both must be green
-                          └───────────┘
+              ┌────────────────────┼─────────────────────┐
+              ▼                    ▼                     ▼
+        ┌───────────┐       ┌────────────┐        ┌───────────┐
+        │  backend  │       │ firestore  │        │ frontend  │
+        │  (py3.12) │       │ (py3.12 +  │        │ (node 22) │
+        │   ruff    │       │  java 21)  │        │   lint    │
+        │ compileall│       │  pytest on │        │ type-check│
+        │   pytest  │       │  emulator  │        │   test    │
+        │ (memory)  │       │            │        │   build   │
+        └─────┬─────┘       └──────┬─────┘        └─────┬─────┘
+              └────────────────────┼─────────────────────┘
+                                   ▼
+                            ┌───────────┐
+                            │    ci     │   ← gate: all three must be green
+                            └───────────┘
 
             push to main (green ci) ──► Deploy  (see docs/deploy.md)
 ```
 
-- PR / push to `develop`, `main` or a `story/**` branch → the two jobs `backend` and `frontend` run in parallel. Story branches get the same checks, so a story is green before it reaches `develop` (skill `gitflow`).
-- Both finish → the **gate job `ci`** marks the whole pipeline pass/fail.
+- PR / push to `develop`, `main` or a `story/**` branch → the three jobs `backend`, `firestore` and `frontend` run in parallel. Story branches get the same checks, so a story is green before it reaches `develop` (skill `gitflow`).
+- All three finish → the **gate job `ci`** marks the whole pipeline pass/fail.
 - Push to `main` → after green `ci`, the deploy flow takes over (later effort).
 - Manual runs (`workflow_dispatch`) and reusable runs (`workflow_call`) are supported.
   `workflow_dispatch` only appears once the workflow exists on the default branch
@@ -59,9 +59,9 @@ gh run list --limit 5        # recent runs
 gh run view --log-failed     # only the failing steps of the last run
 ```
 
-**What "green/red" means:** the required check is `ci`. If `backend` or
-`frontend` fails, `ci` fails with it (it waits with `if: always()` and then
-asserts both results are `success`). Merge is blocked while `ci` is red.
+**What "green/red" means:** the required check is `ci`. If `backend`,
+`firestore` or `frontend` fails, `ci` fails with it (it waits with `if: always()` and then
+asserts the three results are `success`). Merge is blocked while `ci` is red.
 
 ## Check ↔ local command
 
@@ -72,6 +72,7 @@ Every CI step maps to a command you run locally first:
 | backend | Ruff | `cd backend && .venv/bin/ruff check .` (or `uvx ruff check .`) |
 | backend | Compile check | `cd backend && .venv/bin/python -m compileall -q app` |
 | backend | pytest | `cd backend && .venv/bin/python -m pytest tests/ -q` |
+| firestore | pytest (Firestore emulator) | `cd backend && TEST_STORAGE=firestore npx firebase-tools@15.32.1 emulators:exec --only firestore --project demo-evolt "python -m pytest tests/ -q"` (see [Firestore job](#firestore-job)) |
 | frontend | Lint | `cd frontend && npm run lint` |
 | frontend | Type check | `cd frontend && npm run type-check` |
 | frontend | Unit tests | `cd frontend && npm run test` |
@@ -148,6 +149,56 @@ Notes:
 | `ci` red although both jobs green | Gate run was from an older definition / manual skip | Re-run; never rename `ci` |
 | Both jobs red right after checkout | YAML syntax broken | `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml'))"` |
 | No run at all | Push touched only filtered paths — **must not happen**: the workflow has no `paths:` filters | Remove the filter |
+
+## Firestore job
+
+The `backend` job runs the tests in memory, which is fast but does not use the
+repositories that production uses (`STORAGE=firestore`, docs/api.md §8.13). The
+`firestore` job (TR05.4) runs **the same `pytest` suite on the Firestore emulator**,
+so a change that only breaks with Firestore turns `ci` red before it reaches `develop`.
+
+**What it does**, in `.github/workflows/ci.yml`:
+
+1. Installs Python 3.12 and `backend/requirements.txt` (as `backend`), Java 21
+   (`actions/setup-java`, the emulator is a Java program) and Node 22.
+2. Caches the emulator download (`~/.cache/firebase/emulators`), keyed by the
+   firebase-tools version.
+3. Runs `npx firebase-tools@15.32.1 emulators:exec --only firestore --project demo-evolt "python -m pytest tests/ -q"`
+   with `TEST_STORAGE=firestore`. `emulators:exec` starts the emulator with the
+   repo's `firebase.json`, sets `FIRESTORE_EMULATOR_HOST` for the command and stops
+   the emulator when pytest ends; the job fails if pytest fails.
+
+**Why it is safe:**
+
+- `demo-evolt` is a `demo-` project: the emulator never contacts the real Firebase
+  project (`evolt-dev-…` in `.firebaserc`), and the job needs no credentials or secrets.
+- firebase-tools is not a dependency of the repo: it runs with `npx` and an **exact
+  version** (`FIREBASE_TOOLS_VERSION` in the job), so `package.json` and
+  `requirements.txt` do not change. Update the version on purpose, in its own PR.
+
+**What runs where.** With `TEST_STORAGE=firestore` (see `backend/tests/conftest.py`),
+each API test gets its own emulator project with a fresh seed. Tests that read or
+patch the in-memory data directly are skipped (the `seed` fixture with `client`, and
+`@pytest.mark.memory_only`), and `tests/test_firestore.py`, which is skipped in the
+`backend` job, runs here. So a test that needs to work on both storages should check
+the state **through the API** (or the active repository), not through `app.state.seed`.
+
+**Run it locally** (Java 21 and Node needed), from `backend/`:
+
+```bash
+TEST_STORAGE=firestore npx firebase-tools@15.32.1 emulators:exec --only firestore --project demo-evolt "python -m pytest tests/ -q"
+```
+
+On Windows PowerShell, set `$env:TEST_STORAGE = "firestore"` first. If port 8080 is
+already taken (another emulator open), stop it first: `firebase.json` fixes the port.
+The full suite takes longer than in memory (every test talks to the emulator), so
+the job has `timeout-minutes: 20`.
+
+| Symptom | Likely cause | Fix |
+|---------|--------------|-----|
+| `firestore` red, `backend` green | The test or the code only works in memory | Run the failing test locally with the command above; read the state through the API, not `app.state.seed` |
+| `Could not start Firestore Emulator, port taken` | Another emulator open locally | Stop it, then run again |
+| `DEADLINE_EXCEEDED` in a test | The emulator was slow or paused (a laptop that went to sleep) | Run again; in CI, re-run the job |
 
 ## Kanban automation
 

@@ -40,7 +40,7 @@ export default tseslint.config(
   {
     // App TypeScript and the Vite config use the same TS program.
     // `extraFileExtensions` lets `.vue` imports be resolved by that program.
-    files: ['src/**/*.ts', 'vite.config.ts'],
+    files: ['src/**/*.ts', 'vite.config.ts', 'playwright.config.ts', 'e2e/**/*.ts'],
     languageOptions: {
       parserOptions: {
         projectService: true,
@@ -54,8 +54,11 @@ export default tseslint.config(
   // Tests additionally get Node globals (`describe`, `it`, `process`, ...).
   { files: ['src/**/*.test.ts'], languageOptions: { globals: { ...globals.node } } },
 
-  // Config files run in Node, not in the browser.
-  { files: ['vite.config.ts', 'eslint.config.js'], languageOptions: { globals: { ...globals.node } } },
+  // Config files and the E2E (Playwright drives the browser from Node) run in Node.
+  {
+    files: ['vite.config.ts', 'eslint.config.js', 'playwright.config.ts', 'e2e/**/*.ts'],
+    languageOptions: { globals: { ...globals.node } },
+  },
 
   {
     // `eslint.config.js` is not part of tsconfig.json, so type-aware rules
@@ -67,7 +70,7 @@ export default tseslint.config(
   {
     // Plain TypeScript cannot read `.vue` module types (vue-tsc uses its own
     // plugin), so these are tooling false positives, not unsafe code.
-    files: ['src/main.ts', 'src/router/index.ts', 'src/views/ConfirmPaymentView.test.ts'],
+    files: ['src/main.ts', 'src/router/index.ts', 'src/views/payments/ConfirmPaymentView.test.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-argument': 'off',
       '@typescript-eslint/no-unsafe-assignment': 'off',
@@ -85,7 +88,7 @@ export default tseslint.config(
   {
     // Real findings kept visible as warnings until the follow-up fix: warnings
     // do not fail `npm run lint` (only errors do).
-    files: ['src/views/MovementsView.vue', 'src/viewmodels/useMovementsViewModel.test.ts'],
+    files: ['src/views/movements/MovementsView.vue', 'src/viewmodels/movements/useMovementsViewModel.test.ts'],
     rules: {
       '@typescript-eslint/no-floating-promises': 'warn',
       '@typescript-eslint/require-await': 'warn',

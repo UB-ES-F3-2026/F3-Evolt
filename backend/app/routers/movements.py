@@ -1,5 +1,6 @@
 """Endpoints dels moviments (docs/api.md): llistat (T08.1 · US-08, §4.2), filtres
-(T10.3 · US-10, §10.2), detall i informe de problema (T11.1 · US-11, §10.3 i §10.4).
+(T10.3 · US-10, §10.2), detall i informe de problema (T11.1 · US-11, §10.3 i §10.4),
+i categories (T33.2 · US-33, §18.3 i §18.4).
 """
 
 import re
@@ -10,17 +11,32 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StrictStr
 from pydantic.alias_generators import to_camel
 
-from app.models import TYPE_EXPENSE, TYPE_INCOME, MovementFilters, MovementReport
-from app.repositories import AccountRepository, MovementReportRepository, MovementRepository
+from app.models import (
+    TYPE_EXPENSE,
+    TYPE_INCOME,
+    MovementFilters,
+    MovementReport,
+)
+from app.repositories import (
+    AccountRepository,
+    BudgetRepository,
+    MovementReportRepository,
+    MovementRepository,
+    OutboxRepository,
+    UserRepository,
+)
 from app.repositories.atomic import Atomic
 from app.routers.current_user import current_user_id
 from app.routers.dependencies import (
     account_repository,
     atomic,
+    budget_repository,
     movement_report_repository,
     movement_repository,
+    outbox_repository,
+    user_repository,
 )
-from app.routers.schemas import MovementResponse
+from app.routers.schemas import Category, MovementResponse
 from app.services.movement_service import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -28,6 +44,7 @@ from app.services.movement_service import (
     get_movement,
     list_movements,
     report_movement,
+    set_movement_category,
 )
 
 router = APIRouter(tags=["movements"])
@@ -47,7 +64,6 @@ def _parse_day(value: object) -> date:
 
 
 Day = Annotated[date, BeforeValidator(_parse_day)]
-
 
 class MovementsPageResponse(BaseModel):
     """Cos de `GET /api/movements`: `{ items, nextOffset }`."""
@@ -73,6 +89,12 @@ class MovementReportRequest(BaseModel):
     """
 
     description: StrictStr
+
+
+class MovementCategoryRequest(BaseModel):
+    """Cos de la petició: `{ category }` (§18.3). Un número, `null` o un valor fora de la llista → 422."""
+
+    category: Category
 
 
 class MovementReportResponse(BaseModel):
@@ -108,8 +130,9 @@ def get_movements(
     date_to: Annotated[Day | None, Query(alias="dateTo")] = None,
     type: Literal[TYPE_INCOME, TYPE_EXPENSE] | None = None,
     q: str | None = None,
+    category: Category | None = None,
 ) -> MovementsPageResponse:
-    filters = MovementFilters(date_from=date_from, date_to=date_to, type=type, text=q)
+    filters = MovementFilters(date_from=date_from, date_to=date_to, type=type, text=q, category=category)
     page = list_movements(user_id, accounts, movements, offset=offset, limit=limit, filters=filters)
     return MovementsPageResponse.from_page(page)
 
@@ -137,3 +160,24 @@ def post_movement_report(
     # Amb Firestore, el comptador dels ids i l'informe nou van junts (TR01.1).
     report = run.run(lambda: report_movement(user_id, movement_id, body.description, accounts, movements, reports))
     return MovementReportResponse.from_report(report)
+
+
+@router.post("/movements/{movement_id}/category")
+def post_movement_category(
+    movement_id: str,
+    body: MovementCategoryRequest,
+    user_id: Annotated[int, Depends(current_user_id)],
+    users: Annotated[UserRepository, Depends(user_repository)],
+    accounts: Annotated[AccountRepository, Depends(account_repository)],
+    movements: Annotated[MovementRepository, Depends(movement_repository)],
+    budgets: Annotated[BudgetRepository, Depends(budget_repository)],
+    outbox: Annotated[OutboxRepository, Depends(outbox_repository)],
+    run: Annotated[Atomic, Depends(atomic)],
+) -> MovementResponse:
+    # Atòmic: el canvi i l'avís de pressupost (§18.8) van junts.
+    movement = run.run(
+        lambda: set_movement_category(
+            user_id, movement_id, body.category, users, accounts, movements, budgets, outbox
+        )
+    )
+    return MovementResponse.from_movement(movement)

@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   CURRENCIES,
   eurosFromMinor,
+  eurosFromMinorRoundedUp,
   formatCurrencyAmount,
   fromApiSubaccount,
   fromApiSubaccounts,
+  fromApiSubaccountsList,
   isCurrencyCode,
+  rateMinorFromBps,
   totalInEurosMinor,
+  type SubaccountsJson,
 } from './currency'
 
 describe('totalInEurosMinor', () => {
@@ -50,6 +54,31 @@ describe('eurosFromMinor', () => {
     expect(eurosFromMinor(50, 5700)).toBe(29) // raw 28.5 rounds up
     expect(eurosFromMinor(1, 5700)).toBe(1) // ⌊(1·5700+5000)/10000⌋
     expect(eurosFromMinor(1, 11680)).toBe(1) // ⌊(1·11680+5000)/10000⌋
+  })
+})
+
+describe('eurosFromMinorRoundedUp', () => {
+  it('converts a payment rounding UP, never a cent under (P162)', () => {
+    // 10,00 $ are 912,3 ¢ → 913, the figure the backend test_pe08 expects.
+    expect(eurosFromMinorRoundedUp(1000, 9123)).toBe(913)
+    expect(eurosFromMinor(1000, 9123)).toBe(912) // the balance conversion keeps halves up
+    // An exact conversion stays exact: no extra cent is invented.
+    expect(eurosFromMinorRoundedUp(5000, 10000)).toBe(5000)
+  })
+})
+
+describe('rateMinorFromBps', () => {
+  it('rateMinorFromBps rounds one euro with the given rate, not the live table (US-42 criteri 5, §21.4)', () => {
+    // Same values the row showed before the extraction: 1.000.000/9.123 ≈ 110,60 → 110.
+    expect(rateMinorFromBps(9123)).toBe(110) // USD: «1 € = 1,10 $»
+    expect(rateMinorFromBps(10000)).toBe(100) // EUR: «1 € = 1,00 €»
+    expect(rateMinorFromBps(5700)).toBe(175) // JPY: «1 € = 175 ¥»
+  })
+
+  it('computes from the given bps even when no currency in §12.1 uses it', () => {
+    // Nothing in CURRENCIES has rateBps 8000; 1.000.000/8.000 = 125 exactly —
+    // proves the rate comes from the argument (a stored/quoted rate), not the table.
+    expect(rateMinorFromBps(8000)).toBe(125)
   })
 })
 
@@ -107,5 +136,59 @@ describe('fromApiSubaccounts', () => {
 
   it('throws on a single row with an unknown currency', () => {
     expect(() => fromApiSubaccount({ id: '1', currency: 'AUD', balance: 100 })).toThrow()
+  })
+})
+
+describe('fromApiSubaccountsList', () => {
+  it('maps known rows, drops unknown currencies and keeps the server total', () => {
+    expect(
+      fromApiSubaccountsList({
+        items: [
+          { id: '1', currency: 'USD', balance: 31755 },
+          { id: '2', currency: 'AUD', balance: 100 },
+          { id: '3', currency: 'JPY', balance: 1234 },
+        ],
+        totalInEuros: 123456,
+      }),
+    ).toEqual({
+      items: [
+        { id: '1', code: 'USD', balance: 31755 },
+        { id: '3', code: 'JPY', balance: 1234 },
+      ],
+      totalInEuros: 123456,
+    })
+  })
+
+  it('passes totalInEuros through untouched: the server computes it (§12.3)', () => {
+    // EUR 125050 + USD 42716 → 38970: the rows would sum to 164020…
+    const rows = [
+      { id: '1', currency: 'EUR', balance: 125050 },
+      { id: '2', currency: 'USD', balance: 42716 },
+    ]
+    expect(totalInEurosMinor(fromApiSubaccounts(rows))).toBe(164020)
+    // …but the server's own total wins, even when it does not match the rows.
+    expect(fromApiSubaccountsList({ items: rows, totalInEuros: 999999 }).totalInEuros).toBe(999999)
+  })
+
+  it('treats a missing list as an empty one', () => {
+    expect(fromApiSubaccountsList(null)).toEqual({ items: [], totalInEuros: 0 })
+    expect(fromApiSubaccountsList(undefined)).toEqual({ items: [], totalInEuros: 0 })
+  })
+
+  it('throws when the answer carries no totalInEuros (§12.3 contract break)', () => {
+    // The type says the total is there; a backend that omits it breaks §12.3.
+    const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }] }
+    expect(() => fromApiSubaccountsList(body as unknown as SubaccountsJson)).toThrow(/totalInEuros/)
+  })
+
+  it('throws when totalInEuros is not a number', () => {
+    const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }], totalInEuros: '154020' }
+    expect(() => fromApiSubaccountsList(body as unknown as SubaccountsJson)).toThrow(/totalInEuros/)
+  })
+
+  it.each([NaN, Infinity, 1.5])('throws when totalInEuros is not an integer (%p)', (total) => {
+    // §12.3 declares the total an integer in euro cents: NaN, Infinity and 1.5 all break it.
+    const body = { items: [{ id: '1', currency: 'USD', balance: 31755 }], totalInEuros: total }
+    expect(() => fromApiSubaccountsList(body)).toThrow(/totalInEuros/)
   })
 })

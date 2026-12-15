@@ -3,7 +3,7 @@
  * formatting. Amounts in minor units (cents, or whole yen for JPY).
  */
 
-import { formatCents } from './money'
+import { formatCents, halfUpDiv } from './money'
 
 /** Every currency the bank offers, in the order the API and the UI list them. */
 export type CurrencyCode = 'EUR' | 'USD' | 'GBP' | 'CHF' | 'JPY'
@@ -48,6 +48,36 @@ export function eurosFromMinor(minor: number, rateBps: number): number {
   return Math.floor((minor * rateBps + 5000) / 10000)
 }
 
+/**
+ * `minor` units of `rateBps` into whole euro cents, rounding UP (P162): what a
+ * payment in a currency costs the client when it is charged in euros, never a cent
+ * less. Balances, the §12.3 total and a payment from the sub-account keep
+ * `eurosFromMinor` (§12.1's half-up); only the euro charge rounds up, like the
+ * backend's `to_euro_cents_rounded_up`.
+ */
+export function eurosFromMinorRoundedUp(minor: number, rateBps: number): number {
+  // Integer-exact ceiling: `⌈minor · rateBps / 10000⌉` without floats.
+  return Math.floor((minor * rateBps + 9999) / 10000)
+}
+
+/**
+ * The rounded minor units one euro is worth at the given rate: `rateMinorFromBps(9123)`
+ * → `110`, read as «1 € = 1,10 $». It takes a raw `rateBps` on purpose: the fx row
+ * (US-42 criteri 5) and the exchange-confirm screen (§21.4) must build the same
+ * «1 € = …» label from the movement's/quote's OWN stored rate — never from the live
+ * table — or two moments of the same conversion could disagree on screen.
+ *
+ * This is THE function for a stored/quoted rate. For the live table's «1 € = X»
+ * label of a currency, use `rateRoundedMinor('EUR', code)` instead (models/exchange).
+ *
+ * The maths is the one `movementFxLabel` used to inline (behaviour-identical:
+ * `halfUpDiv(100 * EUR.rateBps, rateBps)`, so 9123 → 110), extracted so both
+ * call sites share it instead of copying it.
+ */
+export function rateMinorFromBps(rateBps: number): number {
+  return halfUpDiv(100 * currencyByCode('EUR').rateBps, rateBps)
+}
+
 /** One currency sub-account of the main account. */
 export interface Subaccount {
   id: string
@@ -78,9 +108,16 @@ export interface SubaccountJson {
   balance: number
 }
 
-/** GET /api/subaccounts (docs/api.md). */
+/** GET /api/subaccounts (docs/api.md §12.3): the rows plus the server-computed total. */
 export interface SubaccountsJson {
   items: SubaccountJson[]
+  totalInEuros: number
+}
+
+/** A mapped §12.3 list: the rows plus the server-computed total, in euro cents. */
+export interface SubaccountList {
+  items: Subaccount[]
+  totalInEuros: number
 }
 
 /** The id of the main euro account in every multi-currency answer (docs/api.md §12.2). */
@@ -97,6 +134,12 @@ export interface SubaccountMovement {
   concept: string
   date: string
   type: 'income' | 'expense'
+  /**
+   * The visible name of the other person, so a payment in a currency reads «−20,00 $»
+   * with who it went to (§21.4, P153). `null` on an exchange; absent on entries the
+   * mocks wrote before §21.
+   */
+  counterparty?: string | null
 }
 
 /** GET /api/subaccounts/{subaccountId}/movements (docs/api.md §12.6). */
@@ -123,8 +166,24 @@ export function fromApiSubaccounts(list: SubaccountJson[] | null | undefined): S
 }
 
 /**
- * The total of every subaccount in euro cents: each row is converted and rounded
- * on its own, and only then summed — never the other way around.
+ * Maps a §12.3 list: the rows through `fromApiSubaccounts`, and `totalInEuros`
+ * passes through untouched — the server computes it (§12.3), no screen recomputes it.
+ * The body must carry an integer `totalInEuros` (euro cents, §12.3); a missing or
+ * non-integer one is an API contract break, so it throws.
+ */
+export function fromApiSubaccountsList(json: SubaccountsJson | null | undefined): SubaccountList {
+  if (json === null || json === undefined) return { items: [], totalInEuros: 0 }
+  if (!Number.isInteger(json.totalInEuros)) {
+    // A body without the required total is an API contract break (§12.3), like an
+    // unknown currency code: throw, so the screen shows an error and never a silent 0.
+    throw new Error('Missing or invalid totalInEuros in GET /api/subaccounts')
+  }
+  return { items: fromApiSubaccounts(json.items), totalInEuros: json.totalInEuros }
+}
+
+/**
+ * The server's approximate-total algorithm (§12.1), used by the mock: every row
+ * is converted to euro cents and rounded on its own, and only then summed.
  */
 export function totalInEurosMinor(subaccounts: readonly { code: CurrencyCode; balance: number }[]): number {
   return subaccounts.reduce((total, subaccount) => {

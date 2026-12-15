@@ -19,6 +19,8 @@ from app.services.identifier import InvalidIdentifier, normalize_identifier
         ("  Ana@X.com  ", "ana@x.com"),  # exemple del contracte
         ("demo@evolt.test", "demo@evolt.test"),
         ("nom.cognom+evolt@correu.cat", "nom.cognom+evolt@correu.cat"),
+        # Un sol caràcter després del punt: el límit de la regla del domini (testing de mutació, qa.md §4.3).
+        ("ana@x.c", "ana@x.c"),
     ],
 )
 def test_email_is_trimmed_and_lowercased(raw: str, expected: str) -> None:

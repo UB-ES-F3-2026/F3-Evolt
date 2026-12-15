@@ -21,6 +21,7 @@ from app.models import (
     KIND_TRANSFER_OUT,
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
+    Fx,
     Movement,
     MovementFilters,
 )
@@ -61,6 +62,10 @@ class FirestoreMovementRepository:
     def count_by_account(self, account_id: int, filters: MovementFilters | None = None) -> int:
         return len(self._filtered(account_id, filters))
 
+    def list_matching(self, account_id: int, filters: MovementFilters) -> list[Movement]:
+        """Sense paginar, com a la memòria (T34.1)."""
+        return self._filtered(account_id, filters)
+
     def add(
         self,
         *,
@@ -73,6 +78,9 @@ class FirestoreMovementRepository:
         kind: str,
         counterparty: str | None = None,
         status: str = MOVEMENT_STATUS_COMPLETED,
+        commission: int | None = None,
+        fx: Fx | None = None,
+        eur_amount: int | None = None,
     ) -> Movement:
         """Crea el moviment amb el següent número i `seq`.
 
@@ -91,12 +99,20 @@ class FirestoreMovementRepository:
             counterparty=counterparty,
             status=status,
             reference=movement_reference(0),
+            commission=commission,
+            fx=fx,
+            eur_amount=eur_amount,
         )
         number = _tx.allocate(self._client, NUMBER_COUNTER)
         seq = _tx.allocate(self._client, SEQ_COUNTER)
         draft.id, draft.seq, draft.reference = movement_id(number), seq, movement_reference(number)
         _tx.create(self._movements.document(draft.id), movement_to_dict(draft))
         return draft
+
+    def set_manual_category(self, movement: Movement, category: str | None) -> None:
+        """Desa la categoria triada a mà al document del moviment (T33.2, §18.12)."""
+        _tx.update(self._movements.document(movement.id), {"manual_category": category})
+        movement.manual_category = category
 
     def remove(self, movement: Movement) -> None:
         """Desfà un moviment acabat de crear (T18.1).
@@ -118,7 +134,9 @@ class FirestoreMovementRepository:
     def sum_transfers_sent_on_day(self, account_id: int, day: date) -> int:
         """Enviaments fets en el dia natural de Madrid, com a la memòria (T14.1)."""
         return sum(
-            movement.amount
+            # Què compta per al límit ho decideix `Movement.limit_amount` (§21.5):
+            # un sol lloc per a la regla, igual que a la memòria.
+            movement.limit_amount
             for movement in self._by_account(account_id)
             if movement.kind == KIND_TRANSFER_OUT and movement.date.astimezone(MADRID_TZ).date() == day
         )
@@ -135,6 +153,16 @@ class FirestoreMovementRepository:
 
 
 def movement_to_dict(movement: Movement) -> dict:
+    # `fx` és part de l'API (§21.4). `eur_amount` és intern, però cal
+    # persistir-lo: amb `STORAGE=firestore`, si no, el límit diari (§21.5)
+    # comptaria malament després d'un reinici.
+    fx = None
+    if movement.fx is not None:
+        fx = {
+            "currency": movement.fx.currency,
+            "amount": movement.fx.amount,
+            "rate_bps": movement.fx.rate_bps,
+        }
     return {
         "account_id": movement.account_id,
         "amount": movement.amount,
@@ -147,6 +175,10 @@ def movement_to_dict(movement: Movement) -> dict:
         "counterparty": movement.counterparty,
         "status": movement.status,
         "reference": movement.reference,
+        "commission": movement.commission,
+        "manual_category": movement.manual_category,
+        "fx": fx,
+        "eur_amount": movement.eur_amount,
     }
 
 
@@ -164,4 +196,12 @@ def movement_from_dict(movement_id_: str, data: dict) -> Movement:
         counterparty=data.get("counterparty"),
         status=data["status"],
         reference=data["reference"],
+        # Els moviments desats abans de la T29.1 no en tenen: `None` (§21.4).
+        commission=data.get("commission"),
+        # Els documents d'abans de la T33.2 no porten el camp.
+        manual_category=data.get("manual_category"),
+        # Els documents d'abans de la T42.1 (§21.4) no porten `fx` ni
+        # `eur_amount`: els vells són transferències en euros sense canvi.
+        fx=Fx(**data["fx"]) if data.get("fx") else None,
+        eur_amount=data.get("eur_amount"),
     )

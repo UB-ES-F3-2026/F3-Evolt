@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockLogin, mockLogout, mockOutbox, mockRegister, mockVerify } from './auth'
 import { mockHome, mockMovements } from './index'
+import { makeHome } from './fixtures'
 import { mockPots } from './pots'
 
 // The fictitious seed accounts of docs/api.md §8.13.
@@ -28,7 +29,7 @@ describe('each mock account sees its own data', () => {
   it('the empty user sees no movements, no pots and a balance of 0', () => {
     mockLogin(EMPTY)
 
-    expect(mockHome()).toEqual({ balance: 0, totalSaved: 0, lastMovements: [] })
+    expect(mockHome()).toEqual(makeHome())
     expect(mockMovements().items).toEqual([])
     expect(mockPots().items).toEqual([])
   })
@@ -37,7 +38,7 @@ describe('each mock account sees its own data', () => {
     mockRegister({ identifier: 'ana@x.com', password: 'Platja2026', acceptedTerms: true })
     mockVerify({ identifier: 'ana@x.com', code: mockOutbox('ana@x.com')[0]?.code ?? '' })
 
-    expect(mockHome()).toEqual({ balance: 0, totalSaved: 0, lastMovements: [] })
+    expect(mockHome()).toEqual(makeHome())
   })
 
   it('changes the data when another person logs in, without a reload', () => {

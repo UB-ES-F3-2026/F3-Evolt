@@ -8,7 +8,7 @@ REQUEST_PENDING = "pending"
 REQUEST_PAID = "paid"
 REQUEST_REJECTED = "rejected"
 REQUEST_EXPIRED = "expired"
-# `expired` no es desa mai: es calcula en llegir (§14.5). `paid` i `rejected` arriben amb la US-16.
+# `expired` no es desa mai: es calcula en llegir (§14.5). `paid` i `rejected` sí (§15.5).
 STORED_REQUEST_STATUSES = frozenset({REQUEST_PENDING, REQUEST_PAID, REQUEST_REJECTED})
 
 MAX_REQUEST_CONCEPT = 140
@@ -20,7 +20,8 @@ MAX_REQUEST_AMOUNT = 100_000_000
 class MoneyRequest:
     """Camps de l'API: id, to (el destinatari), amount, concept, status, createdAt (§14.1).
 
-    Camps interns: requester_id (qui demana), recipient_id i seq (ordre de creació, P4).
+    Camps interns: requester_id (qui demana), recipient_id, seq (ordre de creació, P4) i
+    split_id (la despesa dividida, §17.9).
     """
 
     id: str
@@ -31,6 +32,8 @@ class MoneyRequest:
     created_at: datetime
     status: str
     seq: int
+    # La despesa dividida de la qual forma part, o None (§17.9, P106).
+    split_id: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:

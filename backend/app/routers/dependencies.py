@@ -16,17 +16,23 @@ from fastapi import Request
 from app.config import STORAGE_FIRESTORE
 from app.repositories import (
     AccountRepository,
+    AutoContributionRepository,
+    BudgetRepository,
     ClosedOutboxRepository,
+    IdentifierChangeCodeRepository,
     MoneyRequestRepository,
     MovementReportRepository,
     MovementRepository,
     OutboxRepository,
     PasswordResetTokenRepository,
     PotRepository,
+    PremiumUsageRepository,
     SessionRepository,
+    SplitExpenseRepository,
     SubaccountRepository,
     UserRepository,
     VerificationCodeRepository,
+    XpRepository,
 )
 from app.repositories.atomic import Atomic
 
@@ -62,6 +68,14 @@ def pot_repository(request: Request) -> PotRepository:
     return PotRepository(request.app.state.seed)
 
 
+def auto_contribution_repository(request: Request) -> AutoContributionRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreAutoContributionRepository
+
+        return FirestoreAutoContributionRepository(client)
+    return AutoContributionRepository(request.app.state.seed)
+
+
 def subaccount_repository(request: Request) -> SubaccountRepository:
     if client := _firestore(request):
         from app.repositories.firestore import FirestoreSubaccountRepository
@@ -92,6 +106,14 @@ def verification_code_repository(request: Request) -> VerificationCodeRepository
 
         return FirestoreVerificationCodeRepository(client)
     return VerificationCodeRepository(request.app.state.seed)
+
+
+def identifier_change_code_repository(request: Request) -> IdentifierChangeCodeRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreIdentifierChangeCodeRepository
+
+        return FirestoreIdentifierChangeCodeRepository(client)
+    return IdentifierChangeCodeRepository(request.app.state.seed)
 
 
 def outbox_repository(request: Request) -> OutboxRepository:
@@ -127,6 +149,38 @@ def money_request_repository(request: Request) -> MoneyRequestRepository:
 
         return FirestoreMoneyRequestRepository(client)
     return MoneyRequestRepository(request.app.state.seed)
+
+
+def budget_repository(request: Request) -> BudgetRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreBudgetRepository
+
+        return FirestoreBudgetRepository(client)
+    return BudgetRepository(request.app.state.seed)
+
+
+def split_expense_repository(request: Request) -> SplitExpenseRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreSplitExpenseRepository
+
+        return FirestoreSplitExpenseRepository(client)
+    return SplitExpenseRepository(request.app.state.seed)
+
+
+def xp_repository(request: Request) -> XpRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestoreXpRepository
+
+        return FirestoreXpRepository(client)
+    return XpRepository(request.app.state.seed)
+
+
+def premium_usage_repository(request: Request) -> PremiumUsageRepository:
+    if client := _firestore(request):
+        from app.repositories.firestore import FirestorePremiumUsageRepository
+
+        return FirestorePremiumUsageRepository(client)
+    return PremiumUsageRepository(request.app.state.seed)
 
 
 def atomic(request: Request) -> Atomic:

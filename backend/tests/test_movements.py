@@ -13,7 +13,22 @@ from app.data.seed import DEMO_USER_ID, EMPTY_USER_ID, SeedData
 from app.models import Movement
 
 PAGE_KEYS = {"items", "nextOffset"}
-MOVEMENT_KEYS = {"id", "amount", "concept", "date", "type", "icon", "counterparty", "status", "reference"}
+# `commission` des de la T29.1 (§21.4, P154) i `category` de la T33.2 (§18.2): surten sempre, també amb `null`.
+# I `fx` des de la T42.1 (§21.4): també surt sempre, `null` a tots els moviments del seed.
+MOVEMENT_KEYS = {
+    "id",
+    "amount",
+    "concept",
+    "date",
+    "type",
+    "icon",
+    "counterparty",
+    "status",
+    "reference",
+    "commission",
+    "fx",
+    "category",
+}
 
 
 def _seed(client: TestClient) -> SeedData:

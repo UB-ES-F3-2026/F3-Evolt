@@ -4,6 +4,8 @@
 - Usuari 2: compte sense moviments ni guardioles, saldo 0.
 - Usuaris 3 a 8: un per a cada membre de l'equip, amb el seu àlies com a `@usuari`
   (T13.2, docs/api.md §13.9). Compte a 0, sense moviments ni guardioles.
+- Usuari 9: el client premium de la demo de la US-29 (docs/api.md §21.7, P159), amb
+  10.000,00 € i sense moviments.
 - Tots estan actius i tenen credencials fictícies per iniciar sessió (T01.2,
   docs/api.md §8.13).
 
@@ -28,31 +30,45 @@ from app.models import (
     MADRID_TZ,
     MOVEMENT_STATUS_COMPLETED,
     MOVEMENT_STATUS_PENDING,
+    PLAN_PREMIUM,
     POT_INITIAL_CONCEPT,
+    REQUEST_PAID,
     REQUEST_PENDING,
+    REQUEST_REJECTED,
     STATUS_ACTIVE,
     TOPUP_CONCEPT,
     TOPUP_ICON,
     TYPE_EXPENSE,
     TYPE_INCOME,
+    XP_CONTRIBUTION,
+    XP_FIRST_POT,
+    XP_GAIN,
     Account,
+    AutoContribution,
+    IdentifierChangeCode,
     MoneyRequest,
     Movement,
     MovementReport,
     OutboxMessage,
     PasswordResetToken,
     Pot,
+    PotMember,
     PotMovement,
+    PremiumUsage,
     Session,
+    SplitExpense,
     Subaccount,
     SubaccountMovement,
     User,
     VerificationCode,
+    XpEntry,
     now_madrid,
 )
 
 DEMO_USER_ID = 1
 EMPTY_USER_ID = 2
+# Client premium de la US-29 (docs/api.md §21.7, P159).
+PREMIUM_USER_ID = 9
 
 # Credencials fictícies del seed (docs/api.md §8.13, P13). No són secretes: surten
 # al contracte i serveixen per a la demo i les proves. El domini `.test` està
@@ -65,6 +81,13 @@ DEMO_USERNAME = "demo"
 DEMO_PHONE = "+34611223307"
 EMPTY_USERNAME = "buit"
 EMPTY_PHONE = "+34611223308"
+
+# Usuari 9, el client premium (docs/api.md §21.7, P159): 10.000,00 € al compte principal.
+PREMIUM_NAME = "Client premium"
+PREMIUM_IDENTIFIER = "premium@evolt.test"
+PREMIUM_USERNAME = "premium"
+PREMIUM_PHONE = "+34611223309"
+PREMIUM_BALANCE = 1000000
 
 # Usuaris 3 a 8: (nom, email, @usuari, telèfon). Àlies d'equip (decisió de PO) i
 # telèfons fictius que segueixen el mockup de US-13 («611 22 33 02» és Huabin).
@@ -83,6 +106,15 @@ FIRST_TEAM_USER_ID = 3
 _USER1_MONEY_REQUESTS = [
     (9, "21:15", 4, 4200, "Pizza del diumenge"),
     (1, "19:30", 3, 2500, "El sopar de divendres"),
+]
+# Sol·licituds rebudes per l'usuari 1, una en cada estat (docs/api.md §15.8, P92), amb les
+# dades dels mockups de la US-16: (dies enrere, hora, qui la demana, import, concepte, estat).
+# La de fa 11 dies es veu caducada. La pagada no té moviments: el saldo de l'usuari 1 no canvia.
+_USER1_RECEIVED_MONEY_REQUESTS = [
+    (11, "21:15", 6, 4200, "Entrades del concert", REQUEST_PENDING),
+    (5, "08:10", 5, 1800, "Taxi de l'aeroport", REQUEST_REJECTED),
+    (4, "10:05", 7, 1200, "Cafès de la setmana", REQUEST_PAID),
+    (2, "19:30", 3, 2500, "El sopar de divendres", REQUEST_PENDING),
 ]
 SEED_PASSWORD = "Evolt2026"
 # Hash de bcrypt de SEED_PASSWORD, calculat una vegada i escrit aquí: bcrypt és
@@ -154,6 +186,21 @@ _USER1_POTS: list[tuple[str, int, int | None, str]] = [
 ]
 
 
+# Historial d'XP de l'usuari 1 (docs/api.md §20.13, P146): els 120 XP del seed hi
+# quadren. Només és a l'historial d'XP: les guardioles i el compte no canvien.
+# (dies enrere, hora, reason, XP, concepte, número de la guardiola)
+_USER1_XP: list[tuple[int, str, str, int, str, int]] = [
+    (30, "10:00", XP_FIRST_POT, 50, "Primera guardiola", 1),
+    (28, "19:00", XP_CONTRIBUTION, 10, "Aportació a Vacances", 1),
+    (25, "20:30", XP_CONTRIBUTION, 10, "Aportació a Emergències", 2),
+    (21, "18:15", XP_CONTRIBUTION, 10, "Aportació a Regal d'aniversari", 3),
+    (18, "21:00", XP_CONTRIBUTION, 10, "Aportació a Vacances", 1),
+    (15, "19:45", XP_CONTRIBUTION, 10, "Aportació a Emergències", 2),
+    (12, "20:10", XP_CONTRIBUTION, 10, "Aportació a Vacances", 1),
+    (10, "18:30", XP_CONTRIBUTION, 10, "Aportació a Regal d'aniversari", 3),
+]
+
+
 @dataclass
 class SeedData:
     users: dict[int, User]
@@ -186,6 +233,9 @@ class SeedData:
     # Sol·licituds de diners (T15.2). Cancel·lar-ne una l'esborra (docs/api.md §14.4).
     money_requests: list[MoneyRequest] = field(default_factory=list)
     next_money_request_number: int = field(default=1)
+    # El seed no té cap despesa dividida (§17.9, P106).
+    split_expenses: list[SplitExpense] = field(default_factory=list)
+    next_split_expense_number: int = field(default=1)
     # Subcomptes en divisa (T25.2, docs/api.md §12.11). El seed no en té cap: el compte
     # en euros és l'`Account` de cada usuari, i els nous comencen per sub-01.
     subaccounts: list[Subaccount] = field(default_factory=list)
@@ -194,6 +244,31 @@ class SeedData:
     # canvi (T27.1), i les noves comencen per smov-01. Eliminar un subcompte no les esborra.
     subaccount_movements: list[SubaccountMovement] = field(default_factory=list)
     next_subaccount_movement_number: int = field(default=1)
+    # Canvi d'email o telèfon pendent de cada usuari, per user_id (T36.2, §22.10). El seed
+    # no en té cap: reiniciar les dades els esborra.
+    identifier_change_codes: dict[int, IdentifierChangeCode] = field(default_factory=dict)
+    # Pressupostos (T35.1, docs/api.md §18.12): per (user_id, categoria), l'import de cada
+    # mes en què s'ha posat, canviat o tret (`None`). El seed no en té cap (P120).
+    budgets: dict[tuple[int, str], dict[str, int | None]] = field(default_factory=dict)
+    # Avisos de pressupost ja enviats, per (user_id, mes, categoria) (§18.8).
+    budget_notices: dict[tuple[int, str, str], frozenset[str]] = field(default_factory=dict)
+    # Mesos acabats que ja s'han mirat per a l'XP del mes complert, per (user_id, mes) (§18.9).
+    budget_xp_months: set[tuple[int, str]] = field(default_factory=set)
+    # Aportacions automàtiques (T21.2, docs/api.md §19.11), una per guardiola. El seed no en
+    # té cap.
+    auto_contributions: list[AutoContribution] = field(default_factory=list)
+    # Membres i convidats de les guardioles compartides (T32.2, docs/api.md §23.12). El seed
+    # no té cap guardiola compartida (P188): les proves la creen per l'API.
+    pot_members: list[PotMember] = field(default_factory=list)
+    next_pot_member_seq: int = field(default=1)
+    # Historial d'XP de tots els usuaris (T23.2, docs/api.md §20.13). Les entrades noves
+    # continuen la numeració del seed: xp-09, xp-10…
+    xp_entries: list[XpEntry] = field(default_factory=list)
+    next_xp_number: int = field(default=1)
+    # Import en euros de cada canvi i pagament des dels euros, per al límit mensual del
+    # client premium (T29.1, §21.7). Buit al seed: l'usuari 9 no ha gastat res del límit.
+    premium_usage: list[PremiumUsage] = field(default_factory=list)
+    next_premium_usage_number: int = field(default=1)
 
 
 def _days_ago_at(now: datetime, days_ago: int, hhmm: str) -> datetime:
@@ -227,6 +302,11 @@ def pot_id(number: int) -> str:
     return f"pot-{number:02d}"
 
 
+def split_expense_id(number: int) -> str:
+    """Id opac de les despeses dividides (docs/api.md §17.1, P98). El frontend no l'ha d'interpretar."""
+    return f"split-{number:02d}"
+
+
 def money_request_id(number: int) -> str:
     """Id opac de les sol·licituds de diners (docs/api.md §14.1, P76). El frontend no l'ha d'interpretar."""
     return f"req-{number:02d}"
@@ -237,6 +317,11 @@ def pot_movement_id(number: int) -> str:
     return f"pmov-{number:02d}"
 
 
+def xp_entry_id(number: int) -> str:
+    """Id opac de les entrades de l'historial d'XP (docs/api.md §20.1). El frontend no l'ha d'interpretar."""
+    return f"xp-{number:02d}"
+
+
 def subaccount_id(number: int) -> str:
     """Id opac dels subcomptes en divisa (docs/api.md §12.2). El frontend no l'ha d'interpretar."""
     return f"sub-{number:02d}"
@@ -245,6 +330,11 @@ def subaccount_id(number: int) -> str:
 def subaccount_movement_id(number: int) -> str:
     """Id opac de l'historial dels subcomptes (docs/api.md §12.6). El frontend no l'ha d'interpretar."""
     return f"smov-{number:02d}"
+
+
+def premium_usage_id(number: int) -> str:
+    """Id intern de l'import que compta per al límit premium (§21.7). No surt a l'API."""
+    return f"pusg-{number:02d}"
 
 
 def build_seed(now: datetime | None = None) -> SeedData:
@@ -260,6 +350,7 @@ def build_seed(now: datetime | None = None) -> SeedData:
             password_hash=SEED_PASSWORD_HASH,
             status=STATUS_ACTIVE,
             xp=120,
+            level=2,  # El que toca pels 120 XP (§20.13).
             username=DEMO_USERNAME,
             phone=DEMO_PHONE,
         ),
@@ -286,6 +377,18 @@ def build_seed(now: datetime | None = None) -> SeedData:
             username=username,
             phone=phone,
         )
+
+    users[PREMIUM_USER_ID] = User(
+        id=PREMIUM_USER_ID,
+        name=PREMIUM_NAME,
+        identifier=PREMIUM_IDENTIFIER,
+        identifier_type=IDENTIFIER_EMAIL,
+        password_hash=SEED_PASSWORD_HASH,
+        status=STATUS_ACTIVE,
+        username=PREMIUM_USERNAME,
+        phone=PREMIUM_PHONE,
+        plan=PLAN_PREMIUM,
+    )
 
     movements: list[Movement] = []
     for number, (days_ago, hhmm, concept, mov_type, icon, amount) in enumerate(
@@ -315,9 +418,11 @@ def build_seed(now: datetime | None = None) -> SeedData:
     # El saldo es calcula a partir dels moviments, així sempre és coherent.
     demo_balance = sum(m.signed_amount for m in movements)
 
-    # Tots els usuaris tenen el seu compte principal; només el de l'usuari 1 té saldo.
+    # Tots els usuaris tenen el seu compte principal; només els de l'usuari 1 i del
+    # premium (usuari 9) tenen saldo.
+    initial_balances = {DEMO_USER_ID: demo_balance, PREMIUM_USER_ID: PREMIUM_BALANCE}
     accounts = {
-        user_id: Account(id=user_id, user_id=user_id, balance=demo_balance if user_id == DEMO_USER_ID else 0)
+        user_id: Account(id=user_id, user_id=user_id, balance=initial_balances.get(user_id, 0))
         for user_id in users
     }
 
@@ -361,6 +466,37 @@ def build_seed(now: datetime | None = None) -> SeedData:
         )
         for number, (days_ago, hhmm, recipient_id, amount, concept) in enumerate(_USER1_MONEY_REQUESTS, start=1)
     ]
+    first_received = len(money_requests) + 1
+    money_requests += [
+        MoneyRequest(
+            id=money_request_id(number),
+            requester_id=requester_id,
+            recipient_id=DEMO_USER_ID,
+            amount=amount,
+            concept=concept,
+            created_at=_days_ago_at(now, days_ago, hhmm),
+            status=stored_status,
+            seq=number,
+        )
+        for number, (days_ago, hhmm, requester_id, amount, concept, stored_status) in enumerate(
+            _USER1_RECEIVED_MONEY_REQUESTS, start=first_received
+        )
+    ]
+
+    xp_entries = [
+        XpEntry(
+            id=xp_entry_id(number),
+            user_id=DEMO_USER_ID,
+            amount=amount,
+            type=XP_GAIN,
+            reason=reason,
+            concept=concept,
+            date=_days_ago_at(now, days_ago, hhmm),
+            seq=number,
+            pot_id=pot_id(pot_number),
+        )
+        for number, (days_ago, hhmm, reason, amount, concept, pot_number) in enumerate(_USER1_XP, start=1)
+    ]
 
     next_number = len(movements) + 1
     return SeedData(
@@ -376,4 +512,6 @@ def build_seed(now: datetime | None = None) -> SeedData:
         next_pot_movement_number=len(pot_movements) + 1,
         money_requests=money_requests,
         next_money_request_number=len(money_requests) + 1,
+        xp_entries=xp_entries,
+        next_xp_number=len(xp_entries) + 1,
     )
