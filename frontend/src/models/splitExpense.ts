@@ -23,6 +23,13 @@ export const SPLIT_EXPENSE_STATUS_LABELS: Record<SplitExpenseStatus, string> = {
   closed: 'Tancada',
 }
 
+/** The colour of each label: the same yellow, green and grey as a money request (US-31-enviades). */
+export const SPLIT_EXPENSE_STATUS_TONES: Record<SplitExpenseStatus, MoneyRequestStatus> = {
+  pending: 'pending',
+  completed: 'paid',
+  closed: 'expired',
+}
+
 export interface SplitPart {
   requestId: string
   to: UserSummary

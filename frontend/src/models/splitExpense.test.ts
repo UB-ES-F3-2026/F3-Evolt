@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canResend, equalShares, fromApiSplitExpense, fromApiSplitExpenses, SPLIT_EXPENSE_STATUS_LABELS, type SplitExpenseJson } from './splitExpense'
+import { canResend, equalShares, fromApiSplitExpense, fromApiSplitExpenses, SPLIT_EXPENSE_STATUS_LABELS, SPLIT_EXPENSE_STATUS_TONES, type SplitExpenseJson } from './splitExpense'
 
 describe('equalShares (docs/api.md §17.2)', () => {
   it('DDP-03: 60,00 € among 3 participants and me → 15,00 € each', () => {
@@ -46,6 +46,10 @@ describe('fromApiSplitExpense', () => {
 describe('following a split expense (US-31)', () => {
   it('the labels of §17.7', () => {
     expect(SPLIT_EXPENSE_STATUS_LABELS).toEqual({ pending: 'Pendent', completed: 'Completada', closed: 'Tancada' })
+  })
+
+  it('a split label takes the yellow, green and grey of a money request (US-31-enviades)', () => {
+    expect(SPLIT_EXPENSE_STATUS_TONES).toEqual({ pending: 'pending', completed: 'paid', closed: 'expired' })
   })
 
   it('a missing list reads as empty', () => {

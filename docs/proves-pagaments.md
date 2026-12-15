@@ -208,6 +208,7 @@ L'usuari de cada petició és el de la sessió (`Authorization: Bearer`, [`api.m
 | **SOP-09** | Torna a obrir-lo i toca «Confirmar». | «Sol·licitud cancel·lada.» a dalt i la fila desapareix; recarregant, no torna. |
 | **SOP-10** | Cancel·la una sol·licitud que ha caducat mentre tenies la pantalla oberta. | «Només es poden cancel·lar les sol·licituds pendents.» i la llista es torna a carregar. |
 | **SOP-11** | Comprova Inici després d'enviar una sol·licitud. | El saldo i els moviments no han canviat. |
+| **SOP-12** | L'usuari 1 demana 10,00 € a Junhao («Entrepans») i 15,00 € a Izan («Gasolina»); Junhao la paga i Izan la rebutja. Obre `/requests`. | Cada etiqueta amb el color del seu estat, el mateix que a «Sol·licituds rebudes»: «Pendent» groc (Alicia), «Pagada» verd (Junhao), «Rebutjada» vermell (Izan) i «Caducada» gris (Huabin). |
 
 ## US-16 · Veure les sol·licituds rebudes
 
@@ -358,6 +359,7 @@ Proves que no surten d'un cas de la història, sinó del contracte: CU-15, CU-17
 | US-39 · Si passa el límit diari, «Has superat el límit diari de 1.000,00 €.» | PG-10, PG-11, PGP-06 |
 | US-39 · Èxit: tic verd, «Has pagat…» i torna a la llista amb «Pagada» | PG-01, PG-03, PGP-03 |
 | US-39 · A les enviades de qui la va fer, «Pagada» | PG-03, PGP-04 |
+| US-39 · A «Sol·licituds enviades», cada estat amb el color de «Sol·licituds rebudes» (mockup US-39-enviades-pagada) | SOP-12 |
 | US-39 · És un enviament de la US-14: moviments, límit i avisos | PG-02, PG-04, PG-05 |
 | US-39 · Si ja no és pendent, «Aquesta sol·licitud ja no està pendent.» i no es paga res | PG-06, PG-07, PG-13, PG-14, PGP-07 |
 | US-39 · Error del servidor o de xarxa: continua «Pendent» i cap saldo canvia | PG-15, PGP-08 |
